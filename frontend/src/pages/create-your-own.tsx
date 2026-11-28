@@ -2,21 +2,15 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { SEO } from "@/components/SEO";
 import Footer from "@/components/footer";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { apiRequest, getAssetUrl } from "@/lib/queryClient";
+import { getAssetUrl } from "@/lib/queryClient";
 import {
-  fetchJewelleryTypesReadiness,
-  type JewelleryTypeReadiness,
-} from "@/lib/studio/studioApi";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+  fetchStudioCategoriesTree,
+  fetchAssemblyStructure,
+} from "@/lib/studio/independentStudioApi";
+import type { IStudioCategory } from "@/types/studio.types";
 import {
   Sparkles,
   Wand2,
@@ -26,20 +20,16 @@ import {
   Clock,
   ShoppingBag,
   Gem,
-  Info,
-  CheckCircle2,
-  AlertTriangle,
-  Layers,
 } from "lucide-react";
 
 // ============================================================================
-// STATIC MAPS
+// DEFAULT CATEGORY ASSETS & ROUTING CONFIGURATION
 // ============================================================================
 
-const TYPE_IMAGES: Record<string, string> = {
-  bracelet:
+const DEFAULT_CATEGORY_IMAGES: Record<string, string> = {
+  bracelets:
     "https://images.unsplash.com/photo-1611591475878-1a51187494c8?auto=format&fit=crop&w=800&q=80",
-  chain_necklace:
+  necklace:
     "https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=800&q=80",
   earrings:
     "https://images.unsplash.com/photo-1630019852942-f89202989a59?auto=format&fit=crop&w=800&q=80",
@@ -48,126 +38,167 @@ const TYPE_IMAGES: Record<string, string> = {
 };
 
 /**
- * Only types with a fully implemented designer route are listed here.
- * Admin toggles designerStatus to "available" when the designer is ready.
- * This map must be kept in sync with App.tsx routes.
+ * Valid customer-facing Independent Studio design routes.
+ *
+ * Requirements for a category/subcategory to be ready for customer design:
+ * 1. Parent category is active and published.
+ * 2. Subcategory is active and published.
+ * 3. Construction method relationship is published.
+ * 4. Construction method itself is active and published.
+ * 5. Visual assembly structure is active and published.
+ * 6. A valid, non-redirecting customer-side design route is mounted in App.tsx.
+ *
+ * NOTE: Legacy "/create-your-own/bracelet" redirects to "/create-your-own" and
+ * must NOT be used. Only active Independent Studio routes may be registered here.
  */
-const TYPE_ROUTES: Record<string, string> = {
-  bracelet: "/create-your-own/bracelet",
+const STUDIO_CUSTOMER_ROUTES: Record<string, string> = {
+  // Routes will be mapped here once customer-facing assembly designer pages are implemented and mounted.
 };
+
+interface SubcategoryReadiness {
+  isReady: boolean;
+  route?: string;
+  methods: Array<{ id: string; name: string; slug: string }>;
+  hasActivePublishedAssembly: boolean;
+  statusLabel: string;
+}
+
+function evaluateSubcategoryReadiness(
+  cat: IStudioCategory,
+  sub: IStudioCategory,
+  hasActivePublishedAssembly: boolean
+): SubcategoryReadiness {
+  const publishedMethods = Array.isArray(sub.methods) ? sub.methods : [];
+
+  // 1. Parent category active & published
+  const isParentPublished = Boolean(cat.isActive && cat.isPublished);
+
+  // 2. Subcategory active & published
+  const isSubPublished = Boolean(sub.isActive && sub.isPublished);
+
+  // 3. Construction method relationship published
+  const hasPublishedMethod = publishedMethods.length > 0;
+
+  // 4. Associated visual assembly structure must be active and published
+  const isAssemblyPublished = Boolean(hasActivePublishedAssembly);
+
+  // 5. Valid customer-facing Independent Studio route exists
+  const candidateRoute =
+    STUDIO_CUSTOMER_ROUTES[sub.slug] ||
+    STUDIO_CUSTOMER_ROUTES[`${cat.slug}/${sub.slug}`] ||
+    STUDIO_CUSTOMER_ROUTES[sub.id];
+
+  const hasValidCustomerRoute = Boolean(
+    candidateRoute &&
+    candidateRoute !== "/create-your-own" &&
+    !candidateRoute.startsWith("/create-your-own/bracelet")
+  );
+
+  // Strict Readiness Criteria: Parent published + Subcategory published + Methods published + Assembly structure published + Customer route ready
+  const isReady =
+    isParentPublished &&
+    isSubPublished &&
+    hasPublishedMethod &&
+    isAssemblyPublished &&
+    hasValidCustomerRoute;
+
+  return {
+    isReady,
+    route: isReady ? candidateRoute : undefined,
+    methods: publishedMethods.map((m) => ({
+      id: m.id,
+      name: m.name,
+      slug: m.slug,
+    })),
+    hasActivePublishedAssembly: isAssemblyPublished,
+    statusLabel: isReady ? "Start Designing" : "Coming Soon",
+  };
+}
 
 // ============================================================================
 // PAGE
 // ============================================================================
 
 export default function CreateYourOwnLanding() {
-  const [types, setTypes] = useState<JewelleryTypeReadiness[]>([]);
+  const [categories, setCategories] = useState<IStudioCategory[]>([]);
+  const [assemblyReadinessMap, setAssemblyReadinessMap] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
-  const [selectedGapType, setSelectedGapType] = useState<JewelleryTypeReadiness | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    async function load() {
+
+    async function loadStudioData() {
       try {
-        // 1. Check Independent Studio categories first
-        const treeRes = await apiRequest("GET", "/api/v1/studio/categories/tree?published=true");
-        const treeJson = await treeRes.json().catch(() => null);
-        if (treeJson?.success && Array.isArray(treeJson.data) && treeJson.data.length > 0) {
-          const mapped = treeJson.data.map((cat: any) => {
-            const subcats = Array.isArray(cat.subcategories) ? cat.subcategories : (Array.isArray(cat.children) ? cat.children : []);
-            const allMethods = Array.isArray(cat.methods) && cat.methods.length > 0
-              ? cat.methods
-              : subcats.flatMap((s: any) => Array.isArray(s.methods) ? s.methods : []);
-            const uniqueMethodsMap = new Map();
-            allMethods.forEach((m: any) => {
-              if (m && m.name && !uniqueMethodsMap.has(m.id || m.slug)) {
-                uniqueMethodsMap.set(m.id || m.slug, m.name);
+        // 1. Fetch published Independent Studio categories hierarchy
+        const tree = await fetchStudioCategoriesTree(true);
+        const categoriesList = Array.isArray(tree) ? tree : [];
+
+        // 2. Check visual assembly structure publication for subcategories and their published methods
+        const readinessMap: Record<string, boolean> = {};
+
+        const allSubcategories = categoriesList.flatMap((c) =>
+          Array.isArray(c.subcategories) ? c.subcategories : []
+        );
+
+        await Promise.all(
+          allSubcategories.map(async (sub) => {
+            const methods = Array.isArray(sub.methods) ? sub.methods : [];
+            if (methods.length === 0) {
+              readinessMap[sub.id] = false;
+              return;
+            }
+
+            // Check if any published method for this subcategory has an active & published assembly structure
+            let hasActivePublished = false;
+            for (const method of methods) {
+              try {
+                const assembly = await fetchAssemblyStructure(method.id, sub.id);
+                if (assembly && assembly.isActive && assembly.isPublished) {
+                  hasActivePublished = true;
+                  break;
+                }
+              } catch {
+                // Ignore individual lookup errors safely
               }
-            });
-            const methodNames = Array.from(uniqueMethodsMap.values());
+            }
+            readinessMap[sub.id] = hasActivePublished;
+          })
+        );
 
-            return {
-              slug: cat.slug || cat.id,
-              displayName: cat.name,
-              description: cat.description || "Customizable handcrafted jewellery.",
-              imageUrl: cat.coverImageUrl || cat.cover_image_url || cat.image_url,
-              displayOrder: cat.displayOrder ?? cat.display_order ?? 1,
-              isEnabled: cat.isActive ?? cat.is_active ?? true,
-              isPublished: cat.isPublished ?? cat.is_published ?? true,
-              isArchived: false,
-              designerStatus: subcats.length > 0 ? "available" : "coming_soon",
-              supportedConstructionTypes: methodNames,
-              eligibleMaterialCount: 0,
-              inStockVariantCount: 0,
-              hasDesignRule: true,
-              hasMakingCharge: true,
-              templateCount: 0,
-              isFullyReady: true,
-              gapAnalysis: {
-                materialsStatus: "stocked",
-                materialsDetail: "Active Studio category",
-                rulesStatus: "active",
-                pricingStatus: "active",
-                summary: cat.description || "",
-              },
-            };
-          });
-          if (!cancelled) {
-            setTypes(mapped);
-            setLoading(false);
-            return;
-          }
-        }
-
-        // 2. Fallback to legacy categories check
-        const data = await fetchJewelleryTypesReadiness();
         if (!cancelled) {
-          setTypes(data);
+          setCategories(categoriesList);
+          setAssemblyReadinessMap(readinessMap);
         }
-      } catch {
-        // Fallback if network or server error
-        try {
-          const res = await apiRequest("GET", "/api/v1/studio/jewellery-types");
-          const json = await res.json();
-          if (!cancelled && json.success && Array.isArray(json.data)) {
-            setTypes(
-              json.data.map((t: any) => ({
-                slug: t.slug,
-                displayName: t.displayName,
-                description: t.description,
-                imageUrl: t.imageUrl,
-                displayOrder: t.displayOrder,
-                isEnabled: t.isEnabled,
-                isPublished: t.isPublished,
-                isArchived: t.isArchived,
-                designerStatus: t.designerStatus,
-                supportedConstructionTypes: t.supportedConstructionTypes || [],
-                eligibleMaterialCount: 0,
-                inStockVariantCount: 0,
-                hasDesignRule: false,
-                hasMakingCharge: false,
-                templateCount: 0,
-                isFullyReady: t.designerStatus === "available",
-                gapAnalysis: {
-                  materialsStatus: "stocked",
-                  materialsDetail: "Checking catalogue components...",
-                  rulesStatus: "active",
-                  pricingStatus: "active",
-                  summary: t.description || "",
-                },
-              }))
-            );
-          }
-        } catch {}
+      } catch (err) {
+        console.error("Failed to load Studio categories and assembly structures:", err);
+        if (!cancelled) {
+          setCategories([]);
+          setAssemblyReadinessMap({});
+        }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
-    load();
-    return () => { cancelled = true; };
+
+    loadStudioData();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const liveCount = types.filter((t) => t.designerStatus === "available" && t.isFullyReady).length;
+  // Compute live subcategories across all published categories
+  const liveCount = categories
+    .flatMap((c) => (Array.isArray(c.subcategories) ? c.subcategories : []))
+    .filter((s) => {
+      const parent = categories.find((c) =>
+        (c.subcategories || []).some((sub) => sub.id === s.id)
+      );
+      return parent
+        ? evaluateSubcategoryReadiness(parent, s, Boolean(assemblyReadinessMap[s.id])).isReady
+        : false;
+    }).length;
 
   return (
     <div className="min-h-screen bg-[#FBF7F3] dark:bg-background text-[#342824] dark:text-foreground">
@@ -194,7 +225,7 @@ export default function CreateYourOwnLanding() {
             precious metals, and tailored dimensions.
           </p>
 
-          {/* Availability notice — driven by live API data */}
+          {/* Availability notice — driven by authoritative Studio publication state */}
           {!loading && (
             <div
               className={`mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs sm:text-sm ${
@@ -215,7 +246,7 @@ export default function CreateYourOwnLanding() {
                 <>
                   <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                   <span>
-                    <strong>Bespoke Studios:</strong> Currently preparing authentic gemstone materials and calibration rules.
+                    <strong>Bespoke Studios:</strong> Currently preparing artisanal construction methods and assembly structures.
                   </span>
                 </>
               )}
@@ -226,7 +257,7 @@ export default function CreateYourOwnLanding() {
         {/* ── Dual Design Modes ── */}
         <section className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-6xl mb-20">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Manual */}
+            {/* Manual Interactive Design */}
             <Card className="rounded-2xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card p-6 sm:p-8 shadow-xs">
               <div className="w-12 h-12 rounded-xl bg-[#B66F72]/10 dark:bg-primary/10 flex items-center justify-center text-[#B66F72] dark:text-primary mb-5">
                 <Sliders className="w-6 h-6" />
@@ -291,7 +322,7 @@ export default function CreateYourOwnLanding() {
           </div>
         </section>
 
-        {/* ── Jewellery Type Cards ── */}
+        {/* ── Independent Studio Categories & Subcategories ── */}
         <section className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-6xl mb-20">
           <div className="text-center mb-12">
             <span className="text-xs uppercase font-semibold text-[#B99A72] tracking-wider">
@@ -301,7 +332,7 @@ export default function CreateYourOwnLanding() {
               Choose Your Canvas
             </h2>
             <p className="text-sm text-[#756861] dark:text-muted-foreground mt-2 max-w-xl mx-auto">
-              Our Design Studio is tailored to distinct jewellery architectures.
+              Our Design Studio is tailored to distinct jewellery architectures and construction methods.
             </p>
           </div>
 
@@ -309,10 +340,10 @@ export default function CreateYourOwnLanding() {
             <div className="py-20 text-center">
               <div className="w-8 h-8 rounded-full border-2 border-[#B66F72] border-t-transparent animate-spin mx-auto mb-3" />
               <p className="text-xs text-[#756861] dark:text-muted-foreground">
-                Loading bespoke categories…
+                Loading bespoke Studio categories…
               </p>
             </div>
-          ) : types.length === 0 ? (
+          ) : categories.length === 0 ? (
             <div className="py-16 text-center max-w-md mx-auto border border-[#E6D8D0] dark:border-border rounded-2xl p-8 bg-white dark:bg-card">
               <Sparkles className="w-8 h-8 mx-auto text-[#B66F72] mb-3 opacity-60" />
               <h3 className="font-playfair text-xl font-semibold mb-2">No Categories Currently Published</h3>
@@ -326,185 +357,173 @@ export default function CreateYourOwnLanding() {
               </Link>
             </div>
           ) : (
-            <div
-              className={`grid grid-cols-1 ${
-                types.length === 1
-                  ? "max-w-md mx-auto"
-                  : types.length === 2
-                  ? "sm:grid-cols-2 max-w-2xl mx-auto gap-6"
-                  : types.length === 3
-                  ? "sm:grid-cols-2 lg:grid-cols-3 max-w-5xl mx-auto gap-6"
-                  : "sm:grid-cols-2 lg:grid-cols-4 gap-6"
-              }`}
-            >
-              {types.map((type) => {
-                const img = getAssetUrl(
-                  type.imageUrl || TYPE_IMAGES[type.slug] || TYPE_IMAGES.bracelet
+            <div className="space-y-10 max-w-5xl mx-auto">
+              {categories.map((cat) => {
+                const subcategories = Array.isArray(cat.subcategories) ? cat.subcategories : [];
+                const catImg = getAssetUrl(
+                  cat.coverImageUrl || DEFAULT_CATEGORY_IMAGES[cat.slug] || DEFAULT_CATEGORY_IMAGES.bracelets
                 );
-                const isAvailable = type.designerStatus === "available" && type.isFullyReady;
-                const route = TYPE_ROUTES[type.slug];
 
                 return (
                   <Card
-                    key={type.slug}
-                    className="group rounded-2xl overflow-hidden border border-[#E6D8D0] dark:border-border bg-white dark:bg-card shadow-xs hover:shadow-md transition-all flex flex-col"
+                    key={cat.id || cat.slug}
+                    className="rounded-3xl overflow-hidden border border-[#E6D8D0] dark:border-border bg-white dark:bg-card shadow-xs transition-all"
                   >
-                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-stone-100 dark:bg-muted">
-                      <img
-                        src={img}
-                        alt={type.displayName}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src =
-                            TYPE_IMAGES[type.slug] || TYPE_IMAGES.bracelet;
-                        }}
-                      />
-                      <div className="absolute top-3 right-3 flex flex-col items-end gap-1">
-                        {isAvailable ? (
-                          <Badge className="bg-emerald-600 text-white text-[10px] font-semibold uppercase tracking-wider">
-                            Designer Ready
-                          </Badge>
-                        ) : (
-                          <Badge
-                            variant="secondary"
-                            className="bg-white/90 dark:bg-card/90 text-[#756861] dark:text-muted-foreground backdrop-blur-xs text-[10px] uppercase font-semibold tracking-wider border border-[#E6D8D0] dark:border-border"
-                          >
-                            {type.designerStatus === "available" ? "In Preparation" : "Coming Soon"}
-                          </Badge>
-                        )}
-                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-black/60 text-white backdrop-blur-xs">
-                          {type.eligibleMaterialCount} component{type.eligibleMaterialCount === 1 ? "" : "s"}
-                        </span>
-                      </div>
-                    </div>
-
-                    <CardContent className="p-5 flex flex-col flex-1 justify-between">
-                      <div>
-                        <h3 className="font-playfair text-xl font-semibold mb-1.5">
-                          {type.displayName}
-                        </h3>
-                        <p className="text-xs text-[#756861] dark:text-muted-foreground leading-relaxed">
-                          {type.description}
-                        </p>
-
-                        <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] text-[#756861]">
-                          <span className="px-2 py-0.5 rounded-md bg-[#F1E6DF] dark:bg-muted text-[10px]">
-                            Constructions: {type.supportedConstructionTypes.join(", ")}
-                          </span>
+                    {/* Parent Category Banner / Landing Card Header */}
+                    <div className="grid grid-cols-1 md:grid-cols-12 border-b border-[#E6D8D0]/60 dark:border-border/60">
+                      <div className="relative md:col-span-4 aspect-[16/10] md:aspect-auto overflow-hidden bg-stone-100 dark:bg-muted min-h-[180px]">
+                        <img
+                          src={catImg}
+                          alt={cat.name}
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).src =
+                              DEFAULT_CATEGORY_IMAGES[cat.slug] || DEFAULT_CATEGORY_IMAGES.bracelets;
+                          }}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent md:hidden" />
+                        <div className="absolute bottom-3 left-3 text-white md:hidden font-playfair text-xl font-semibold">
+                          {cat.name}
                         </div>
                       </div>
 
-                      <div className="mt-5 pt-4 border-t border-[#E6D8D0]/60 dark:border-border/60 space-y-2">
-                        {isAvailable && route ? (
-                          <Link to={route} className="block">
-                            <Button className="w-full text-xs rounded-xl bg-[#B66F72] hover:bg-[#95565A] text-white flex items-center gap-1.5">
-                              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                              <span>Start Designing</span>
-                              <ArrowRight className="w-3 h-3 ml-auto" />
-                            </Button>
-                          </Link>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setSelectedGapType(type)}
-                            className="w-full text-xs rounded-xl border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:bg-[#F1E6DF]/50 flex items-center justify-center gap-1.5"
-                          >
-                            <Info className="w-3.5 h-3.5 text-[#B66F72]" />
-                            <span>Inspect Catalogue Status</span>
-                          </Button>
-                        )}
+                      <div className="md:col-span-8 p-6 sm:p-8 flex flex-col justify-between">
+                        <div>
+                          <div className="flex items-center justify-between gap-3 mb-2">
+                            <span className="text-xs uppercase font-semibold text-[#B99A72] tracking-wider flex items-center gap-1.5">
+                              <Sparkles className="w-3.5 h-3.5" />
+                              Artisanal Collection
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className="text-[11px] font-medium border-[#E6D8D0] text-[#756861] bg-[#FBF7F3] dark:bg-card"
+                            >
+                              {subcategories.length} {subcategories.length === 1 ? "Construction Type" : "Construction Types"}
+                            </Badge>
+                          </div>
+
+                          <h3 className="font-playfair text-2xl sm:text-3xl font-semibold text-[#342824] dark:text-foreground">
+                            {cat.name}
+                          </h3>
+                          <p className="mt-2 text-sm text-[#756861] dark:text-muted-foreground leading-relaxed">
+                            {cat.description || "Handcrafted bespoke jewellery tailored to your exact measurements and aesthetic preferences."}
+                          </p>
+                        </div>
+
+                        <div className="mt-4 pt-4 border-t border-[#E6D8D0]/40 flex items-center justify-between text-xs text-[#756861] dark:text-muted-foreground">
+                          <span>Explore construction methods below</span>
+                        </div>
                       </div>
-                    </CardContent>
+                    </div>
+
+                    {/* Subcategories Section */}
+                    <div className="p-6 sm:p-8 bg-[#FBF7F3]/40 dark:bg-card/40">
+                      <div className="mb-4">
+                        <h4 className="font-playfair text-lg font-semibold text-[#342824] dark:text-foreground">
+                          Available Bracelet Construction Formats
+                        </h4>
+                        <p className="text-xs text-[#756861] dark:text-muted-foreground">
+                          Select a specialized construction format to begin your bespoke creation.
+                        </p>
+                      </div>
+
+                      {subcategories.length === 0 ? (
+                        <div className="p-6 text-center border border-dashed border-[#E6D8D0] rounded-2xl bg-white dark:bg-card">
+                          <p className="text-xs text-[#756861] dark:text-muted-foreground">
+                            Construction formats for this category are currently in preparation.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          {subcategories.map((sub) => {
+                            const readiness = evaluateSubcategoryReadiness(
+                              cat,
+                              sub,
+                              Boolean(assemblyReadinessMap[sub.id])
+                            );
+                            return (
+                              <div
+                                key={sub.id || sub.slug}
+                                className="p-5 rounded-2xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card shadow-2xs flex flex-col justify-between"
+                              >
+                                <div>
+                                  <div className="flex items-start justify-between gap-2 mb-2">
+                                    <h5 className="font-playfair font-semibold text-base sm:text-lg text-[#342824] dark:text-foreground">
+                                      {sub.name}
+                                    </h5>
+                                    <Badge
+                                      variant={readiness.isReady ? "default" : "secondary"}
+                                      className={
+                                        readiness.isReady
+                                          ? "bg-emerald-600 text-white text-[10px] font-semibold tracking-wider uppercase"
+                                          : "bg-[#F1E6DF] dark:bg-muted text-[#756861] dark:text-muted-foreground text-[10px] font-semibold tracking-wider uppercase border border-[#E6D8D0] dark:border-border"
+                                      }
+                                    >
+                                      {readiness.isReady ? "Live" : "Coming Soon"}
+                                    </Badge>
+                                  </div>
+
+                                  <p className="text-xs text-[#756861] dark:text-muted-foreground leading-relaxed min-h-[36px]">
+                                    {sub.description || "Specialized construction method for calibrated bespoke fitting."}
+                                  </p>
+
+                                  {/* Construction Methods Display */}
+                                  <div className="mt-4 pt-3 border-t border-[#E6D8D0]/60 dark:border-border/60">
+                                    <span className="text-[10px] uppercase font-semibold text-[#B99A72] tracking-wider block mb-1.5">
+                                      Construction Methods
+                                    </span>
+                                    {readiness.methods.length > 0 ? (
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {readiness.methods.map((method) => (
+                                          <Badge
+                                            key={method.id || method.slug}
+                                            variant="outline"
+                                            className="text-[11px] bg-stone-50 dark:bg-muted/50 border-[#E6D8D0] dark:border-border text-[#342824] dark:text-foreground font-normal py-0.5 px-2"
+                                          >
+                                            {method.name}
+                                          </Badge>
+                                        ))}
+                                      </div>
+                                    ) : (
+                                      <span className="text-xs text-[#756861]/70 dark:text-muted-foreground/70 italic">
+                                        Awaiting published construction method
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="mt-5 pt-4 border-t border-[#E6D8D0]/60 dark:border-border/60">
+                                  {readiness.isReady && readiness.route ? (
+                                    <Link to={readiness.route} className="block">
+                                      <Button className="w-full text-xs rounded-xl bg-[#B66F72] hover:bg-[#95565A] text-white flex items-center justify-center gap-1.5 h-9">
+                                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                                        <span>Start Designing</span>
+                                        <ArrowRight className="w-3.5 h-3.5 ml-auto" />
+                                      </Button>
+                                    </Link>
+                                  ) : (
+                                    <Button
+                                      disabled
+                                      variant="outline"
+                                      className="w-full text-xs rounded-xl border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground bg-stone-50/50 dark:bg-muted/20 opacity-80 cursor-not-allowed flex items-center justify-center gap-1.5 h-9"
+                                    >
+                                      <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                      <span>Coming Soon — Studio In Preparation</span>
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   </Card>
                 );
               })}
             </div>
           )}
         </section>
-
-        {/* ── Catalogue & Architecture Gap Modal ── */}
-        <Dialog open={Boolean(selectedGapType)} onOpenChange={(open) => !open && setSelectedGapType(null)}>
-          <DialogContent className="sm:max-w-lg bg-[#FBF7F3] dark:bg-card border-[#E6D8D0] dark:border-border">
-            <DialogHeader>
-              <div className="flex items-center gap-2 mb-1">
-                <div className="w-8 h-8 rounded-lg bg-[#B66F72]/15 flex items-center justify-center text-[#B66F72]">
-                  <Layers className="w-4 h-4" />
-                </div>
-                <div>
-                  <DialogTitle className="font-playfair text-xl text-[#342824] dark:text-foreground">
-                    {selectedGapType?.displayName} — Architecture & Catalogue
-                  </DialogTitle>
-                  <DialogDescription className="text-xs text-[#756861] dark:text-muted-foreground">
-                    Studio prerequisites & current catalogue stocking status
-                  </DialogDescription>
-                </div>
-              </div>
-            </DialogHeader>
-
-            {selectedGapType && (
-              <div className="space-y-4 pt-2 text-xs">
-                {/* Status Callout */}
-                <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 text-amber-900 dark:text-amber-200 space-y-1">
-                  <div className="flex items-center gap-1.5 font-semibold text-xs">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Catalogue Stocking In Progress</span>
-                  </div>
-                  <p className="text-[11px] leading-relaxed">
-                    {selectedGapType.gapAnalysis?.summary}
-                  </p>
-                </div>
-
-                {/* Audit Grid */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="p-3 rounded-xl bg-white dark:bg-background border border-[#E6D8D0] dark:border-border">
-                    <span className="text-[10px] text-[#756861] block">Eligible Materials Stocked:</span>
-                    <strong className="text-sm font-semibold text-[#342824] dark:text-foreground">
-                      {selectedGapType.eligibleMaterialCount} component{selectedGapType.eligibleMaterialCount === 1 ? "" : "s"}
-                    </strong>
-                    <p className="text-[10px] text-[#756861] mt-0.5">{selectedGapType.gapAnalysis?.materialsDetail}</p>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-white dark:bg-background border border-[#E6D8D0] dark:border-border">
-                    <span className="text-[10px] text-[#756861] block">Construction Rule:</span>
-                    <div className="flex items-center gap-1 mt-0.5">
-                      {selectedGapType.hasDesignRule ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                      ) : (
-                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                      )}
-                      <span className="font-semibold text-xs text-[#342824] dark:text-foreground">
-                        {selectedGapType.hasDesignRule ? "Active" : "Awaiting Setup"}
-                      </span>
-                    </div>
-                    <span className="text-[10px] text-[#756861] block mt-0.5">
-                      Types: {selectedGapType.supportedConstructionTypes.join(", ")}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-white dark:bg-background border border-[#E6D8D0] dark:border-border space-y-1">
-                  <span className="text-[10px] font-semibold text-[#342824] dark:text-foreground block">
-                    Business Roadmap & Procurement:
-                  </span>
-                  <p className="text-[11px] text-[#756861] dark:text-muted-foreground leading-relaxed">
-                    To maintain strict product authenticity, Renu's Collections does not display placeholder or ungrounded custom designs. Admin Studio allows adding wholesale collets, Kundan stones, and findings once catalogued.
-                  </p>
-                </div>
-
-                <div className="pt-2 flex justify-end">
-                  <Button
-                    size="sm"
-                    onClick={() => setSelectedGapType(null)}
-                    className="bg-[#B66F72] hover:bg-[#95565A] text-white text-xs rounded-xl"
-                  >
-                    Got It
-                  </Button>
-                </div>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
 
         {/* ── 4-Step Process ── */}
         <section className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-6xl mb-20 bg-white dark:bg-card rounded-3xl p-8 sm:p-12 border border-[#E6D8D0] dark:border-border shadow-xs">
@@ -521,18 +540,18 @@ export default function CreateYourOwnLanding() {
             {[
               {
                 n: "1",
-                title: "Select Your Piece",
-                body: "Choose between elastic bracelets, chain necklaces, drop earrings, or artisanal bangles.",
+                title: "Select Your Canvas",
+                body: "Choose between Memory Wire bracelets, elastic thread cords, or specialized artisan architectures.",
               },
               {
                 n: "2",
                 title: "Handpick Materials",
-                body: "Choose from natural gemstones, pearls, crystal spacers, and symbolic charms in multiple millimeter sizes.",
+                body: "Select genuine gemstones, glass beads, precious metal spacers, and custom end closure fittings.",
               },
               {
                 n: "3",
                 title: "Calibrated Fitting",
-                body: "Our sizing engine calculates total circumference and elasticity ease to estimate physical fit.",
+                body: "Our geometry engine calculates wire curvature, bead counts, and clearances for an exact physical fit.",
               },
               {
                 n: "4",
