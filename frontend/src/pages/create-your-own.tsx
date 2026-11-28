@@ -52,7 +52,8 @@ const DEFAULT_CATEGORY_IMAGES: Record<string, string> = {
  * must NOT be used. Only active Independent Studio routes may be registered here.
  */
 const STUDIO_CUSTOMER_ROUTES: Record<string, string> = {
-  // Routes will be mapped here once customer-facing assembly designer pages are implemented and mounted.
+  "memory-wire-bracelet": "/studio/design/memory-wire-bracelet",
+  "bracelets/memory-wire-bracelet": "/studio/design/memory-wire-bracelet",
 };
 
 interface SubcategoryReadiness {

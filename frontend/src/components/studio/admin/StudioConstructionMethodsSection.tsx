@@ -326,6 +326,21 @@ export const StudioConstructionMethodsSection: React.FC = () => {
     }
   };
 
+  const handleToggleSubcatPublish = async (methodId: string, subcategoryId: string, willPublish: boolean) => {
+    try {
+      await assignMethodToSubcategory(subcategoryId, methodId, willPublish);
+      toast({
+        title: willPublish ? "Subcategory relationship published" : "Subcategory relationship unpublished",
+        description: willPublish
+          ? "This construction method is now published and active in Customer Studio for this subcategory."
+          : "This relationship is now marked as an unpublished draft.",
+      });
+      loadData();
+    } catch (err: any) {
+      toast({ title: "Relationship update failed", description: err.message, variant: "destructive" });
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header bar */}
@@ -443,12 +458,24 @@ export const StudioConstructionMethodsSection: React.FC = () => {
                           <Badge
                             key={subcat.id}
                             variant="outline"
-                            className="text-[10px] px-2 py-0.5 bg-[#FBF7F3] dark:bg-muted text-[#5C4D44] dark:text-foreground border-[#E6D8D0] dark:border-border font-medium"
+                            className="text-[10px] px-2 py-0.5 bg-[#FBF7F3] dark:bg-muted text-[#5C4D44] dark:text-foreground border-[#E6D8D0] dark:border-border font-medium flex items-center gap-1.5"
                           >
-                            {subcat.parentName ? `${subcat.parentName} › ` : ""}{subcat.name}
-                            {!subcat.isPublished && (
-                              <span className="ml-1 text-[9px] text-amber-600 font-normal">(unpublished)</span>
-                            )}
+                            <span>{subcat.parentName ? `${subcat.parentName} › ` : ""}{subcat.name}</span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleToggleSubcatPublish(method.id, subcat.id, !subcat.isPublished);
+                              }}
+                              className={`text-[9px] px-1.5 py-0.5 rounded font-semibold cursor-pointer transition-colors ${
+                                subcat.isPublished
+                                  ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                                  : "bg-amber-100 text-amber-800 hover:bg-amber-200"
+                              }`}
+                              title={subcat.isPublished ? "Click to unpublish this relationship" : "Click to publish this relationship"}
+                            >
+                              {subcat.isPublished ? "Live ✓" : "Draft ✕"}
+                            </button>
                           </Badge>
                         ))}
                       </div>

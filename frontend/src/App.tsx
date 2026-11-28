@@ -31,6 +31,7 @@ import AdminCustomization from "./pages/admin-customization";
 import AdminOrders from "./pages/admin-orders";
 import AdminReviews from "./pages/admin-reviews";
 import CreateYourOwnLanding from "./pages/create-your-own";
+import CustomerStudioDesigner from "./pages/customer-studio-designer";
 import BraceletDesigner from "./pages/bracelet-designer";
 import MyDesignsPage from "./pages/my-designs";
 import AdminStudio from "./pages/admin-studio";
@@ -304,7 +305,8 @@ function App() {
                   }
                 />
                 <Route path="/create-your-own" element={<CreateYourOwnLanding />} />
-                <Route path="/create-your-own/bracelet" element={<Navigate to="/create-your-own" replace />} />
+                <Route path="/studio/design/:subcatSlug" element={<CustomerStudioDesigner />} />
+                <Route path="/create-your-own/bracelet" element={<Navigate to="/studio/design/memory-wire-bracelet" replace />} />
                 <Route
                   path="/my-designs"
                   element={

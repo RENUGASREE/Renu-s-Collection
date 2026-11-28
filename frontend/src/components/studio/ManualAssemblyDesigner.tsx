@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +40,8 @@ import {
   HelpCircle,
   ChevronDown,
   Info,
+  ArrowLeft,
+  ShoppingBag,
 } from "lucide-react";
 
 /**
@@ -73,7 +76,9 @@ interface ManualAssemblyDesignerProps {
   selectedCategoryId?: string;
   selectedSubcategoryId?: string;
   selectedMethodId?: string;
+  customerMode?: boolean;
   onStructureSaved?: (saved: IStudioAssemblyStructure) => void;
+  onAddToCart?: (design: any) => void;
 }
 
 const DEFAULT_BLANK_STRUCTURE: IStudioAssemblyStructure = {
@@ -98,7 +103,9 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
   selectedCategoryId: initialCatId,
   selectedSubcategoryId: initialSubcatId,
   selectedMethodId: initialMethodId,
+  customerMode = false,
   onStructureSaved,
+  onAddToCart,
 }) => {
   const { toast } = useToast();
 
@@ -113,8 +120,9 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
   const [redoStack, setRedoStack] = useState<IStudioAssemblyStructure[]>([]);
   const [isSaved, setIsSaved] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isPublished, setIsPublished] = useState<boolean>(false);
   const [loading, setLoading] = useState(false);
-  const [previewMode, setPreviewMode] = useState(false);
+  const [previewMode, setPreviewMode] = useState(customerMode);
 
   // Active selection inside canvas
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -287,6 +295,17 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
     return groups;
   }, [categories]);
 
+  const activeSubcat = useMemo(() => {
+    const allSubs = subcategoryGroups.flatMap((g) => g.subcategories);
+    return allSubs.find((s) => s.id === subcategoryId) || null;
+  }, [subcategoryGroups, subcategoryId]);
+
+  const totalPrice = useMemo(() => {
+    const base = isMemoryWire ? 450 : 350;
+    const beadsCount = (structure.nodes || []).filter((n) => n.role === "bead").length;
+    return base + (beadsCount * 45);
+  }, [isMemoryWire, structure.nodes]);
+
   // Effective Endpoints: Memory Wire downward loops at (185, 404) and (315, 404)
   const endpointA = useMemo(() => {
     if (isMemoryWire) {
@@ -360,6 +379,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
 
         if (loaded) {
           setStructure(loaded);
+          setIsPublished(Boolean(loaded.isPublished));
           if (loaded.canvasConfig?.closureConfig) {
             setClosureConfig(loaded.canvasConfig.closureConfig);
           }
@@ -368,6 +388,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           }
           setIsSaved(true);
         } else {
+          setIsPublished(false);
           // Initialize a clean blank structure for this method
           const defaultCanvasConfig = {
             width: 500,
@@ -957,15 +978,19 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
         },
         endpointA,
         endpointB,
+        isPublished,
       };
 
       const saved = await saveAssemblyStructure(payload);
       setStructure(saved);
+      setIsPublished(Boolean(saved.isPublished));
       setIsSaved(true);
       if (onStructureSaved) onStructureSaved(saved);
       toast({
-        title: "Visual Structure Saved",
-        description: `Manual visual layout persisted for ${activeMethod?.name || "method"}.`,
+        title: isPublished ? "Visual Structure Saved & Published" : "Visual Structure Saved (Draft)",
+        description: isPublished
+          ? `Assembly structure is now published and live for ${activeMethod?.name || "method"}.`
+          : `Manual visual layout persisted in draft mode for ${activeMethod?.name || "method"}.`,
       });
     } catch (err: any) {
       toast({
@@ -1072,85 +1097,173 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
   return (
     <div className="flex flex-col gap-4">
       {/* Top Header & Selector Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-card p-4 rounded-2xl border border-[#E6D8D0] dark:border-border shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <div>
-            <Label className="text-[11px] font-semibold uppercase text-[#756861] dark:text-muted-foreground">
-              Construction Method
-            </Label>
-            <select
-              value={methodId}
-              onChange={(e) => handleSelectMethod(e.target.value)}
-              className="mt-1 block w-56 rounded-xl border border-[#E6D8D0] dark:border-border bg-[#FBF7F3] dark:bg-background px-3 py-2 text-xs font-medium text-[#342824] dark:text-foreground focus:outline-none focus:ring-1 focus:ring-[#B66F72]"
-            >
-              <option value="">Select Construction Method...</option>
-              {methods.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.baseMaterialType})
-                </option>
-              ))}
-            </select>
+      {customerMode ? (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-card p-4 rounded-2xl border border-[#E6D8D0] dark:border-border shadow-xs">
+          <div className="flex items-center gap-3">
+            <Link to="/create-your-own">
+              <Button variant="outline" size="sm" className="rounded-xl border-[#E6D8D0] text-xs gap-1.5 h-9">
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>All Canvases</span>
+              </Button>
+            </Link>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase font-semibold text-[#B99A72] tracking-wider">
+                  Bespoke Interactive Studio
+                </span>
+                <Badge className="bg-emerald-50 text-emerald-800 border-emerald-300 text-[10px] py-0 px-2 font-normal">
+                  <Sparkles className="w-2.5 h-2.5 mr-1 text-emerald-600 inline" />
+                  Live Artisan Canvas
+                </Badge>
+              </div>
+              <h2 className="font-playfair text-xl font-semibold text-[#342824] dark:text-foreground">
+                {activeSubcat?.name || activeMethod?.name || "Memory Wire Bracelet Designer"}
+              </h2>
+            </div>
           </div>
 
-          <div>
-            <Label className="text-[11px] font-semibold uppercase text-[#756861] dark:text-muted-foreground">
-              Studio Subcategory
-            </Label>
-            <select
-              value={subcategoryId}
-              onChange={(e) => handleSelectSubcategory(e.target.value)}
-              className="mt-1 block w-60 rounded-xl border border-[#E6D8D0] dark:border-border bg-[#FBF7F3] dark:bg-background px-3 py-2 text-xs font-medium text-[#342824] dark:text-foreground focus:outline-none focus:ring-1 focus:ring-[#B66F72]"
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              onClick={() => {
+                if (onAddToCart) {
+                  onAddToCart({
+                    methodId,
+                    subcategoryId,
+                    structure,
+                    metalFinish,
+                    closureConfig,
+                    price: totalPrice,
+                  });
+                } else {
+                  toast({
+                    title: "Added to Cart",
+                    description: `Your custom ${activeSubcat?.name || "bracelet"} has been configured.`,
+                  });
+                }
+              }}
+              className="bg-[#B66F72] hover:bg-[#95565A] text-white text-xs px-5 rounded-xl gap-2 h-9 shadow-sm"
             >
-              <option value="">Generic / All Subcategories</option>
-              {subcategoryGroups.map((group) => (
-                <optgroup key={group.parentId} label={group.parentName}>
-                  {group.subcategories.map((sub) => (
-                    <option key={sub.id} value={sub.id}>
-                      {sub.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>Add Creation to Cart (₹{totalPrice})</span>
+            </Button>
           </div>
         </div>
+      ) : (
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-card p-4 rounded-2xl border border-[#E6D8D0] dark:border-border shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div>
+              <Label className="text-[11px] font-semibold uppercase text-[#756861] dark:text-muted-foreground">
+                Construction Method
+              </Label>
+              <select
+                value={methodId}
+                onChange={(e) => handleSelectMethod(e.target.value)}
+                className="mt-1 block w-56 rounded-xl border border-[#E6D8D0] dark:border-border bg-[#FBF7F3] dark:bg-background px-3 py-2 text-xs font-medium text-[#342824] dark:text-foreground focus:outline-none focus:ring-1 focus:ring-[#B66F72]"
+              >
+                <option value="">Select Construction Method...</option>
+                {methods.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({m.baseMaterialType})
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        {/* Global Actions */}
-        <div className="flex items-center gap-2 flex-wrap self-end md:self-auto">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setPreviewMode(!previewMode)}
-            className={`text-xs gap-1.5 rounded-xl border-[#E6D8D0] ${
-              previewMode ? "bg-[#342824] text-white" : ""
-            }`}
-          >
-            {previewMode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            <span>{previewMode ? "Exit Preview" : "Customer Preview"}</span>
-          </Button>
+            <div>
+              <Label className="text-[11px] font-semibold uppercase text-[#756861] dark:text-muted-foreground">
+                Studio Subcategory
+              </Label>
+              <select
+                value={subcategoryId}
+                onChange={(e) => handleSelectSubcategory(e.target.value)}
+                className="mt-1 block w-60 rounded-xl border border-[#E6D8D0] dark:border-border bg-[#FBF7F3] dark:bg-background px-3 py-2 text-xs font-medium text-[#342824] dark:text-foreground focus:outline-none focus:ring-1 focus:ring-[#B66F72]"
+              >
+                <option value="">Generic / All Subcategories</option>
+                {subcategoryGroups.map((group) => (
+                  <optgroup key={group.parentId} label={group.parentName}>
+                    {group.subcategories.map((sub) => (
+                      <option key={sub.id} value={sub.id}>
+                        {sub.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+          </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleClearCanvas}
-            className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200 rounded-xl"
-          >
-            Clear Canvas
-          </Button>
+          {/* Global Actions */}
+          <div className="flex items-center gap-2 flex-wrap self-end md:self-auto">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setPreviewMode(!previewMode)}
+              className={`text-xs gap-1.5 rounded-xl border-[#E6D8D0] ${
+                previewMode ? "bg-[#342824] text-white" : ""
+              }`}
+            >
+              {previewMode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span>{previewMode ? "Exit Preview" : "Customer Preview"}</span>
+            </Button>
 
-          <Button
-            type="button"
-            disabled={!methodId || isSaving}
-            onClick={handleSave}
-            className="bg-[#B66F72] hover:bg-[#95565A] text-white text-xs px-4 rounded-xl gap-1.5"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{isSaving ? "Saving..." : isSaved ? "Saved" : "Save Assembly"}</span>
-          </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleClearCanvas}
+              className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200 rounded-xl"
+            >
+              Clear Canvas
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const nextState = !isPublished;
+                setIsPublished(nextState);
+                setIsSaved(false);
+                toast({
+                  title: nextState ? "Publication Status: Published (Live)" : "Publication Status: Draft (Unpublished)",
+                  description: nextState
+                    ? "Click 'Save Assembly' to make this layout live in Customer Studio."
+                    : "Click 'Save Assembly' to revert layout to an unpublished draft.",
+                });
+              }}
+              className={`text-xs gap-1.5 rounded-xl border transition-colors ${
+                isPublished
+                  ? "bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 hover:bg-emerald-100"
+                  : "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 hover:bg-amber-100"
+              }`}
+            >
+              {isPublished ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>Published (Live)</span>
+                </>
+              ) : (
+                <>
+                  <EyeOff className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span>Draft (Unpublished)</span>
+                </>
+              )}
+            </Button>
+
+            <Button
+              type="button"
+              disabled={!methodId || isSaving}
+              onClick={handleSave}
+              className="bg-[#B66F72] hover:bg-[#95565A] text-white text-xs px-4 rounded-xl gap-1.5"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{isSaving ? "Saving..." : isSaved ? (isPublished ? "Saved (Live)" : "Saved (Draft)") : "Save Assembly"}</span>
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Memory Wire Configuration Bar: Closures & Unified Metal Finish */}
       {isMemoryWire && (
