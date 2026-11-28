@@ -1623,8 +1623,9 @@ export default function AdminStudio() {
         {/* TAB: MANUAL ASSEMBLY DESIGNER */}
         {activeTab === "designer" && (
           <ManualAssemblyDesigner
-            categories={studioCategories}
+            categories={studioCategoriesTree.length > 0 ? studioCategoriesTree : studioCategories}
             methods={studioMethods}
+            materials={materials}
           />
         )}
 

@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
-import { getAssetUrl } from "@/lib/queryClient";
+import { getAssetUrl, apiRequest } from "@/lib/queryClient";
 import {
   fetchAssemblyStructure,
   saveAssemblyStructure,
@@ -41,9 +41,35 @@ import {
   Info,
 } from "lucide-react";
 
+/**
+ * Exact canonical SKU identifiers for Memory Wire base & closure hardware
+ * directly mapped to Supabase studio_materials and studio_material_variants.
+ */
+export const MEMORY_WIRE_CANONICAL_SKUS = {
+  silver: {
+    bracelet_base: "MAT-MEMORY-WIRE-01-SIL",
+    jump_ring: "MAT-JUMP-RING-01-4MM-SIL",
+    lobster_clasp: "MAT-LOBSTER-CLASP-01-12MM-SIL",
+    extension_chain: "MAT-EXTENSION-CHAIN-01-30MM-SIL",
+  },
+  gold: {
+    bracelet_base: "MAT-MEMORY-WIRE-01-GLD",
+    jump_ring: "MAT-JUMP-RING-01-4MM-GLD",
+    lobster_clasp: "MAT-LOBSTER-CLASP-01-12MM-GLD",
+    extension_chain: "MAT-EXTENSION-CHAIN-01-30MM-GLD",
+  },
+} as const;
+
+export type MemoryWireHardwareRole =
+  | "bracelet_base"
+  | "jump_ring"
+  | "lobster_clasp"
+  | "extension_chain";
+
 interface ManualAssemblyDesignerProps {
   categories: IStudioCategory[];
   methods: IStudioConstructionMethod[];
+  materials?: any[];
   selectedCategoryId?: string;
   selectedSubcategoryId?: string;
   selectedMethodId?: string;
@@ -68,6 +94,7 @@ const DEFAULT_BLANK_STRUCTURE: IStudioAssemblyStructure = {
 export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
   categories,
   methods,
+  materials: materialsProp,
   selectedCategoryId: initialCatId,
   selectedSubcategoryId: initialSubcatId,
   selectedMethodId: initialMethodId,
@@ -94,12 +121,192 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
   const [selectedEndpoint, setSelectedEndpoint] = useState<"A" | "B" | null>(null);
 
+  // Closure configuration & metal finish
+  const [closureConfig, setClosureConfig] = useState<"double_chain" | "single_chain">(
+    structure.canvasConfig?.closureConfig || "double_chain"
+  );
+  const [metalFinish, setMetalFinish] = useState<"silver" | "gold">(
+    structure.canvasConfig?.metalFinish || "silver"
+  );
+
+  // Fallback Shared Materials loading if not provided via props
+  const [localMaterials, setLocalMaterials] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!materialsProp || materialsProp.length === 0) {
+      apiRequest("GET", "/api/v1/studio/admin/materials?limit=100")
+        .then((res) => res.json())
+        .then((json) => {
+          if (json.success && Array.isArray(json.data)) {
+            setLocalMaterials(json.data);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [materialsProp]);
+
+  // Combined materials list from props or API
+  const allMaterials = useMemo(
+    () => (materialsProp && materialsProp.length > 0 ? materialsProp : localMaterials),
+    [materialsProp, localMaterials]
+  );
+
+  // Safely resolve hardware variant against active Shared Materials
+  const resolveHardwareVariant = useCallback(
+    (role: MemoryWireHardwareRole, finish: "silver" | "gold") => {
+      const targetSku = MEMORY_WIRE_CANONICAL_SKUS[finish][role];
+      if (!targetSku) return null;
+
+      for (const mat of allMaterials) {
+        if (!mat.variants || !Array.isArray(mat.variants)) continue;
+        const matchedVariant = mat.variants.find(
+          (v: any) => v.sku?.trim().toUpperCase() === targetSku.toUpperCase()
+        );
+        if (matchedVariant) {
+          const isMatActive = mat.isActive !== false;
+          const isVarActive = matchedVariant.isActive !== false;
+          return {
+            materialId: mat.id || mat._id || null,
+            variantSku: matchedVariant.sku,
+            displayName: matchedVariant.name || mat.name,
+            isActive: isMatActive && isVarActive,
+            status: isMatActive && isVarActive ? ("active" as const) : ("inactive" as const),
+          };
+        }
+      }
+
+      // If variant not found in loaded shared materials, return the canonical SKU safely with status "missing"
+      // Never fallback to an unrelated variant!
+      return {
+        materialId: null,
+        variantSku: targetSku,
+        displayName: targetSku,
+        isActive: false,
+        status: "missing" as const,
+      };
+    },
+    [allMaterials]
+  );
+
   // Dragging state
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [nodeDragStart, setNodeDragStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   const svgRef = useRef<SVGSVGElement | null>(null);
+
+  // Current method info
+  const activeMethod = useMemo(
+    () => methods.find((m) => m.id === methodId) || null,
+    [methods, methodId]
+  );
+
+  // Method isolation: Memory Wire check
+  const isMemoryWire = useMemo(
+    () =>
+      activeMethod?.slug === "memory-wire" ||
+      activeMethod?.baseMaterialType === "memory_wire" ||
+      activeMethod?.name?.toLowerCase().includes("memory wire"),
+    [activeMethod]
+  );
+
+  // Unified metallic palette for wire, loops, rings, chain and clasp
+  const metalPalette = useMemo(() => {
+    if (metalFinish === "gold") {
+      return {
+        wireStroke: "#C9A86A",
+        wireHighlight: "#F5E7B8",
+        wireShadow: "#8C6E38",
+        hardwareFill: "#D4BF90",
+        hardwareStroke: "#9E7E5A",
+        ringStroke: "#C9A86A",
+        chainLink: "#C9A86A",
+        chainLine: "rgba(201, 168, 106, 0.3)",
+      };
+    }
+    return {
+      wireStroke: "#B0B7C3",
+      wireHighlight: "#E8EDF5",
+      wireShadow: "#6F7684",
+      hardwareFill: "#C4CCD8",
+      hardwareStroke: "#7A8290",
+      ringStroke: "#A8B0BC",
+      chainLink: "#A8B0BC",
+      chainLine: "rgba(168, 176, 188, 0.3)",
+    };
+  }, [metalFinish]);
+
+  // Robust Subcategory Extraction & Grouping (supports both category-tree and flat arrays)
+  const subcategoryGroups = useMemo(() => {
+    const parentMap = new Map<string, string>();
+    categories.forEach((cat) => {
+      if (cat.id && cat.name) {
+        parentMap.set(cat.id, cat.name);
+      }
+    });
+
+    const groups: { parentId: string; parentName: string; subcategories: IStudioCategory[] }[] = [];
+    const groupMap = new Map<string, { parentId: string; parentName: string; subcategories: IStudioCategory[] }>();
+
+    const hasNestedSubs = categories.some((c) => Array.isArray(c.subcategories) && c.subcategories.length > 0);
+
+    if (hasNestedSubs) {
+      categories.forEach((cat) => {
+        if (cat.subcategories && cat.subcategories.length > 0) {
+          groups.push({
+            parentId: cat.id,
+            parentName: cat.name,
+            subcategories: cat.subcategories.filter((s) => s.isActive !== false),
+          });
+        }
+      });
+    } else {
+      const parents = categories.filter((c) => !c.parentId);
+      const subcats = categories.filter((c) => !!c.parentId && c.isActive !== false);
+
+      parents.forEach((p) => {
+        groupMap.set(p.id, { parentId: p.id, parentName: p.name, subcategories: [] });
+      });
+
+      subcats.forEach((sub) => {
+        const pId = sub.parentId || "root";
+        const pName = sub.parentId ? parentMap.get(sub.parentId) || "Other Categories" : "Categories";
+        if (!groupMap.has(pId)) {
+          groupMap.set(pId, { parentId: pId, parentName: pName, subcategories: [] });
+        }
+        groupMap.get(pId)!.subcategories.push(sub);
+      });
+
+      groupMap.forEach((g) => {
+        if (g.subcategories.length > 0) {
+          groups.push(g);
+        }
+      });
+    }
+
+    return groups;
+  }, [categories]);
+
+  // Effective Endpoints: Memory Wire downward loops at (185, 404) and (315, 404)
+  const endpointA = useMemo(() => {
+    if (isMemoryWire) {
+      if (structure.endpointA && structure.endpointA.y > 200) {
+        return structure.endpointA;
+      }
+      return { x: 185, y: 404, hangDirectionDeg: 90, assembly: null };
+    }
+    return structure.endpointA || { x: 180, y: 80, hangDirectionDeg: 90, assembly: null };
+  }, [isMemoryWire, structure.endpointA]);
+
+  const endpointB = useMemo(() => {
+    if (isMemoryWire) {
+      if (structure.endpointB && structure.endpointB.y > 200) {
+        return structure.endpointB;
+      }
+      return { x: 315, y: 404, hangDirectionDeg: 90, assembly: null };
+    }
+    return structure.endpointB || { x: 320, y: 80, hangDirectionDeg: 90, assembly: null };
+  }, [isMemoryWire, structure.endpointB]);
 
   // Push state to history
   const pushState = useCallback((next: IStudioAssemblyStructure) => {
@@ -145,22 +352,54 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
       setLoading(true);
       try {
         const loaded = await fetchAssemblyStructure(methodId, subcategoryId || undefined);
+        const currentMethod = methods.find((m) => m.id === methodId);
+        const methodIsMW =
+          currentMethod?.slug === "memory-wire" ||
+          currentMethod?.baseMaterialType === "memory_wire" ||
+          currentMethod?.name?.toLowerCase().includes("memory wire");
+
         if (loaded) {
           setStructure(loaded);
+          if (loaded.canvasConfig?.closureConfig) {
+            setClosureConfig(loaded.canvasConfig.closureConfig);
+          }
+          if (loaded.canvasConfig?.metalFinish) {
+            setMetalFinish(loaded.canvasConfig.metalFinish);
+          }
           setIsSaved(true);
         } else {
           // Initialize a clean blank structure for this method
-          const currentMethod = methods.find((m) => m.id === methodId);
+          const defaultCanvasConfig = {
+            width: 500,
+            height: 500,
+            viewBox: "0 0 500 500",
+            closureConfig: methodIsMW ? ("double_chain" as const) : undefined,
+            metalFinish: methodIsMW ? ("silver" as const) : undefined,
+          };
+
+          const defaultEP_A = methodIsMW
+            ? { x: 185, y: 404, hangDirectionDeg: 90, assembly: null }
+            : { x: 180, y: 80, hangDirectionDeg: 90, assembly: null };
+
+          const defaultEP_B = methodIsMW
+            ? { x: 315, y: 404, hangDirectionDeg: 90, assembly: null }
+            : { x: 320, y: 80, hangDirectionDeg: 90, assembly: null };
+
           setStructure({
             ...DEFAULT_BLANK_STRUCTURE,
             id: "",
             name: `${currentMethod?.name || "Method"} Visual Assembly`,
             subcategoryId: subcategoryId || null,
             constructionMethodId: methodId,
+            canvasConfig: defaultCanvasConfig,
+            endpointA: defaultEP_A,
+            endpointB: defaultEP_B,
             nodes: [], // completely blank initial canvas!
             connections: [],
             attachmentPoints: [],
           });
+          setClosureConfig("double_chain");
+          setMetalFinish("silver");
           setIsSaved(true);
         }
       } catch (err: any) {
@@ -177,6 +416,372 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
     load();
   }, [methodId, subcategoryId, methods, toast]);
 
+  // Method selection with intelligent subcategory auto-linking
+  const handleSelectMethod = (newMethodId: string) => {
+    setMethodId(newMethodId);
+    if (!newMethodId) return;
+
+    const chosen = methods.find((m) => m.id === newMethodId);
+    if (!chosen) return;
+
+    const allSubs = subcategoryGroups.flatMap((g) => g.subcategories);
+    const isMW =
+      chosen.slug === "memory-wire" ||
+      chosen.baseMaterialType === "memory_wire" ||
+      chosen.name?.toLowerCase().includes("memory wire");
+
+    if (isMW) {
+      const match = allSubs.find(
+        (s) =>
+          s.slug === "memory-wire-bracelet" ||
+          s.name.toLowerCase().includes("memory wire") ||
+          s.slug?.includes("memory")
+      );
+      if (match && (!subcategoryId || subcategoryId !== match.id)) {
+        setSubcategoryId(match.id);
+      }
+    } else if (
+      chosen.slug === "elastic-cord" ||
+      chosen.baseMaterialType === "elastic_cord" ||
+      chosen.name?.toLowerCase().includes("elastic")
+    ) {
+      const match = allSubs.find(
+        (s) =>
+          s.slug === "elastic-thread-bracelet" ||
+          s.name.toLowerCase().includes("elastic") ||
+          s.slug?.includes("elastic")
+      );
+      if (match && (!subcategoryId || subcategoryId !== match.id)) {
+        setSubcategoryId(match.id);
+      }
+    }
+  };
+
+  // Subcategory selection with method auto-linking
+  const handleSelectSubcategory = (newSubId: string) => {
+    setSubcategoryId(newSubId);
+    if (!newSubId) return;
+
+    const allSubs = subcategoryGroups.flatMap((g) => g.subcategories);
+    const chosenSub = allSubs.find((s) => s.id === newSubId);
+    if (!chosenSub) return;
+
+    const currentMethod = methods.find((m) => m.id === methodId);
+    const isMWSub =
+      chosenSub.slug?.includes("memory") || chosenSub.name?.toLowerCase().includes("memory wire");
+    const isElasticSub =
+      chosenSub.slug?.includes("elastic") || chosenSub.name?.toLowerCase().includes("elastic");
+
+    if (isMWSub && currentMethod?.baseMaterialType !== "memory_wire") {
+      const matchingMethod = methods.find(
+        (m) =>
+          m.slug === "memory-wire" ||
+          m.baseMaterialType === "memory_wire" ||
+          m.name?.toLowerCase().includes("memory wire")
+      );
+      if (matchingMethod) setMethodId(matchingMethod.id);
+    } else if (isElasticSub && currentMethod?.baseMaterialType !== "elastic_cord") {
+      const matchingMethod = methods.find(
+        (m) =>
+          m.slug === "elastic-cord" ||
+          m.baseMaterialType === "elastic_cord" ||
+          m.name?.toLowerCase().includes("elastic")
+      );
+      if (matchingMethod) setMethodId(matchingMethod.id);
+    }
+  };
+
+  // Switch unified metal finish preview and update hardware material variants
+  const handleToggleMetalFinish = (newFinish: "silver" | "gold") => {
+    setMetalFinish(newFinish);
+    const finishColor = newFinish === "gold" ? "#C9A86A" : "#A8B0BC";
+
+    const resolvedWire = resolveHardwareVariant("bracelet_base", newFinish);
+    const resolvedJr = resolveHardwareVariant("jump_ring", newFinish);
+    const resolvedChain = resolveHardwareVariant("extension_chain", newFinish);
+    const resolvedClasp = resolveHardwareVariant("lobster_clasp", newFinish);
+
+    const updatedNodes = structure.nodes.map((n) => {
+      if (n.role === "bracelet_base") {
+        return {
+          ...n,
+          materialId: resolvedWire?.materialId ?? n.materialId ?? null,
+          variantSku: resolvedWire?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[newFinish].bracelet_base,
+        };
+      }
+      if (n.role === "jump_ring") {
+        return {
+          ...n,
+          materialId: resolvedJr?.materialId ?? n.materialId ?? null,
+          variantSku: resolvedJr?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[newFinish].jump_ring,
+        };
+      }
+      if (n.role === "lobster_clasp") {
+        return {
+          ...n,
+          materialId: resolvedClasp?.materialId ?? n.materialId ?? null,
+          variantSku: resolvedClasp?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[newFinish].lobster_clasp,
+        };
+      }
+      if (n.role === "extension_chain") {
+        return {
+          ...n,
+          materialId: resolvedChain?.materialId ?? n.materialId ?? null,
+          variantSku: resolvedChain?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[newFinish].extension_chain,
+          chainConfig: n.chainConfig
+            ? { ...n.chainConfig, color: finishColor }
+            : { lengthMm: 45, curvature: 14, color: finishColor },
+        };
+      }
+      return n;
+    });
+
+    const updatedStructure: IStudioAssemblyStructure = {
+      ...structure,
+      canvasConfig: {
+        ...structure.canvasConfig,
+        metalFinish: newFinish,
+      },
+      nodes: updatedNodes,
+    };
+    pushState(updatedStructure);
+  };
+
+  // Apply Closure Configuration Preset Layout (Double Chain vs Single Chain)
+  const applyClosureLayout = (config: "double_chain" | "single_chain", finish = metalFinish) => {
+    const palette = finish === "gold"
+      ? { hardwareFill: "#D4BF90", hardwareStroke: "#9E7E5A", ringStroke: "#C9A86A", chainLink: "#C9A86A" }
+      : { hardwareFill: "#C4CCD8", hardwareStroke: "#7A8290", ringStroke: "#A8B0BC", chainLink: "#A8B0BC" };
+
+    const resolvedWire = resolveHardwareVariant("bracelet_base", finish);
+    const resolvedJr = resolveHardwareVariant("jump_ring", finish);
+    const resolvedChain = resolveHardwareVariant("extension_chain", finish);
+    const resolvedClasp = resolveHardwareVariant("lobster_clasp", finish);
+
+    // Retain base wire and bead/charm nodes, replace closure hardware
+    const nonClosureNodes = structure.nodes.filter(
+      (n) => n.role !== "jump_ring" && n.role !== "extension_chain" && n.role !== "lobster_clasp"
+    );
+
+    let hasBase = nonClosureNodes.some((n) => n.role === "bracelet_base");
+    let nodesToKeep = [...nonClosureNodes];
+    if (!hasBase) {
+      nodesToKeep.unshift({
+        id: "node-base-wire",
+        role: "bracelet_base",
+        displayName: "Memory Wire Base Strand",
+        materialId: resolvedWire?.materialId || null,
+        variantSku: resolvedWire?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].bracelet_base,
+        x: 250,
+        y: 250,
+        width: 320,
+        height: 320,
+        rotationDeg: 0,
+        zIndex: 1,
+        visible: true,
+      });
+    } else {
+      nodesToKeep = nodesToKeep.map((n) => {
+        if (n.role === "bracelet_base") {
+          return {
+            ...n,
+            materialId: resolvedWire?.materialId ?? n.materialId ?? null,
+            variantSku: resolvedWire?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].bracelet_base,
+          };
+        }
+        return n;
+      });
+    }
+
+    let closureNodes: typeof structure.nodes = [];
+
+    if (config === "double_chain") {
+      closureNodes = [
+        {
+          id: "node-jr-a",
+          role: "jump_ring",
+          displayName: "Jump Ring A",
+          materialId: resolvedJr?.materialId || null,
+          variantSku: resolvedJr?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].jump_ring,
+          x: 185,
+          y: 417,
+          width: 14,
+          height: 14,
+          rotationDeg: 0,
+          zIndex: 10,
+          visible: true,
+          closureConfig: "double_chain",
+        },
+        {
+          id: "node-chain-a",
+          role: "extension_chain",
+          displayName: "Extension Chain A",
+          materialId: resolvedChain?.materialId || null,
+          variantSku: resolvedChain?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].extension_chain,
+          x: 185,
+          y: 424,
+          width: 30,
+          height: 70,
+          rotationDeg: 10,
+          zIndex: 11,
+          visible: true,
+          closureConfig: "double_chain",
+          chainConfig: {
+            lengthMm: 45,
+            curvature: -14,
+            linkSpacingPx: 7,
+            linkWidthPx: 5,
+            linkHeightPx: 9,
+            color: palette.chainLink,
+          },
+        },
+        {
+          id: "node-jr-b",
+          role: "jump_ring",
+          displayName: "Jump Ring B",
+          materialId: resolvedJr?.materialId || null,
+          variantSku: resolvedJr?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].jump_ring,
+          x: 315,
+          y: 417,
+          width: 14,
+          height: 14,
+          rotationDeg: 0,
+          zIndex: 10,
+          visible: true,
+          closureConfig: "double_chain",
+        },
+        {
+          id: "node-chain-b",
+          role: "extension_chain",
+          displayName: "Extension Chain B",
+          materialId: resolvedChain?.materialId || null,
+          variantSku: resolvedChain?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].extension_chain,
+          x: 315,
+          y: 424,
+          width: 30,
+          height: 70,
+          rotationDeg: -10,
+          zIndex: 11,
+          visible: true,
+          closureConfig: "double_chain",
+          chainConfig: {
+            lengthMm: 45,
+            curvature: 14,
+            linkSpacingPx: 7,
+            linkWidthPx: 5,
+            linkHeightPx: 9,
+            color: palette.chainLink,
+          },
+        },
+        {
+          id: "node-clasp",
+          role: "lobster_clasp",
+          displayName: "Connecting Lobster Clasp",
+          materialId: resolvedClasp?.materialId || null,
+          variantSku: resolvedClasp?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].lobster_clasp,
+          x: 250,
+          y: 468,
+          width: 26,
+          height: 38,
+          rotationDeg: 90,
+          zIndex: 12,
+          visible: true,
+          closureConfig: "double_chain",
+        },
+      ];
+    } else {
+      closureNodes = [
+        {
+          id: "node-jr-a",
+          role: "jump_ring",
+          displayName: "Jump Ring A",
+          materialId: resolvedJr?.materialId || null,
+          variantSku: resolvedJr?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].jump_ring,
+          x: 185,
+          y: 417,
+          width: 14,
+          height: 14,
+          rotationDeg: 0,
+          zIndex: 10,
+          visible: true,
+          closureConfig: "single_chain",
+        },
+        {
+          id: "node-clasp-a",
+          role: "lobster_clasp",
+          displayName: "Attached Lobster Clasp",
+          materialId: resolvedClasp?.materialId || null,
+          variantSku: resolvedClasp?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].lobster_clasp,
+          x: 195,
+          y: 440,
+          width: 24,
+          height: 36,
+          rotationDeg: 125,
+          zIndex: 11,
+          visible: true,
+          closureConfig: "single_chain",
+        },
+        {
+          id: "node-jr-b",
+          role: "jump_ring",
+          displayName: "Jump Ring B",
+          materialId: resolvedJr?.materialId || null,
+          variantSku: resolvedJr?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].jump_ring,
+          x: 315,
+          y: 417,
+          width: 14,
+          height: 14,
+          rotationDeg: 0,
+          zIndex: 10,
+          visible: true,
+          closureConfig: "single_chain",
+        },
+        {
+          id: "node-chain-b",
+          role: "extension_chain",
+          displayName: "Adjustable Extension Chain",
+          materialId: resolvedChain?.materialId || null,
+          variantSku: resolvedChain?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].extension_chain,
+          x: 315,
+          y: 424,
+          width: 35,
+          height: 80,
+          rotationDeg: -25,
+          zIndex: 11,
+          visible: true,
+          closureConfig: "single_chain",
+          chainConfig: {
+            lengthMm: 58,
+            curvature: 26,
+            linkSpacingPx: 7,
+            linkWidthPx: 5,
+            linkHeightPx: 9,
+            color: palette.chainLink,
+          },
+        },
+      ];
+    }
+
+    const updatedStructure: IStudioAssemblyStructure = {
+      ...structure,
+      canvasConfig: {
+        ...structure.canvasConfig,
+        closureConfig: config,
+        metalFinish: finish,
+      },
+      endpointA: { x: 185, y: 404, hangDirectionDeg: 90, assembly: null },
+      endpointB: { x: 315, y: 404, hangDirectionDeg: 90, assembly: null },
+      nodes: [...nodesToKeep, ...closureNodes],
+    };
+
+    setClosureConfig(config);
+    pushState(updatedStructure);
+    toast({
+      title: `Closure Layout: ${config === "double_chain" ? "Double Extension Chain" : "Single Extension Chain"}`,
+      description: `Applied hardware configuration in ${finish} finish.`,
+    });
+  };
+
   // Selected item references
   const selectedNode = useMemo(
     () => structure.nodes.find((n) => n.id === selectedNodeId) || null,
@@ -186,12 +791,6 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
   const selectedPoint = useMemo(
     () => structure.attachmentPoints.find((p) => p.id === selectedPointId) || null,
     [structure.attachmentPoints, selectedPointId]
-  );
-
-  // Current method info
-  const activeMethod = useMemo(
-    () => methods.find((m) => m.id === methodId) || null,
-    [methods, methodId]
   );
 
   // Add component node to canvas
@@ -214,7 +813,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
         linkSpacingPx: 7,
         linkWidthPx: 5,
         linkHeightPx: 9,
-        color: "#C0A888",
+        color: metalPalette.chainLink,
       };
     } else if (role === "lobster_clasp") {
       width = 24;
@@ -233,10 +832,28 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
       defaultY = 250;
     }
 
+    let variantSku: string | undefined = undefined;
+    let materialId: string | undefined = undefined;
+    if (
+      isMemoryWire &&
+      (role === "bracelet_base" ||
+        role === "jump_ring" ||
+        role === "lobster_clasp" ||
+        role === "extension_chain")
+    ) {
+      const res = resolveHardwareVariant(role as MemoryWireHardwareRole, metalFinish);
+      if (res) {
+        variantSku = res.variantSku;
+        materialId = res.materialId || undefined;
+      }
+    }
+
     const newNode = {
       id,
       role,
       displayName: label,
+      materialId,
+      variantSku,
       x: defaultX,
       y: defaultY,
       width,
@@ -333,6 +950,13 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
         ...structure,
         constructionMethodId: methodId,
         subcategoryId: subcategoryId || null,
+        canvasConfig: {
+          ...structure.canvasConfig,
+          closureConfig,
+          metalFinish,
+        },
+        endpointA,
+        endpointB,
       };
 
       const saved = await saveAssemblyStructure(payload);
@@ -391,7 +1015,8 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
 
   // Calculate Bézier curve points for parametric extension chain links
   const renderParametricChain = (node: any) => {
-    const cfg = node.chainConfig || { lengthMm: 50, curvature: 22, color: "#C0A888" };
+    const cfg = node.chainConfig || { lengthMm: 50, curvature: 22, color: metalPalette.chainLink };
+    const chainColor = cfg.color || metalPalette.chainLink;
     const p0 = { x: node.x, y: node.y };
     const hangLen = Math.max(30, (cfg.lengthMm || 50) * 1.3);
     const rad = ((node.rotationDeg || 0) * Math.PI) / 180;
@@ -424,7 +1049,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           rx={isAlt ? 3.5 : 2}
           ry={isAlt ? 5.5 : 4}
           fill="none"
-          stroke={cfg.color || "#C0A888"}
+          stroke={chainColor}
           strokeWidth="1.5"
         />
       );
@@ -435,7 +1060,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
         <path
           d={`M ${p0.x} ${p0.y} Q ${p1.x} ${p1.y} ${p2.x} ${p2.y}`}
           fill="none"
-          stroke="rgba(192, 168, 136, 0.25)"
+          stroke={metalPalette.chainLine}
           strokeWidth="1"
           strokeDasharray="2 2"
         />
@@ -455,7 +1080,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
             </Label>
             <select
               value={methodId}
-              onChange={(e) => setMethodId(e.target.value)}
+              onChange={(e) => handleSelectMethod(e.target.value)}
               className="mt-1 block w-56 rounded-xl border border-[#E6D8D0] dark:border-border bg-[#FBF7F3] dark:bg-background px-3 py-2 text-xs font-medium text-[#342824] dark:text-foreground focus:outline-none focus:ring-1 focus:ring-[#B66F72]"
             >
               <option value="">Select Construction Method...</option>
@@ -469,21 +1094,23 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
 
           <div>
             <Label className="text-[11px] font-semibold uppercase text-[#756861] dark:text-muted-foreground">
-              Subcategory (Optional)
+              Studio Subcategory
             </Label>
             <select
               value={subcategoryId}
-              onChange={(e) => setSubcategoryId(e.target.value)}
-              className="mt-1 block w-52 rounded-xl border border-[#E6D8D0] dark:border-border bg-[#FBF7F3] dark:bg-background px-3 py-2 text-xs font-medium text-[#342824] dark:text-foreground focus:outline-none focus:ring-1 focus:ring-[#B66F72]"
+              onChange={(e) => handleSelectSubcategory(e.target.value)}
+              className="mt-1 block w-60 rounded-xl border border-[#E6D8D0] dark:border-border bg-[#FBF7F3] dark:bg-background px-3 py-2 text-xs font-medium text-[#342824] dark:text-foreground focus:outline-none focus:ring-1 focus:ring-[#B66F72]"
             >
               <option value="">Generic / All Subcategories</option>
-              {categories
-                .flatMap((c) => c.subcategories || [])
-                .map((sub) => (
-                  <option key={sub.id} value={sub.id}>
-                    {sub.name}
-                  </option>
-                ))}
+              {subcategoryGroups.map((group) => (
+                <optgroup key={group.parentId} label={group.parentName}>
+                  {group.subcategories.map((sub) => (
+                    <option key={sub.id} value={sub.id}>
+                      {sub.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
             </select>
           </div>
         </div>
@@ -525,6 +1152,108 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
         </div>
       </div>
 
+      {/* Memory Wire Configuration Bar: Closures & Unified Metal Finish */}
+      {isMemoryWire && (
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-card px-4 py-3 rounded-2xl border border-[#B66F72]/30 shadow-xs">
+          <div className="flex items-center gap-4 flex-wrap">
+            {/* Closure Configuration Toggle */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-[#756861] dark:text-muted-foreground uppercase tracking-wide">
+                Closure:
+              </span>
+              <div className="inline-flex rounded-xl bg-[#FBF7F3] dark:bg-muted p-1 border border-[#E6D8D0] dark:border-border">
+                <button
+                  type="button"
+                  onClick={() => applyClosureLayout("double_chain")}
+                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
+                    closureConfig === "double_chain"
+                      ? "bg-[#B66F72] text-white shadow-xs"
+                      : "text-[#756861] hover:text-[#342824]"
+                  }`}
+                >
+                  Double Extension Chain
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyClosureLayout("single_chain")}
+                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
+                    closureConfig === "single_chain"
+                      ? "bg-[#B66F72] text-white shadow-xs"
+                      : "text-[#756861] hover:text-[#342824]"
+                  }`}
+                >
+                  Single Extension Chain
+                </button>
+              </div>
+            </div>
+
+            {/* Metal Finish Toggle */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-[#756861] dark:text-muted-foreground uppercase tracking-wide">
+                Finish:
+              </span>
+              <div className="inline-flex rounded-xl bg-[#FBF7F3] dark:bg-muted p-1 border border-[#E6D8D0] dark:border-border">
+                <button
+                  type="button"
+                  onClick={() => handleToggleMetalFinish("silver")}
+                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
+                    metalFinish === "silver"
+                      ? "bg-[#5A6372] text-white shadow-xs"
+                      : "text-[#756861] hover:text-[#342824]"
+                  }`}
+                >
+                  Silver
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleMetalFinish("gold")}
+                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
+                    metalFinish === "gold"
+                      ? "bg-[#B8860B] text-white shadow-xs"
+                      : "text-[#756861] hover:text-[#342824]"
+                  }`}
+                >
+                  Gold
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Reset / Apply Layout Preset Button */}
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => applyClosureLayout(closureConfig)}
+              className="text-xs rounded-xl border-[#B66F72]/30 text-[#95565A] hover:bg-[#B66F72]/10"
+            >
+              <RotateCcw className="w-3.5 h-3.5 mr-1" />
+              Reset Closure Hardware Layout
+            </Button>
+          </div>
+
+          {/* Resolved Shared Material SKUs Mapping */}
+          <div className="w-full pt-2 border-t border-[#E6D8D0]/60 dark:border-border/60 flex items-center gap-2 text-[10px] text-[#756861] dark:text-muted-foreground flex-wrap">
+            <span className="font-semibold uppercase tracking-wider text-[#95565A]">
+              Resolved Shared Materials ({metalFinish}):
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-[#FBF7F3] dark:bg-muted font-mono border border-[#E6D8D0] dark:border-border">
+              Wire: {MEMORY_WIRE_CANONICAL_SKUS[metalFinish].bracelet_base}
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-[#FBF7F3] dark:bg-muted font-mono border border-[#E6D8D0] dark:border-border">
+              Jump Ring: {MEMORY_WIRE_CANONICAL_SKUS[metalFinish].jump_ring}
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-[#FBF7F3] dark:bg-muted font-mono border border-[#E6D8D0] dark:border-border">
+              Clasp: {MEMORY_WIRE_CANONICAL_SKUS[metalFinish].lobster_clasp}
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-[#FBF7F3] dark:bg-muted font-mono border border-[#E6D8D0] dark:border-border">
+              Chain: {MEMORY_WIRE_CANONICAL_SKUS[metalFinish].extension_chain}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Main Designer Area: Palette | Canvas | Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Toolbar / Component Palette */}
@@ -544,10 +1273,15 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
               {/* Structural Base */}
               <button
                 type="button"
-                onClick={() => handleAddComponent("bracelet_base", "Base Wire / Cord Path")}
+                onClick={() =>
+                  handleAddComponent(
+                    "bracelet_base",
+                    isMemoryWire ? "Memory Wire Base Strand" : "Base Wire / Cord Path"
+                  )
+                }
                 className="w-full text-left px-3 py-2 rounded-xl border border-[#E6D8D0] hover:border-[#B66F72] bg-[#FBF7F3] hover:bg-[#F5ECE5] text-xs font-medium text-[#342824] dark:text-foreground transition-all flex items-center justify-between"
               >
-                <span>Circular Base Strand</span>
+                <span>{isMemoryWire ? "Memory Wire Base Strand (Open Arc)" : "Circular Base Strand"}</span>
                 <Circle className="w-3.5 h-3.5 text-[#B66F72]" />
               </button>
 
@@ -588,12 +1322,12 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           </Card>
 
           {/* Memory Wire Independent Endpoints */}
-          {activeMethod?.baseMaterialType === "memory_wire" && (
+          {isMemoryWire && (
             <Card className="border border-[#B66F72]/30 bg-white dark:bg-card rounded-2xl shadow-xs overflow-hidden">
               <CardHeader className="pb-2 border-b border-[#E6D8D0]/60">
                 <CardTitle className="text-xs font-semibold uppercase tracking-wider text-[#95565A] flex items-center gap-1.5">
                   <Info className="w-3.5 h-3.5" />
-                  Independent Wire Endpoints
+                  Wire Endpoints (Downward Loops)
                 </CardTitle>
               </CardHeader>
               <CardContent className="pt-3 space-y-2 text-xs">
@@ -610,13 +1344,13 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span>Endpoint A (Left End)</span>
+                    <span>Endpoint A (Start Loop)</span>
                     <Badge variant="outline" className="text-[9px]">
-                      Configurable
+                      90° Downward
                     </Badge>
                   </div>
                   <p className="text-[10px] text-[#756861] mt-0.5">
-                    Position: ({structure.endpointA?.x ?? 180}, {structure.endpointA?.y ?? 80})
+                    Bottom-Left: ({endpointA.x}, {endpointA.y})
                   </p>
                 </div>
 
@@ -633,13 +1367,13 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span>Endpoint B (Right End)</span>
+                    <span>Endpoint B (End Loop)</span>
                     <Badge variant="outline" className="text-[9px]">
-                      Configurable
+                      90° Downward
                     </Badge>
                   </div>
                   <p className="text-[10px] text-[#756861] mt-0.5">
-                    Position: ({structure.endpointB?.x ?? 320}, {structure.endpointB?.y ?? 80})
+                    Bottom-Right: ({endpointB.x}, {endpointB.y})
                   </p>
                 </div>
               </CardContent>
@@ -680,7 +1414,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
               </span>
 
               {previewMode && (
-                <Badge className="bg-emerald-600 text-white text-[10px]">Preview Mode Active</Badge>
+                <Badge className="bg-emerald-600 text-white text-[10px]">Customer Preview Active</Badge>
               )}
             </div>
 
@@ -742,11 +1476,11 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                 </g>
               )}
 
-              {/* Memory Wire Endpoints Markers */}
-              {!previewMode && activeMethod?.baseMaterialType === "memory_wire" && (
+              {/* Memory Wire Endpoints Markers (hidden in preview mode) */}
+              {!previewMode && isMemoryWire && (
                 <>
                   <g
-                    transform={`translate(${structure.endpointA?.x ?? 180}, ${structure.endpointA?.y ?? 80})`}
+                    transform={`translate(${endpointA.x}, ${endpointA.y})`}
                     className="cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -758,14 +1492,14 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                     <circle
                       cx="0"
                       cy="0"
-                      r="12"
+                      r="11"
                       fill={selectedEndpoint === "A" ? "#B66F72" : "rgba(182, 111, 114, 0.2)"}
                       stroke="#B66F72"
                       strokeWidth="1.5"
                     />
                     <text
                       x="0"
-                      y="4"
+                      y="3.5"
                       textAnchor="middle"
                       fontSize="9"
                       fontWeight="bold"
@@ -776,7 +1510,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                   </g>
 
                   <g
-                    transform={`translate(${structure.endpointB?.x ?? 320}, ${structure.endpointB?.y ?? 80})`}
+                    transform={`translate(${endpointB.x}, ${endpointB.y})`}
                     className="cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -788,14 +1522,79 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                     <circle
                       cx="0"
                       cy="0"
-                      r="12"
+                      r="11"
                       fill={selectedEndpoint === "B" ? "#B66F72" : "rgba(182, 111, 114, 0.2)"}
                       stroke="#B66F72"
                       strokeWidth="1.5"
                     />
                     <text
                       x="0"
-                      y="4"
+                      y="3.5"
+                      textAnchor="middle"
+                      fontSize="9"
+                      fontWeight="bold"
+                      fill={selectedEndpoint === "B" ? "#FFF" : "#B66F72"}
+                    >
+                      B
+                    </text>
+                  </g>
+                </>
+              )}
+
+              {/* Non-Memory Wire Endpoints Markers */}
+              {!previewMode && !isMemoryWire && structure.endpointA && structure.endpointB && (
+                <>
+                  <g
+                    transform={`translate(${structure.endpointA.x}, ${structure.endpointA.y})`}
+                    className="cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedEndpoint("A");
+                      setSelectedNodeId(null);
+                      setSelectedPointId(null);
+                    }}
+                  >
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="11"
+                      fill={selectedEndpoint === "A" ? "#B66F72" : "rgba(182, 111, 114, 0.2)"}
+                      stroke="#B66F72"
+                      strokeWidth="1.5"
+                    />
+                    <text
+                      x="0"
+                      y="3.5"
+                      textAnchor="middle"
+                      fontSize="9"
+                      fontWeight="bold"
+                      fill={selectedEndpoint === "A" ? "#FFF" : "#B66F72"}
+                    >
+                      A
+                    </text>
+                  </g>
+
+                  <g
+                    transform={`translate(${structure.endpointB.x}, ${structure.endpointB.y})`}
+                    className="cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedEndpoint("B");
+                      setSelectedNodeId(null);
+                      setSelectedPointId(null);
+                    }}
+                  >
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="11"
+                      fill={selectedEndpoint === "B" ? "#B66F72" : "rgba(182, 111, 114, 0.2)"}
+                      stroke="#B66F72"
+                      strokeWidth="1.5"
+                    />
+                    <text
+                      x="0"
+                      y="3.5"
                       textAnchor="middle"
                       fontSize="9"
                       fontWeight="bold"
@@ -816,7 +1615,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                   return (
                     <g
                       key={node.id}
-                      className="cursor-move"
+                      className={previewMode ? "" : "cursor-move"}
                       onMouseDown={(e) => handleMouseDownNode(e, node.id)}
                     >
                       {renderParametricChain(node)}
@@ -827,13 +1626,116 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                   );
                 }
 
-                // Base Strand
+                // Base Strand (Memory Wire Open Arc vs Closed Strand)
                 if (node.role === "bracelet_base") {
+                  if (isMemoryWire) {
+                    return (
+                      <g
+                        key={node.id}
+                        className={previewMode ? "" : "cursor-move"}
+                        onMouseDown={(e) => handleMouseDownNode(e, node.id)}
+                      >
+                        {/* Memory Wire: Open Circular Base Path sweeping clockwise from Endpoint A (185, 396) to Endpoint B (315, 396) */}
+                        {/* Shadow layer for realistic depth */}
+                        <path
+                          d="M 185 396 A 160 160 0 1 1 315 396"
+                          fill="none"
+                          stroke={metalPalette.wireShadow}
+                          strokeWidth="4.5"
+                          strokeLinecap="round"
+                        />
+                        {/* Main metallic core spring wire */}
+                        <path
+                          d="M 185 396 A 160 160 0 1 1 315 396"
+                          fill="none"
+                          stroke={metalPalette.wireStroke}
+                          strokeWidth="3.5"
+                          strokeLinecap="round"
+                        />
+                        {/* Sheen highlight stroke */}
+                        <path
+                          d="M 185 396 A 160 160 0 1 1 315 396"
+                          fill="none"
+                          stroke={metalPalette.wireHighlight}
+                          strokeWidth="1.2"
+                          strokeLinecap="round"
+                          opacity="0.85"
+                        />
+
+                        {/* Permanent wire eyelet loop at Endpoint A (185, 404) facing downward */}
+                        <circle
+                          cx="185"
+                          cy="404"
+                          r="6.5"
+                          fill="none"
+                          stroke={metalPalette.wireShadow}
+                          strokeWidth="3.5"
+                        />
+                        <circle
+                          cx="185"
+                          cy="404"
+                          r="6.5"
+                          fill="none"
+                          stroke={metalPalette.wireStroke}
+                          strokeWidth="2.5"
+                        />
+                        <circle
+                          cx="185"
+                          cy="404"
+                          r="6.5"
+                          fill="none"
+                          stroke={metalPalette.wireHighlight}
+                          strokeWidth="0.8"
+                          opacity="0.9"
+                        />
+
+                        {/* Permanent wire eyelet loop at Endpoint B (315, 404) facing downward */}
+                        <circle
+                          cx="315"
+                          cy="404"
+                          r="6.5"
+                          fill="none"
+                          stroke={metalPalette.wireShadow}
+                          strokeWidth="3.5"
+                        />
+                        <circle
+                          cx="315"
+                          cy="404"
+                          r="6.5"
+                          fill="none"
+                          stroke={metalPalette.wireStroke}
+                          strokeWidth="2.5"
+                        />
+                        <circle
+                          cx="315"
+                          cy="404"
+                          r="6.5"
+                          fill="none"
+                          stroke={metalPalette.wireHighlight}
+                          strokeWidth="0.8"
+                          opacity="0.9"
+                        />
+
+                        {/* Editor selection outline */}
+                        {isSelected && (
+                          <path
+                            d="M 182 396 A 163 163 0 1 1 318 396"
+                            fill="none"
+                            stroke="#B66F72"
+                            strokeWidth="1.5"
+                            strokeDasharray="4 2"
+                          />
+                        )}
+                      </g>
+                    );
+                  }
+
+                  // Non-Memory Wire (Elastic Cord): continuous closed circle
                   return (
                     <g
                       key={node.id}
                       transform={`translate(${node.x}, ${node.y})`}
-                      className="cursor-move"
+                      className={previewMode ? "" : "cursor-move"}
                       onMouseDown={(e) => handleMouseDownNode(e, node.id)}
                     >
                       <circle
@@ -841,7 +1743,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                         cy="0"
                         r={node.width / 2}
                         fill="none"
-                        stroke="#D4BAA8"
+                        stroke={metalPalette.wireStroke}
                         strokeWidth="3"
                         strokeDasharray={isSelected ? "4 2" : "none"}
                       />
@@ -852,7 +1754,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                   );
                 }
 
-                // Standard Component (Bead, Clasp, Jump Ring)
+                // Standard Components (Bead, Clasp, Jump Ring)
                 const halfW = node.width / 2;
                 const halfH = node.height / 2;
 
@@ -860,19 +1762,27 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                   <g
                     key={node.id}
                     transform={`translate(${node.x}, ${node.y}) rotate(${node.rotationDeg || 0})`}
-                    className="cursor-move"
+                    className={previewMode ? "" : "cursor-move"}
                     onMouseDown={(e) => handleMouseDownNode(e, node.id)}
                   >
                     {node.role === "lobster_clasp" ? (
-                      <path
-                        d={`M ${-halfW * 0.6} ${halfH * 0.7} 
-                           C ${-halfW * 0.9} ${halfH * 0.3}, ${-halfW * 0.9} ${-halfH * 0.4}, ${-halfW * 0.4} ${-halfH * 0.8}
-                           C ${halfW * 0.3} ${-halfH * 0.9}, ${halfW * 0.9} ${-halfH * 0.3}, ${halfW * 0.7} ${halfH * 0.4}
-                           C ${halfW * 0.5} ${halfH * 0.9}, ${-halfW * 0.1} ${halfH * 0.9}, ${-halfW * 0.6} ${halfH * 0.7} Z`}
-                        fill="#D4BF90"
-                        stroke="#9E7E5A"
-                        strokeWidth="1.2"
-                      />
+                      <g>
+                        <path
+                          d={`M ${-halfW * 0.6} ${halfH * 0.7}
+                             C ${-halfW * 0.9} ${halfH * 0.3}, ${-halfW * 0.9} ${-halfH * 0.4}, ${-halfW * 0.4} ${-halfH * 0.8}
+                             C ${halfW * 0.3} ${-halfH * 0.9}, ${halfW * 0.9} ${-halfH * 0.3}, ${halfW * 0.7} ${halfH * 0.4}
+                             C ${halfW * 0.5} ${halfH * 0.9}, ${-halfW * 0.1} ${halfH * 0.9}, ${-halfW * 0.6} ${halfH * 0.7} Z`}
+                          fill={metalPalette.hardwareFill}
+                          stroke={metalPalette.hardwareStroke}
+                          strokeWidth="1.2"
+                        />
+                        <path
+                          d={`M ${-halfW * 0.2} ${-halfH * 0.2} L ${halfW * 0.4} ${-halfH * 0.5}`}
+                          stroke={metalPalette.hardwareStroke}
+                          strokeWidth="1.2"
+                          strokeLinecap="round"
+                        />
+                      </g>
                     ) : node.role === "jump_ring" ? (
                       <ellipse
                         cx="0"
@@ -880,7 +1790,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                         rx={halfW}
                         ry={halfH}
                         fill="none"
-                        stroke="#C0A888"
+                        stroke={metalPalette.ringStroke}
                         strokeWidth="2.5"
                       />
                     ) : (
@@ -919,8 +1829,9 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                   <g
                     key={pt.id}
                     transform={`translate(${pt.x}, ${pt.y})`}
-                    className="cursor-pointer"
+                    className={previewMode ? "" : "cursor-pointer"}
                     onClick={(e) => {
+                      if (previewMode) return;
                       e.stopPropagation();
                       setSelectedPointId(pt.id);
                       setSelectedNodeId(null);
@@ -977,10 +1888,18 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
               {/* Selected Node Properties */}
               {selectedNode ? (
                 <>
-                  <div>
+                  <div className="flex items-center justify-between">
                     <Label className="text-[10px] uppercase font-semibold text-[#B0A0A0]">
-                      Component Name
+                      Component
                     </Label>
+                    {selectedNode.closureConfig && (
+                      <Badge variant="outline" className="text-[9px] border-[#B66F72]/40 text-[#95565A]">
+                        Closure Hardware
+                      </Badge>
+                    )}
+                  </div>
+
+                  <div>
                     <Input
                       value={selectedNode.displayName}
                       onChange={(e) => {
@@ -992,9 +1911,55 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                           ),
                         }));
                       }}
-                      className="h-8 text-xs rounded-xl mt-1"
+                      className="h-8 text-xs rounded-xl"
                     />
                   </div>
+
+                  {selectedNode.variantSku && (
+                    <div className="p-2 rounded-xl bg-[#FBF7F3] dark:bg-muted/30 border border-[#E6D8D0] dark:border-border space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] uppercase font-semibold text-[#B0A0A0]">
+                          Inventory SKU
+                        </span>
+                        {(() => {
+                          const isHardware = [
+                            "bracelet_base",
+                            "jump_ring",
+                            "lobster_clasp",
+                            "extension_chain",
+                          ].includes(selectedNode.role);
+                          if (isHardware && isMemoryWire) {
+                            const res = resolveHardwareVariant(
+                              selectedNode.role as MemoryWireHardwareRole,
+                              metalFinish
+                            );
+                            if (res?.status === "active") {
+                              return (
+                                <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[9px]">
+                                  Active Inventory
+                                </Badge>
+                              );
+                            } else if (res?.status === "inactive") {
+                              return (
+                                <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-[9px]">
+                                  Inactive Variant
+                                </Badge>
+                              );
+                            }
+                            return (
+                              <Badge variant="outline" className="text-[9px] text-stone-500">
+                                Defined SKU
+                              </Badge>
+                            );
+                          }
+                          return null;
+                        })()}
+                      </div>
+                      <p className="font-mono text-xs font-semibold text-[#342824] dark:text-foreground">
+                        {selectedNode.variantSku}
+                      </p>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -1177,14 +2142,46 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                   </div>
                 </>
               ) : selectedEndpoint ? (
-                /* Memory Wire Endpoint Configuration */
-                <div className="space-y-2">
-                  <Badge className="bg-[#B66F72]/15 text-[#95565A]">
-                    Endpoint {selectedEndpoint} Settings
-                  </Badge>
+                /* Memory Wire Endpoint Configuration Details */
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <Badge className="bg-[#B66F72]/15 text-[#95565A]">
+                      Endpoint {selectedEndpoint} ({selectedEndpoint === "A" ? "Start Loop" : "End Loop"})
+                    </Badge>
+                    <Badge variant="outline" className="text-[10px] capitalize">
+                      {metalFinish} Finish
+                    </Badge>
+                  </div>
                   <p className="text-[11px] text-[#756861]">
-                    Configure physical finishing for Endpoint {selectedEndpoint} of the Memory Wire.
+                    {selectedEndpoint === "A"
+                      ? "Fixed downward wire eyelet loop terminating the Memory Wire at the bottom-left."
+                      : "Fixed downward wire eyelet loop terminating the Memory Wire at the bottom-right."}
                   </p>
+                  <div className="p-2.5 rounded-xl bg-[#FBF7F3] dark:bg-muted/30 border border-[#E6D8D0] dark:border-border space-y-1.5 text-[11px]">
+                    <div className="flex justify-between text-[#756861]">
+                      <span>Coordinates:</span>
+                      <span className="font-mono text-[#342824] dark:text-foreground">
+                        ({selectedEndpoint === "A" ? endpointA.x : endpointB.x},{" "}
+                        {selectedEndpoint === "A" ? endpointA.y : endpointB.y})
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-[#756861]">
+                      <span>Hang Direction:</span>
+                      <span className="font-mono text-[#342824] dark:text-foreground">90° (Downward)</span>
+                    </div>
+                    <div className="flex justify-between text-[#756861]">
+                      <span>Attached Closure:</span>
+                      <span className="font-semibold text-[#B66F72]">
+                        {selectedEndpoint === "A"
+                          ? closureConfig === "double_chain"
+                            ? "Jump Ring A + Extension Chain A"
+                            : "Jump Ring A + Lobster Clasp"
+                          : closureConfig === "double_chain"
+                          ? "Jump Ring B + Extension Chain B"
+                          : "Jump Ring B + Extension Chain B"}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <div className="py-8 text-center text-[#B0A0A0]">

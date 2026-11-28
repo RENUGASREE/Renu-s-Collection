@@ -137,6 +137,9 @@ export interface IStudioAssemblyStructure {
     width: number;
     height: number;
     viewBox: string;
+    closureConfig?: "double_chain" | "single_chain";
+    metalFinish?: "silver" | "gold";
+    [key: string]: any;
   };
   nodes: Array<{
     id: string;
@@ -152,6 +155,7 @@ export interface IStudioAssemblyStructure {
     rotationDeg: number;
     zIndex: number;
     visible: boolean;
+    closureConfig?: "double_chain" | "single_chain";
     chainConfig?: {
       lengthMm: number;
       curvature: number;
