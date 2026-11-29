@@ -243,7 +243,83 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     const slotB = resolvedHardware.charmSlotB;
     const connA = resolvedHardware.connectorA;
     const connB = resolvedHardware.connectorB;
+    const isSingleChain = closureConfig === "single_chain" || resolvedHardware.adminCharmPositionsCount === 1;
 
+    // Single Extension Assembly Layout: Primary Admin Charm Position is Endpoint B
+    if (isSingleChain) {
+      if (count === 1) {
+        return [
+          {
+            charm: charms[0],
+            slotId: slotB.id,
+            slotName: "Endpoint B Charm",
+            bailX: connB.x,
+            bailY: connB.y + 4,
+            charmX: slotB.x,
+            charmY: slotB.y,
+            isTiered: false,
+          },
+        ];
+      }
+      if (count === 2) {
+        return [
+          {
+            charm: charms[0],
+            slotId: slotB.id,
+            slotName: "Endpoint B Charm",
+            bailX: connB.x,
+            bailY: connB.y + 4,
+            charmX: slotB.x,
+            charmY: slotB.y,
+            isTiered: false,
+          },
+          {
+            charm: charms[1],
+            slotId: "node-charm-center",
+            slotName: "Center Accent Charm",
+            bailX: CENTER_X,
+            bailY: CENTER_Y + WIRE_RADIUS + 8,
+            charmX: CENTER_X,
+            charmY: CENTER_Y + WIRE_RADIUS + 26,
+            isTiered: true,
+          },
+        ];
+      }
+      return [
+        {
+          charm: charms[0],
+          slotId: slotB.id,
+          slotName: "Endpoint B Charm",
+          bailX: connB.x,
+          bailY: connB.y + 4,
+          charmX: slotB.x,
+          charmY: slotB.y,
+          isTiered: false,
+        },
+        {
+          charm: charms[1],
+          slotId: "node-charm-center",
+          slotName: "Center Accent Charm",
+          bailX: CENTER_X,
+          bailY: CENTER_Y + WIRE_RADIUS + 8,
+          charmX: CENTER_X,
+          charmY: CENTER_Y + WIRE_RADIUS + 26,
+          isTiered: true,
+        },
+        {
+          charm: charms[2],
+          slotId: "node-charm-accent-left",
+          slotName: "Side Accent Charm",
+          bailX: CENTER_X - 44,
+          bailY: CENTER_Y + WIRE_RADIUS + 2,
+          charmX: CENTER_X - 44,
+          charmY: CENTER_Y + WIRE_RADIUS + 24,
+          isTiered: true,
+        },
+      ];
+    }
+
+    // Double Extension Assembly Layout: Primary Admin Charm Positions are Endpoint A & Endpoint B
     if (count === 1) {
       return [
         {
@@ -317,7 +393,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
         isTiered: true,
       },
     ];
-  }, [charms, resolvedHardware]);
+  }, [charms, resolvedHardware, closureConfig]);
 
   return (
     <div className="relative w-full h-full flex flex-col items-center justify-center select-none">
@@ -460,27 +536,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             />
           )}
 
-          {/* 4. REALISTIC METALLIC BEAD SPACERS */}
-          {slotPositions.map((pos, idx) => {
-            if (idx === slotPositions.length - 1) return null;
-            const nextPos = slotPositions[idx + 1];
-            const midX = (pos.x + nextPos.x) / 2;
-            const midY = (pos.y + nextPos.y) / 2;
-            const spacerR = Math.max(2.0, Math.min(3.2, beadRadius * 0.24));
-            return (
-              <g key={`spacer-${idx}`} transform={`translate(${midX}, ${midY})`} filter="url(#hardware-shadow)">
-                <circle
-                  cx="0"
-                  cy="0"
-                  r={spacerR}
-                  fill={metalFinish === "gold" ? "url(#hardware-gold-radial)" : "url(#hardware-silver-radial)"}
-                  stroke={metalFinish === "gold" ? "url(#hardware-gold-stroke)" : "url(#hardware-silver-stroke)"}
-                  strokeWidth="0.6"
-                />
-                <circle cx="-0.6" cy="-0.6" r={spacerR * 0.4} fill="#FFFFFF" opacity="0.8" />
-              </g>
-            );
-          })}
+          {/* 4. BEAD SPACERS REMOVED — Clean wire between beads per admin request */}
 
           {/* 5. DYNAMIC BEAD SLOTS WITH INTERACTIVE DRAG-AND-DROP */}
           {slotPositions.map((pos) => {
@@ -767,149 +823,259 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             );
           })}
 
-          {/* 7. AVAILABLE CHARM PLACEMENT SLOTS (Driven by Admin Charm Placement Slots A & B) */}
+          {/* 7. AVAILABLE CHARM PLACEMENT SLOTS (Driven by Admin Charm Placement Slots) */}
           {charms.length < maxCharmsAllowed && (
             <>
-              {/* If no charms: Both Endpoint A and Endpoint B Charm Slots are available targets */}
-              {charms.length === 0 && (
+              {/* Single Extension: 1 Admin Charm slot on Endpoint B */}
+              {(closureConfig === "single_chain" || resolvedHardware.adminCharmPositionsCount === 1) ? (
                 <>
-                  <g
-                    transform={`translate(${resolvedHardware.charmSlotA.x}, ${resolvedHardware.charmSlotA.y})`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onCharmClick();
-                    }}
-                    className="cursor-pointer group"
-                  >
-                    <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
-                    <circle
-                      cx="0"
-                      cy="8"
-                      r="11"
-                      fill="rgba(255, 255, 255, 0.85)"
-                      stroke="#D8C8BF"
-                      strokeWidth="1.5"
-                      strokeDasharray="3 3"
-                      className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
-                    />
-                    <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
-                    <text
-                      x="0"
-                      y="24"
-                      textAnchor="middle"
-                      fontSize="8"
-                      fontWeight="500"
-                      fill="#A0938D"
-                      className="group-hover:fill-[#B66F72] transition-colors"
+                  {charms.length === 0 && (
+                    <g
+                      transform={`translate(${resolvedHardware.charmSlotB.x}, ${resolvedHardware.charmSlotB.y})`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCharmClick();
+                      }}
+                      className="cursor-pointer group"
                     >
-                      + Charm (Endpoint A)
-                    </text>
-                  </g>
-                  <g
-                    transform={`translate(${resolvedHardware.charmSlotB.x}, ${resolvedHardware.charmSlotB.y})`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onCharmClick();
-                    }}
-                    className="cursor-pointer group"
-                  >
-                    <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
-                    <circle
-                      cx="0"
-                      cy="8"
-                      r="11"
-                      fill="rgba(255, 255, 255, 0.85)"
-                      stroke="#D8C8BF"
-                      strokeWidth="1.5"
-                      strokeDasharray="3 3"
-                      className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
-                    />
-                    <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
-                    <text
-                      x="0"
-                      y="24"
-                      textAnchor="middle"
-                      fontSize="8"
-                      fontWeight="500"
-                      fill="#A0938D"
-                      className="group-hover:fill-[#B66F72] transition-colors"
+                      <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
+                      <circle
+                        cx="0"
+                        cy="8"
+                        r="11"
+                        fill="rgba(255, 255, 255, 0.85)"
+                        stroke="#D8C8BF"
+                        strokeWidth="1.5"
+                        strokeDasharray="3 3"
+                        className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
+                      />
+                      <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
+                      <text
+                        x="0"
+                        y="24"
+                        textAnchor="middle"
+                        fontSize="8"
+                        fontWeight="500"
+                        fill="#A0938D"
+                        className="group-hover:fill-[#B66F72] transition-colors"
+                      >
+                        + Charm (Endpoint B)
+                      </text>
+                    </g>
+                  )}
+
+                  {charms.length === 1 && maxCharmsAllowed > 1 && (
+                    <g
+                      transform={`translate(${CENTER_X}, ${CENTER_Y + WIRE_RADIUS + 10})`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCharmClick();
+                      }}
+                      className="cursor-pointer group"
                     >
-                      + Charm (Endpoint B)
-                    </text>
-                  </g>
+                      <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
+                      <circle
+                        cx="0"
+                        cy="8"
+                        r="11"
+                        fill="rgba(255, 255, 255, 0.85)"
+                        stroke="#D8C8BF"
+                        strokeWidth="1.5"
+                        strokeDasharray="3 3"
+                        className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
+                      />
+                      <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
+                      <text
+                        x="0"
+                        y="24"
+                        textAnchor="middle"
+                        fontSize="8"
+                        fontWeight="500"
+                        fill="#A0938D"
+                        className="group-hover:fill-[#B66F72] transition-colors"
+                      >
+                        + Optional Accent Charm (2/{maxCharmsAllowed})
+                      </text>
+                    </g>
+                  )}
+
+                  {charms.length === 2 && maxCharmsAllowed > 2 && (
+                    <g
+                      transform={`translate(${CENTER_X - 44}, ${CENTER_Y + WIRE_RADIUS + 10})`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCharmClick();
+                      }}
+                      className="cursor-pointer group"
+                    >
+                      <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
+                      <circle
+                        cx="0"
+                        cy="8"
+                        r="11"
+                        fill="rgba(255, 255, 255, 0.85)"
+                        stroke="#D8C8BF"
+                        strokeWidth="1.5"
+                        strokeDasharray="3 3"
+                        className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
+                      />
+                      <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
+                      <text
+                        x="0"
+                        y="24"
+                        textAnchor="middle"
+                        fontSize="8"
+                        fontWeight="500"
+                        fill="#A0938D"
+                        className="group-hover:fill-[#B66F72] transition-colors"
+                      >
+                        + Optional Accent Charm (3/{maxCharmsAllowed})
+                      </text>
+                    </g>
+                  )}
                 </>
-              )}
+              ) : (
+                <>
+                  {/* Double Extension: 2 Admin Charm Slots (A & B) */}
+                  {charms.length === 0 && (
+                    <>
+                      <g
+                        transform={`translate(${resolvedHardware.charmSlotA.x}, ${resolvedHardware.charmSlotA.y})`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCharmClick();
+                        }}
+                        className="cursor-pointer group"
+                      >
+                        <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
+                        <circle
+                          cx="0"
+                          cy="8"
+                          r="11"
+                          fill="rgba(255, 255, 255, 0.85)"
+                          stroke="#D8C8BF"
+                          strokeWidth="1.5"
+                          strokeDasharray="3 3"
+                          className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
+                        />
+                        <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
+                        <text
+                          x="0"
+                          y="24"
+                          textAnchor="middle"
+                          fontSize="8"
+                          fontWeight="500"
+                          fill="#A0938D"
+                          className="group-hover:fill-[#B66F72] transition-colors"
+                        >
+                          + Charm (Endpoint A)
+                        </text>
+                      </g>
+                      <g
+                        transform={`translate(${resolvedHardware.charmSlotB.x}, ${resolvedHardware.charmSlotB.y})`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCharmClick();
+                        }}
+                        className="cursor-pointer group"
+                      >
+                        <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
+                        <circle
+                          cx="0"
+                          cy="8"
+                          r="11"
+                          fill="rgba(255, 255, 255, 0.85)"
+                          stroke="#D8C8BF"
+                          strokeWidth="1.5"
+                          strokeDasharray="3 3"
+                          className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
+                        />
+                        <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
+                        <text
+                          x="0"
+                          y="24"
+                          textAnchor="middle"
+                          fontSize="8"
+                          fontWeight="500"
+                          fill="#A0938D"
+                          className="group-hover:fill-[#B66F72] transition-colors"
+                        >
+                          + Charm (Endpoint B)
+                        </text>
+                      </g>
+                    </>
+                  )}
 
-              {/* If 1 charm placed (on Slot A): Endpoint B Charm Slot is available for Charm #2 */}
-              {charms.length === 1 && (
-                <g
-                  transform={`translate(${resolvedHardware.charmSlotB.x}, ${resolvedHardware.charmSlotB.y})`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onCharmClick();
-                  }}
-                  className="cursor-pointer group"
-                >
-                  <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
-                  <circle
-                    cx="0"
-                    cy="8"
-                    r="11"
-                    fill="rgba(255, 255, 255, 0.85)"
-                    stroke="#D8C8BF"
-                    strokeWidth="1.5"
-                    strokeDasharray="3 3"
-                    className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
-                  />
-                  <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
-                  <text
-                    x="0"
-                    y="24"
-                    textAnchor="middle"
-                    fontSize="8"
-                    fontWeight="500"
-                    fill="#A0938D"
-                    className="group-hover:fill-[#B66F72] transition-colors"
-                  >
-                    + Charm (Endpoint B, 2/{maxCharmsAllowed})
-                  </text>
-                </g>
-              )}
+                  {charms.length === 1 && (
+                    <g
+                      transform={`translate(${resolvedHardware.charmSlotB.x}, ${resolvedHardware.charmSlotB.y})`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCharmClick();
+                      }}
+                      className="cursor-pointer group"
+                    >
+                      <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
+                      <circle
+                        cx="0"
+                        cy="8"
+                        r="11"
+                        fill="rgba(255, 255, 255, 0.85)"
+                        stroke="#D8C8BF"
+                        strokeWidth="1.5"
+                        strokeDasharray="3 3"
+                        className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
+                      />
+                      <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
+                      <text
+                        x="0"
+                        y="24"
+                        textAnchor="middle"
+                        fontSize="8"
+                        fontWeight="500"
+                        fill="#A0938D"
+                        className="group-hover:fill-[#B66F72] transition-colors"
+                      >
+                        + Charm (Endpoint B, 2/{maxCharmsAllowed})
+                      </text>
+                    </g>
+                  )}
 
-              {/* If 2 charms placed (on Slots A & B): Center Accent position available for Charm #3 */}
-              {charms.length === 2 && maxCharmsAllowed > 2 && (
-                <g
-                  transform={`translate(${CENTER_X}, ${CENTER_Y + WIRE_RADIUS + 10})`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onCharmClick();
-                  }}
-                  className="cursor-pointer group"
-                >
-                  <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
-                  <circle
-                    cx="0"
-                    cy="8"
-                    r="11"
-                    fill="rgba(255, 255, 255, 0.85)"
-                    stroke="#D8C8BF"
-                    strokeWidth="1.5"
-                    strokeDasharray="3 3"
-                    className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
-                  />
-                  <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
-                  <text
-                    x="0"
-                    y="24"
-                    textAnchor="middle"
-                    fontSize="8"
-                    fontWeight="500"
-                    fill="#A0938D"
-                    className="group-hover:fill-[#B66F72] transition-colors"
-                  >
-                    + Accent Charm (3/{maxCharmsAllowed})
-                  </text>
-                </g>
+                  {charms.length === 2 && maxCharmsAllowed > 2 && (
+                    <g
+                      transform={`translate(${CENTER_X}, ${CENTER_Y + WIRE_RADIUS + 10})`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCharmClick();
+                      }}
+                      className="cursor-pointer group"
+                    >
+                      <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
+                      <circle
+                        cx="0"
+                        cy="8"
+                        r="11"
+                        fill="rgba(255, 255, 255, 0.85)"
+                        stroke="#D8C8BF"
+                        strokeWidth="1.5"
+                        strokeDasharray="3 3"
+                        className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
+                      />
+                      <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
+                      <text
+                        x="0"
+                        y="24"
+                        textAnchor="middle"
+                        fontSize="8"
+                        fontWeight="500"
+                        fill="#A0938D"
+                        className="group-hover:fill-[#B66F72] transition-colors"
+                      >
+                        + Accent Charm (3/{maxCharmsAllowed})
+                      </text>
+                    </g>
+                  )}
+                </>
               )}
             </>
           )}

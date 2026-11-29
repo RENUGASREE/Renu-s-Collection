@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { PublicMaterial, PublicVariant, MakingChargeConfig } from "@/lib/studio/studioApi";
 import type {
@@ -55,9 +55,15 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
   const [makingChargeConfig, setMakingChargeConfig] = useState<MakingChargeConfig | null>(null);
   const [isLoadingAssembly, setIsLoadingAssembly] = useState(true);
 
-  // Customer Configuration State
-  const [metalFinish, setMetalFinish] = useState<"silver" | "gold">("silver");
-  const [closureConfig, setClosureConfig] = useState<"double_chain" | "single_chain">("double_chain");
+  // Customer Configuration State (with localStorage persistence)
+  const [metalFinish, setMetalFinish] = useState<"silver" | "gold">(() => {
+    const saved = localStorage.getItem("renu_studio_metal_finish");
+    return saved === "gold" || saved === "silver" ? saved : "silver";
+  });
+  const [closureConfig, setClosureConfig] = useState<"double_chain" | "single_chain">(() => {
+    const saved = localStorage.getItem("renu_studio_closure_config");
+    return saved === "single_chain" || saved === "double_chain" ? saved : "double_chain";
+  });
   const [wristSizeCm, setWristSizeCm] = useState<number>(16.5);
   const [focusedSlotIndex, setFocusedSlotIndex] = useState<number | null>(null);
   const [focusedCharmId, setFocusedCharmId] = useState<string | null>(null);
@@ -94,15 +100,56 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     return 30;
   }, [designRules]);
 
-  // Load Assembly Structure, Design Rules & Making Charges
+  // Load Assembly Structure for currently selected closure configuration
   useEffect(() => {
     let cancelled = false;
 
-    async function loadStudioData() {
+    async function loadAssemblyForClosure() {
+      if (!selectedMethodId) return;
       setIsLoadingAssembly(true);
       try {
-        const [asmData, rulesData, mcData] = await Promise.all([
-          fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId).catch(() => null),
+        const asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId, closureConfig);
+        if (!cancelled) {
+          if (asmData) {
+            setAssemblyStructure(asmData);
+          } else {
+            console.warn(`No Admin Assembly found for closure: ${closureConfig}`);
+            toast({
+              title: "Assembly Configuration Warning",
+              description: `No published assembly found for ${closureConfig === "single_chain" ? "Single Extension" : "Double Extension"}. Please configure and publish in Admin.`,
+              variant: "destructive",
+            });
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load closure assembly:", err);
+      } finally {
+        if (!cancelled) {
+          setIsLoadingAssembly(false);
+        }
+      }
+    }
+
+    loadAssemblyForClosure();
+    localStorage.setItem("renu_studio_closure_config", closureConfig);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedMethodId, selectedSubcategoryId, closureConfig]);
+
+  // Persist finish preference
+  useEffect(() => {
+    localStorage.setItem("renu_studio_metal_finish", metalFinish);
+  }, [metalFinish]);
+
+  // Load Design Rules & Making Charges
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadStudioRules() {
+      try {
+        const [rulesData, mcData] = await Promise.all([
           fetchStudioDesignRules({
             categoryId: selectedSubcategoryId,
             constructionMethodId: selectedMethodId,
@@ -112,28 +159,15 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
         ]);
 
         if (!cancelled) {
-          if (asmData) {
-            setAssemblyStructure(asmData);
-            if (asmData.canvasConfig?.metalFinish) {
-              setMetalFinish(asmData.canvasConfig.metalFinish as "silver" | "gold");
-            }
-            if (asmData.canvasConfig?.closureConfig) {
-              setClosureConfig(asmData.canvasConfig.closureConfig as "double_chain" | "single_chain");
-            }
-          }
           setDesignRules(Array.isArray(rulesData) ? rulesData : []);
           setMakingChargeConfig(mcData);
         }
       } catch (err) {
-        console.error("Failed to load assembly and rules:", err);
-      } finally {
-        if (!cancelled) {
-          setIsLoadingAssembly(false);
-        }
+        console.error("Failed to load studio rules:", err);
       }
     }
 
-    loadStudioData();
+    loadStudioRules();
     return () => {
       cancelled = true;
     };
@@ -181,41 +215,102 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
       }
     }
 
-    // Seed default initial Crescent Moon charm if available and charms empty
+    // Seed default initial Crescent Moon charm if available and charms empty and in stock
     if (charms.length === 0) {
       const charmMat = materials.find((m) => m.materialType === "charm" && m.variants?.length > 0);
       if (charmMat && charmMat.variants?.[0]) {
-        const v = charmMat.variants[0];
-        setCharms([
-          {
-            id: `charm-init-${Date.now()}`,
-            materialId: charmMat.id,
-            variantSku: v.sku,
-            name: v.color || charmMat.name,
-            color: v.color,
-            finish: v.finish,
-            price: Number(v.sellingRate) || 8.0,
-          },
-        ]);
+        const v = charmMat.variants.find((vr) => (typeof vr.stock === "number" ? vr.stock > 0 : vr.inStock)) || charmMat.variants[0];
+        const stock = typeof v.stock === "number" ? v.stock : (v.inStock ? 999 : 0);
+        if (stock > 0) {
+          setCharms([
+            {
+              id: `charm-init-${Date.now()}`,
+              materialId: charmMat.id,
+              variantSku: v.sku,
+              name: v.color || charmMat.name,
+              color: v.color,
+              finish: v.finish,
+              price: Number(v.sellingRate) || 8.0,
+            },
+          ]);
+        }
       }
     }
   }, [materials]);
 
+  // Helper to determine available stock for any variant SKU
+  const getVariantAvailableStock = useCallback(
+    (sku: string, material?: PublicMaterial): number => {
+      const mat = material || materials.find((m) => m.variants?.some((v) => v.sku === sku));
+      if (!mat || !mat.variants) return 0;
+      const variant = mat.variants.find((v) => v.sku === sku);
+      if (!variant) return 0;
+
+      const isSellerRandom = mat.selectionPolicy === "seller_random_variant";
+      if (isSellerRandom) {
+        return mat.variants.reduce((sum, v) => sum + (typeof v.stock === "number" ? v.stock : 0), 0);
+      }
+      return typeof variant.stock === "number" ? variant.stock : (variant.inStock ? 999 : 0);
+    },
+    [materials]
+  );
+
+  // Validate entire design stock
+  const validateDesignStock = useCallback((): { valid: boolean; error?: string } => {
+    const skuTally: Record<string, { count: number; name: string }> = {};
+    for (const slot of slots) {
+      if (slot.variantSku) {
+        const s = slot.variantSku;
+        if (!skuTally[s]) skuTally[s] = { count: 0, name: slot.color ? `${slot.materialName} (${slot.color})` : slot.materialName || s };
+        skuTally[s].count++;
+      }
+    }
+    for (const charm of charms) {
+      if (charm.variantSku) {
+        const s = charm.variantSku;
+        if (!skuTally[s]) skuTally[s] = { count: 0, name: charm.name || s };
+        skuTally[s].count++;
+      }
+    }
+
+    for (const [sku, item] of Object.entries(skuTally)) {
+      const stock = getVariantAvailableStock(sku);
+      if (item.count > stock) {
+        return {
+          valid: false,
+          error: `Insufficient stock for "${item.name}". Required: ${item.count}, Available: ${stock}.`,
+        };
+      }
+    }
+    return { valid: true };
+  }, [slots, charms, getVariantAvailableStock]);
+
   // Handle selecting a bead variant from the left panel
   const handleSelectBeadVariant = (variant: PublicVariant, material: PublicMaterial) => {
+    const availableStock = getVariantAvailableStock(variant.sku, material);
+    const beadName = variant.color ? `${material.name} (${variant.color})` : material.name;
+
+    // Determine target slot index
+    let targetIndex = focusedSlotIndex;
+    if (targetIndex === null || targetIndex < 0 || targetIndex >= slots.length) {
+      const emptyIdx = slots.findIndex((s) => !s.variantSku);
+      targetIndex = emptyIdx !== -1 ? emptyIdx : 0;
+    }
+
+    const currentUsed = slots.filter((s) => s.variantSku === variant.sku && s.index !== targetIndex).length;
+    if (currentUsed + 1 > availableStock) {
+      toast({
+        title: "Bead Out of Stock",
+        description: `Selected bead "${beadName}" is out of available stock (${availableStock} in stock, ${currentUsed} already in your design).`,
+        variant: "destructive",
+      });
+      return;
+    }
+
     const isCrackle = material.code.includes("CRACKLE");
     const colorHex = getVariantColorHex(variant.color, variant.finish);
 
     setSlots((prevSlots) => {
-      // If a specific slot is focused, replace that slot
-      let targetIndex = focusedSlotIndex;
-
-      // If no slot is focused, find first empty slot
-      if (targetIndex === null || targetIndex < 0 || targetIndex >= TOTAL_SLOTS) {
-        const emptyIdx = prevSlots.findIndex((s) => !s.variantSku);
-        targetIndex = emptyIdx !== -1 ? emptyIdx : 0;
-      }
-
       const updated = prevSlots.map((slot) => {
         if (slot.index === targetIndex) {
           return {
@@ -238,7 +333,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     // Advance focus to next slot for rapid sequential styling
     setFocusedSlotIndex((prev) => {
       if (prev === null) return null;
-      return (prev + 1) % TOTAL_SLOTS;
+      return (prev + 1) % slots.length;
     });
   };
 
@@ -246,9 +341,20 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
   const handleSelectCharmVariant = (variant: PublicVariant, material: PublicMaterial) => {
     const price = Number(variant.sellingRate) || 8.0;
     const charmName = variant.color || material.name;
+    const availableStock = getVariantAvailableStock(variant.sku, material);
 
     // 1. If a specific charm is focused, replace that charm
     if (focusedCharmId) {
+      const currentUsed = charms.filter((c) => c.variantSku === variant.sku && c.id !== focusedCharmId).length;
+      if (currentUsed + 1 > availableStock) {
+        toast({
+          title: "Charm Out of Stock",
+          description: `Selected charm "${charmName}" is out of available stock (${availableStock} in stock, ${currentUsed} already in your design).`,
+          variant: "destructive",
+        });
+        return;
+      }
+
       setCharms((prevCharms) => {
         const idx = prevCharms.findIndex((c) => c.id === focusedCharmId);
         if (idx === -1) return prevCharms;
@@ -271,7 +377,18 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
       return;
     }
 
-    // 2. If under limit, add new charm
+    // 2. Check stock before adding new charm
+    const currentUsed = charms.filter((c) => c.variantSku === variant.sku).length;
+    if (currentUsed + 1 > availableStock) {
+      toast({
+        title: "Charm Out of Stock",
+        description: `Selected charm "${charmName}" is out of available stock (${availableStock} in stock, ${currentUsed} already in your design).`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // If under limit, add new charm
     if (charms.length < maxCharmsAllowed) {
       const newCharm: CustomerCharmSelection = {
         id: `charm-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
@@ -456,6 +573,16 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
 
   // Handle Save Design
   const handleSaveDesign = async () => {
+    const stockCheck = validateDesignStock();
+    if (!stockCheck.valid) {
+      toast({
+        title: "Stock Limit Exceeded",
+        description: stockCheck.error || "Some items in your design exceed available inventory.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsSaving(true);
     try {
       const designPayload = {
@@ -490,6 +617,16 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
 
   // Handle Add to Cart (Phase E Boundary)
   const handleAddToCart = () => {
+    const stockCheck = validateDesignStock();
+    if (!stockCheck.valid) {
+      toast({
+        title: "Stock Limit Exceeded",
+        description: stockCheck.error || "Some items in your design exceed available inventory.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     handleSaveDesign();
 
     toast({

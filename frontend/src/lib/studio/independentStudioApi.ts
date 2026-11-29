@@ -164,8 +164,16 @@ export async function deleteStudioDesignRule(id: string): Promise<void> {
 // VISUAL ASSEMBLY STRUCTURES
 // ============================================================================
 
-export async function fetchAssemblyStructure(methodId: string, subcategoryId?: string): Promise<IStudioAssemblyStructure | null> {
-  const url = `/api/v1/studio/methods/${methodId}/assembly${subcategoryId ? `?subcategoryId=${subcategoryId}` : ""}`;
+export async function fetchAssemblyStructure(
+  methodId: string,
+  subcategoryId?: string,
+  closureConfig?: string
+): Promise<IStudioAssemblyStructure | null> {
+  const q = new URLSearchParams();
+  if (subcategoryId) q.set("subcategoryId", subcategoryId);
+  if (closureConfig) q.set("closureConfig", closureConfig);
+  const qs = q.toString();
+  const url = `/api/v1/studio/methods/${methodId}/assembly${qs ? `?${qs}` : ""}`;
   const res = await apiRequest("GET", url);
   const json = await res.json();
   return json.data || null;

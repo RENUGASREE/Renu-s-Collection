@@ -637,7 +637,37 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
   };
 
   // Apply Closure Configuration Preset Layout (Double Chain vs Single Chain)
-  const applyClosureLayout = (config: "double_chain" | "single_chain", finish = metalFinish) => {
+  const applyClosureLayout = async (config: "double_chain" | "single_chain", finish = metalFinish) => {
+    // 1. If an actual published or saved assembly exists for this closure config, load it directly
+    if (methodId) {
+      try {
+        const existingAsm = await fetchAssemblyStructure(methodId, subcategoryId || undefined, config);
+        if (
+          existingAsm &&
+          (existingAsm.canvasConfig?.closureConfig === config ||
+            existingAsm.name?.toLowerCase().includes(config === "single_chain" ? "single" : "double"))
+        ) {
+          setStructure(existingAsm);
+          setClosureConfig(config);
+          if (existingAsm.canvasConfig?.metalFinish) {
+            setMetalFinish(existingAsm.canvasConfig.metalFinish as "silver" | "gold");
+          }
+          setIsPublished(Boolean(existingAsm.isPublished));
+          setIsSaved(true);
+          setSelectedNodeId(null);
+          setSelectedPointId(null);
+          setSelectedEndpoint(null);
+          toast({
+            title: `Loaded ${config === "double_chain" ? "Double Extension" : "Single Extension"} Assembly`,
+            description: `Loaded persisted Admin assembly: "${existingAsm.name}"`,
+          });
+          return;
+        }
+      } catch (e) {
+        console.warn("Could not fetch assembly for closure config:", e);
+      }
+    }
+
     const palette = finish === "gold"
       ? { hardwareFill: "#D4BF90", hardwareStroke: "#9E7E5A", ringStroke: "#C9A86A", chainLink: "#C9A86A" }
       : { hardwareFill: "#C4CCD8", hardwareStroke: "#7A8290", ringStroke: "#A8B0BC", chainLink: "#A8B0BC" };
@@ -1111,6 +1141,14 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
   };
 
   // Dragging interaction
+  const handleClickNode = (e: React.MouseEvent, nodeId: string) => {
+    if (previewMode) return;
+    e.stopPropagation();
+    setSelectedNodeId(nodeId);
+    setSelectedPointId(null);
+    setSelectedEndpoint(null);
+  };
+
   const handleMouseDownNode = (e: React.MouseEvent, nodeId: string) => {
     if (previewMode) return;
     e.stopPropagation();
@@ -1865,10 +1903,13 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
               className="w-full max-w-[480px] aspect-square rounded-2xl bg-white dark:bg-card border border-[#E6D8D0]/60 dark:border-border select-none"
               onMouseMove={handleMouseMove}
               onMouseUp={handleMouseUp}
-              onClick={() => {
-                setSelectedNodeId(null);
-                setSelectedPointId(null);
-                setSelectedEndpoint(null);
+              onClick={(e) => {
+                // Only clear selection when clicking blank canvas, not components
+                if (e.target === e.currentTarget) {
+                  setSelectedNodeId(null);
+                  setSelectedPointId(null);
+                  setSelectedEndpoint(null);
+                }
               }}
             >
               {/* Subtle Grid Guides (hidden in preview mode) */}
@@ -2077,6 +2118,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                       key={node.id}
                       className={previewMode ? "" : "cursor-move"}
                       onMouseDown={(e) => handleMouseDownNode(e, node.id)}
+                      onClick={(e) => handleClickNode(e, node.id)}
                     >
                       {renderParametricChain(node)}
                       {isSelected && (
@@ -2094,6 +2136,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                         key={node.id}
                         className={previewMode ? "" : "cursor-move"}
                         onMouseDown={(e) => handleMouseDownNode(e, node.id)}
+                        onClick={(e) => handleClickNode(e, node.id)}
                       >
                         {/* Memory Wire: Open Circular Base Path sweeping clockwise from Endpoint A (185, 396) to Endpoint B (315, 396) */}
                         {/* Shadow layer for realistic depth */}
@@ -2197,6 +2240,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                       transform={`translate(${node.x}, ${node.y})`}
                       className={previewMode ? "" : "cursor-move"}
                       onMouseDown={(e) => handleMouseDownNode(e, node.id)}
+                      onClick={(e) => handleClickNode(e, node.id)}
                     >
                       <circle
                         cx="0"
@@ -2224,6 +2268,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                     transform={`translate(${node.x}, ${node.y}) rotate(${node.rotationDeg || 0})`}
                     className={previewMode ? "" : "cursor-move"}
                     onMouseDown={(e) => handleMouseDownNode(e, node.id)}
+                    onClick={(e) => handleClickNode(e, node.id)}
                   >
                     {node.role === "lobster_clasp" ? (
                       <g>

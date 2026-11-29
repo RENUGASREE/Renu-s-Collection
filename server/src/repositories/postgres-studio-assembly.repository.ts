@@ -4,7 +4,8 @@ import { IStudioAssemblyStructure } from "../types/studio.types.js";
 export class PostgresStudioAssemblyRepository {
   async findByMethodAndSubcategory(
     constructionMethodId: string,
-    subcategoryId?: string | null
+    subcategoryId?: string | null,
+    closureConfig?: string | null
   ): Promise<IStudioAssemblyStructure | null> {
     let query = "SELECT * FROM studio_assembly_structures WHERE construction_method_id = $1";
     const params: any[] = [constructionMethodId];
@@ -12,9 +13,18 @@ export class PostgresStudioAssemblyRepository {
       params.push(subcategoryId);
       query += ` AND (subcategory_id = $${params.length} OR subcategory_id IS NULL)`;
     }
+    if (closureConfig) {
+      params.push(closureConfig);
+      query += ` AND (canvas_config->>'closureConfig' = $${params.length})`;
+    }
     query += " ORDER BY subcategory_id NULLS LAST, is_published DESC, updated_at DESC LIMIT 1;";
     const res = await PostgresDatabase.query(query, params);
-    if (res.rows.length === 0) return null;
+    if (res.rows.length === 0) {
+      if (closureConfig) {
+        return this.findByMethodAndSubcategory(constructionMethodId, subcategoryId);
+      }
+      return null;
+    }
     return this.mapRowToAssembly(res.rows[0]);
   }
 

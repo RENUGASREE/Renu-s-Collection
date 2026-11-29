@@ -48,6 +48,9 @@ export interface ResolvedCustomerHardware {
     type?: string;
   }>;
   isDerivedFromAdmin: boolean;
+  adminCharmPositionsCount: number;
+  hasAdminCharmSlotA: boolean;
+  hasAdminCharmSlotB: boolean;
 }
 
 /**
@@ -92,8 +95,16 @@ export function resolveCustomerAssemblyHardware(
   };
 
   // 3. Charm Slots from Admin Assembly
-  const rawCharmA = assembly?.nodes.find((n) => n.id === "node-charm-slot-a" || (n.role === "charm" && n.x < 250));
-  const rawCharmB = assembly?.nodes.find((n) => n.id === "node-mx0nxi2x-65ev" || (n.role === "charm" && n.x > 250));
+  const rawCharmA = assembly?.nodes.find(
+    (n) => n.id === "node-charm-slot-a" || n.id === "node-mx1osft6-vvk1" || (n.role === "charm" && n.x < 250)
+  );
+  const rawCharmB = assembly?.nodes.find(
+    (n) => n.id === "node-charm-slot-b" || n.id === "node-mx0nxi2x-65ev" || (n.role === "charm" && n.x > 250)
+  );
+
+  const hasAdminCharmSlotA = closureConfig === "single_chain" ? false : Boolean(rawCharmA);
+  const hasAdminCharmSlotB = Boolean(rawCharmB);
+  const adminCharmPositionsCount = (hasAdminCharmSlotA ? 1 : 0) + (hasAdminCharmSlotB ? 1 : 0);
 
   // Charm slots hang gracefully below connectors within the 500x500 box (465px center)
   const charmSlotA: ResolvedHardwareNode = {
@@ -239,5 +250,8 @@ export function resolveCustomerAssemblyHardware(
     directClasp,
     connections,
     isDerivedFromAdmin,
+    adminCharmPositionsCount: adminCharmPositionsCount > 0 ? adminCharmPositionsCount : (closureConfig === "single_chain" ? 1 : 2),
+    hasAdminCharmSlotA,
+    hasAdminCharmSlotB,
   };
 }

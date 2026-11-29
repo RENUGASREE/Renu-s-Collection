@@ -276,7 +276,8 @@ export const getAssemblyStructure = async (req: Request, res: Response, next: Ne
   try {
     const { methodId } = req.params;
     const subcategoryId = req.query.subcategoryId as string | undefined;
-    const structure = await independentStudioService.getAssemblyStructure(methodId, subcategoryId);
+    const closureConfig = req.query.closureConfig as string | undefined;
+    const structure = await independentStudioService.getAssemblyStructure(methodId, subcategoryId, closureConfig);
     res.json({ success: true, data: structure });
   } catch (err) {
     next(err);

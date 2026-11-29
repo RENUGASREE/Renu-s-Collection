@@ -453,8 +453,16 @@ export async function calculateDesignPrice(
       throw new AppError(`Variant "${sku}" is inactive or unavailable`, 400);
     }
 
-    if (typeof variant.stock === "number" && variant.stock <= 0) {
-      throw new AppError(`Component variant "${variant.sizeLabel || sku}" of "${mat.name}" is currently out of stock`, 400);
+    const isSellerRandom = mat.selectionPolicy === "seller_random_variant";
+    const availableStock = isSellerRandom
+      ? mat.variants.filter((v) => v.isActive).reduce((sum, v) => sum + (typeof v.stock === "number" ? v.stock : 0), 0)
+      : (typeof variant.stock === "number" ? variant.stock : 0);
+
+    if (availableStock < quantity) {
+      throw new AppError(
+        `Insufficient stock for "${mat.name}" (${variant.color || variant.sizeLabel || sku}). Requested: ${quantity}, Available: ${availableStock}.`,
+        400
+      );
     }
 
     const unitRate = Number(variant.sellingRate);
@@ -601,19 +609,15 @@ export async function saveUserDesign(
 
   let estimatedTotal = 0;
   if (components.length > 0) {
-    try {
-      const quote = await calculateDesignPrice(
-        {
-          jewelleryType: input.jewelleryType || "bracelet",
-          constructionType: input.constructionType || "elastic_bead",
-          components,
-        },
-        client
-      );
-      estimatedTotal = quote.totalPrice;
-    } catch {
-      estimatedTotal = 0;
-    }
+    const quote = await calculateDesignPrice(
+      {
+        jewelleryType: input.jewelleryType || "bracelet",
+        constructionType: input.constructionType || "elastic_bead",
+        components,
+      },
+      client
+    );
+    estimatedTotal = quote.totalPrice;
   }
 
   return repo.createSavedDesign(
@@ -678,19 +682,15 @@ export async function updateUserDesign(
 
   let estimatedTotal = 0;
   if (components.length > 0) {
-    try {
-      const quote = await calculateDesignPrice(
-        {
-          jewelleryType: activeJewelleryType,
-          constructionType: activeConstructionType,
-          components,
-        },
-        client
-      );
-      estimatedTotal = quote.totalPrice;
-    } catch {
-      estimatedTotal = 0;
-    }
+    const quote = await calculateDesignPrice(
+      {
+        jewelleryType: activeJewelleryType,
+        constructionType: activeConstructionType,
+        components,
+      },
+      client
+    );
+    estimatedTotal = quote.totalPrice;
   }
 
   const updated = await repo.updateSavedDesign(
