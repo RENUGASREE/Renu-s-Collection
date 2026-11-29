@@ -4,11 +4,13 @@ import { SEO } from "@/components/SEO";
 import Navbar from "@/components/navbar";
 import Footer from "@/components/footer";
 import { Button } from "@/components/ui/button";
-import { ManualAssemblyDesigner } from "@/components/studio/ManualAssemblyDesigner";
+import { CustomerStudioView } from "@/components/studio/customer/CustomerStudioView";
 import {
   fetchStudioCategoriesTree,
   fetchConstructionMethods,
 } from "@/lib/studio/independentStudioApi";
+import { fetchCustomerStudioMaterials } from "@/lib/studio/customerMaterials";
+import type { PublicMaterial } from "@/lib/studio/studioApi";
 import type { IStudioCategory, IStudioConstructionMethod } from "@/types/studio.types";
 import { Sparkles, ArrowLeft, Clock } from "lucide-react";
 
@@ -16,6 +18,7 @@ export default function CustomerStudioDesigner() {
   const { subcatSlug } = useParams<{ subcatSlug: string }>();
   const [categoriesTree, setCategoriesTree] = useState<IStudioCategory[]>([]);
   const [methods, setMethods] = useState<IStudioConstructionMethod[]>([]);
+  const [materials, setMaterials] = useState<PublicMaterial[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -23,14 +26,19 @@ export default function CustomerStudioDesigner() {
 
     async function loadData() {
       try {
-        const [treeData, methodsData] = await Promise.all([
+        const [treeData, methodsData, materialsData] = await Promise.all([
           fetchStudioCategoriesTree(true),
           fetchConstructionMethods(true),
+          fetchCustomerStudioMaterials({ categorySlug: subcatSlug }).catch((e) => {
+            console.warn("Public materials fetch warning:", e);
+            return [];
+          }),
         ]);
 
         if (!cancelled) {
           setCategoriesTree(Array.isArray(treeData) ? treeData : []);
           setMethods(Array.isArray(methodsData) ? methodsData : []);
+          setMaterials(Array.isArray(materialsData) ? materialsData : []);
         }
       } catch (err) {
         console.error("Failed to load customer studio designer data:", err);
@@ -45,7 +53,7 @@ export default function CustomerStudioDesigner() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [subcatSlug]);
 
   // Resolve subcategory from tree
   let matchedParent: IStudioCategory | null = null;
@@ -117,14 +125,15 @@ export default function CustomerStudioDesigner() {
             </div>
           ) : (
             <div className="space-y-6">
-              {/* Manual Assembly Designer in Customer Mode */}
-              <ManualAssemblyDesigner
+              {/* Dedicated Customer Studio Jewellery Customizer (Phase B) */}
+              <CustomerStudioView
+                subcatSlug={subcatSlug}
                 categories={categoriesTree}
                 methods={methods}
+                materials={materials}
                 selectedCategoryId={matchedParent?.id}
                 selectedSubcategoryId={matchedSubcat.id}
                 selectedMethodId={selectedMethodId}
-                customerMode={true}
               />
             </div>
           )}

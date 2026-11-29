@@ -307,13 +307,18 @@ export async function fetchMakingChargeForType(
 }
 
 export async function fetchPriceQuote(
-  components: ComponentInput[]
+  components: ComponentInput[],
+  options?: {
+    jewelleryType?: string;
+    constructionType?: string;
+    selectedServiceCharges?: string[];
+  }
 ): Promise<DesignPriceQuote> {
   const res = await apiRequest("POST", "/api/v1/studio/price-quote", {
-    jewelleryType: "bracelet",
-    constructionType: "elastic_bead",
+    jewelleryType: options?.jewelleryType || "memory-wire-bracelet",
+    constructionType: options?.constructionType || "memory-wire",
     components,
-    selectedServiceCharges: [],
+    selectedServiceCharges: options?.selectedServiceCharges || [],
   });
   if (!res.ok) {
     const errJson = await res.json().catch(() => ({}));

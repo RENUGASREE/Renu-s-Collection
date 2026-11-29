@@ -1,0 +1,434 @@
+import React, { useState, useEffect, useMemo } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import type { PublicMaterial, PublicVariant, MakingChargeConfig } from "@/lib/studio/studioApi";
+import type {
+  IStudioCategory,
+  IStudioConstructionMethod,
+  IStudioAssemblyStructure,
+  IStudioDesignRule,
+} from "@/types/studio.types";
+import {
+  fetchAssemblyStructure,
+  fetchStudioDesignRules,
+} from "@/lib/studio/independentStudioApi";
+import { fetchMakingChargeForType } from "@/lib/studio/studioApi";
+import {
+  calculateTransparentPricing,
+  TransparentPricingBreakdown,
+  NodeSelectionItem,
+} from "@/lib/studio/pricingEngine";
+import { getVariantColorHex } from "@/lib/studio/customerMaterials";
+import { BeadSelectorPanel } from "./BeadSelectorPanel";
+import { CircularWireCanvas, CustomerBeadSlot, CustomerCharmSelection } from "./CircularWireCanvas";
+import { DesignSummaryPanel } from "./DesignSummaryPanel";
+import { ArrowLeft, Sparkles, Check, AlertCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
+
+export interface CustomerStudioViewProps {
+  subcatSlug?: string;
+  categories: IStudioCategory[];
+  methods: IStudioConstructionMethod[];
+  materials: PublicMaterial[];
+  selectedCategoryId?: string;
+  selectedSubcategoryId: string;
+  selectedMethodId: string;
+}
+
+const TOTAL_SLOTS = 18;
+
+export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
+  subcatSlug = "memory-wire-bracelet",
+  categories,
+  methods,
+  materials,
+  selectedCategoryId,
+  selectedSubcategoryId,
+  selectedMethodId,
+}) => {
+  const { toast } = useToast();
+  const navigate = useNavigate();
+
+  // Loaded database entities
+  const [assemblyStructure, setAssemblyStructure] = useState<IStudioAssemblyStructure | null>(null);
+  const [designRules, setDesignRules] = useState<IStudioDesignRule[]>([]);
+  const [makingChargeConfig, setMakingChargeConfig] = useState<MakingChargeConfig | null>(null);
+  const [isLoadingAssembly, setIsLoadingAssembly] = useState(true);
+
+  // Customer Configuration State
+  const [metalFinish, setMetalFinish] = useState<"silver" | "gold">("silver");
+  const [closureConfig, setClosureConfig] = useState<"double_chain" | "single_chain">("double_chain");
+  const [wristSizeCm, setWristSizeCm] = useState<number>(16.5);
+  const [focusedSlotIndex, setFocusedSlotIndex] = useState<number | null>(null);
+  const [zoomLevel, setZoomLevel] = useState<number>(1.0);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // 18 Bead Slots along the circular Memory Wire
+  const [slots, setSlots] = useState<CustomerBeadSlot[]>(() => {
+    return Array.from({ length: TOTAL_SLOTS }, (_, i) => ({
+      index: i,
+    }));
+  });
+
+  // Attached Charm
+  const [charm, setCharm] = useState<CustomerCharmSelection | null>(null);
+
+  // Load Assembly Structure, Design Rules & Making Charges
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadStudioData() {
+      setIsLoadingAssembly(true);
+      try {
+        const [asmData, rulesData, mcData] = await Promise.all([
+          fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId).catch(() => null),
+          fetchStudioDesignRules({
+            categoryId: selectedSubcategoryId,
+            constructionMethodId: selectedMethodId,
+            onlyPublished: true,
+          }).catch(() => []),
+          fetchMakingChargeForType(subcatSlug, "memory-wire").catch(() => null),
+        ]);
+
+        if (!cancelled) {
+          if (asmData) {
+            setAssemblyStructure(asmData);
+            if (asmData.canvasConfig?.metalFinish) {
+              setMetalFinish(asmData.canvasConfig.metalFinish as "silver" | "gold");
+            }
+            if (asmData.canvasConfig?.closureConfig) {
+              setClosureConfig(asmData.canvasConfig.closureConfig as "double_chain" | "single_chain");
+            }
+          }
+          setDesignRules(Array.isArray(rulesData) ? rulesData : []);
+          setMakingChargeConfig(mcData);
+        }
+      } catch (err) {
+        console.error("Failed to load assembly and rules:", err);
+      } finally {
+        if (!cancelled) {
+          setIsLoadingAssembly(false);
+        }
+      }
+    }
+
+    loadStudioData();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedMethodId, selectedSubcategoryId, subcatSlug]);
+
+  // Seed initial harmonious preset pattern once materials are loaded if slots are empty
+  useEffect(() => {
+    if (materials.length === 0) return;
+
+    // Check if slots are currently all empty
+    const allEmpty = slots.every((s) => !s.variantSku);
+    if (!allEmpty) return;
+
+    // Find Crackle Beads and Jelly Beads variants
+    const crackleMat = materials.find((m) => m.code.includes("CRACKLE"));
+    const jellyMat = materials.find((m) => m.code.includes("JELLY"));
+
+    const crackleVariants = crackleMat?.variants || [];
+    const jellyVariants = jellyMat?.variants || [];
+
+    if (crackleVariants.length > 0 || jellyVariants.length > 0) {
+      // Pick Honey Amber, Icy Blue, Light Pink, Baby Pink, Lavender
+      const amber = crackleVariants.find((v) => v.color?.toLowerCase().includes("amber")) || crackleVariants[0];
+      const icyBlue = crackleVariants.find((v) => v.color?.toLowerCase().includes("icy blue")) || crackleVariants[1];
+      const pink = jellyVariants.find((v) => v.color?.toLowerCase().includes("pink")) || crackleVariants[2];
+      const purple = crackleVariants.find((v) => v.color?.toLowerCase().includes("purple")) || crackleVariants[3];
+
+      const palette = [amber, icyBlue, pink, purple].filter(Boolean) as PublicVariant[];
+
+      if (palette.length > 0) {
+        const seededSlots = Array.from({ length: TOTAL_SLOTS }, (_, i) => {
+          const variant = palette[i % palette.length];
+          const isCrackle = crackleVariants.some((cv) => cv.sku === variant.sku);
+          return {
+            index: i,
+            variantSku: variant.sku,
+            materialName: isCrackle ? "Crackle Glass Beads" : "Jelly Glass Beads",
+            color: variant.color,
+            finish: variant.finish,
+            sizeLabel: variant.sizeLabel || "8mm",
+            colorHex: getVariantColorHex(variant.color, variant.finish),
+            isCrackle,
+          };
+        });
+        setSlots(seededSlots);
+      }
+    }
+
+    // Seed default Crescent Moon charm if available
+    const charmMat = materials.find((m) => m.materialType === "charm" && m.variants?.length > 0);
+    if (charmMat && charmMat.variants?.[0]) {
+      const v = charmMat.variants[0];
+      setCharm({
+        materialId: charmMat.id,
+        variantSku: v.sku,
+        name: v.color || charmMat.name,
+        color: v.color,
+        finish: v.finish,
+        price: Number(v.sellingRate) || 8.0,
+      });
+    }
+  }, [materials]);
+
+  // Handle selecting a bead variant from the left panel
+  const handleSelectBeadVariant = (variant: PublicVariant, material: PublicMaterial) => {
+    const isCrackle = material.code.includes("CRACKLE");
+    const colorHex = getVariantColorHex(variant.color, variant.finish);
+
+    setSlots((prevSlots) => {
+      // If a specific slot is focused, replace that slot
+      let targetIndex = focusedSlotIndex;
+
+      // If no slot is focused, find first empty slot
+      if (targetIndex === null || targetIndex < 0 || targetIndex >= TOTAL_SLOTS) {
+        const emptyIdx = prevSlots.findIndex((s) => !s.variantSku);
+        targetIndex = emptyIdx !== -1 ? emptyIdx : 0;
+      }
+
+      const updated = prevSlots.map((slot) => {
+        if (slot.index === targetIndex) {
+          return {
+            ...slot,
+            variantSku: variant.sku,
+            materialName: material.name,
+            color: variant.color,
+            finish: variant.finish,
+            sizeLabel: variant.sizeLabel || "8mm",
+            colorHex,
+            isCrackle,
+          };
+        }
+        return slot;
+      });
+
+      return updated;
+    });
+
+    // Advance focus to next slot for rapid sequential styling
+    setFocusedSlotIndex((prev) => {
+      if (prev === null) return null;
+      return (prev + 1) % TOTAL_SLOTS;
+    });
+  };
+
+  // Handle selecting a charm variant from the left panel
+  const handleSelectCharmVariant = (variant: PublicVariant, material: PublicMaterial) => {
+    setCharm({
+      materialId: material.id,
+      variantSku: variant.sku,
+      name: variant.color || material.name,
+      color: variant.color,
+      finish: variant.finish,
+      price: Number(variant.sellingRate) || 8.0,
+    });
+    toast({
+      title: "Charm Attached",
+      description: `${variant.color || material.name} attached to your bracelet bail.`,
+    });
+  };
+
+  // Handle slot clicking
+  const handleSlotClick = (index: number) => {
+    setFocusedSlotIndex((prev) => (prev === index ? null : index));
+  };
+
+  // Reset design
+  const handleResetDesign = () => {
+    setSlots(Array.from({ length: TOTAL_SLOTS }, (_, i) => ({ index: i })));
+    setCharm(null);
+    setFocusedSlotIndex(null);
+    toast({
+      title: "Design Reset",
+      description: "Bracelet cleared. You can now place new beads from the left panel.",
+    });
+  };
+
+  // Authoritative Pricing Calculation
+  const pricingBreakdown = useMemo<TransparentPricingBreakdown>(() => {
+    const nodes: NodeSelectionItem[] = [];
+
+    // 1. Placed bead nodes
+    for (const slot of slots) {
+      if (slot.variantSku) {
+        nodes.push({
+          role: "bead",
+          variantSku: slot.variantSku,
+          label: slot.materialName,
+          quantity: 1,
+        });
+      }
+    }
+
+    // 2. Attached charm node
+    if (charm && charm.variantSku) {
+      nodes.push({
+        role: "charm",
+        materialId: charm.materialId,
+        variantSku: charm.variantSku,
+        label: charm.name,
+        quantity: 1,
+      });
+    }
+
+    return calculateTransparentPricing({
+      categorySlug: subcatSlug,
+      constructionMethodSlug: "memory-wire",
+      materials,
+      makingChargeConfig,
+      metalFinish,
+      closureConfig,
+      nodes,
+    });
+  }, [slots, charm, materials, makingChargeConfig, metalFinish, closureConfig, subcatSlug]);
+
+  // Handle Save Design
+  const handleSaveDesign = async () => {
+    setIsSaving(true);
+    try {
+      // Save design configuration to local session
+      const designPayload = {
+        name: "My Custom Memory Wire Bracelet",
+        subcatSlug,
+        metalFinish,
+        closureConfig,
+        wristSizeCm,
+        beadsCount: slots.filter((s) => s.variantSku).length,
+        slots,
+        charm,
+        totalPrice: pricingBreakdown.finalTotal,
+        savedAt: new Date().toISOString(),
+      };
+
+      localStorage.setItem("renu_studio_saved_design", JSON.stringify(designPayload));
+
+      toast({
+        title: "Design Saved to Your Studio",
+        description: `Your custom bracelet (₹${pricingBreakdown.finalTotal.toFixed(2)}) has been preserved.`,
+      });
+    } catch (e: any) {
+      toast({
+        title: "Save failed",
+        description: e.message || "Could not save your design.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Handle Add to Cart (Phase E Boundary)
+  const handleAddToCart = () => {
+    // Save draft design to localStorage
+    handleSaveDesign();
+
+    toast({
+      title: "Design Ready for Checkout (Phase E)",
+      description: `Your design configuration (₹${pricingBreakdown.finalTotal.toFixed(
+        2
+      )}) is validated and saved. Studio Cart & Payment will connect in Phase E.`,
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-6 w-full">
+      {/* Top Navigation & Status Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-card p-4 rounded-3xl border border-[#E8DFD8] dark:border-border shadow-xs">
+        <div className="flex items-center gap-3">
+          <Link to="/create-your-own">
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-xl border-[#E8DFD8] text-xs gap-1.5 h-9 font-medium hover:bg-[#F5EFEB]"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Studio</span>
+            </Button>
+          </Link>
+          <div>
+            <h1 className="font-playfair text-lg font-bold text-[#342824] dark:text-foreground">
+              Design your bracelet
+            </h1>
+            <p className="text-[11px] text-[#756861] dark:text-muted-foreground">
+              Memory Wire Atelier • Genuine Gemstone Beads • Calibrated Wrist Fit
+            </p>
+          </div>
+        </div>
+
+        {/* Live Status Pill */}
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="flex items-center gap-1.5 bg-[#FAF8F5] dark:bg-muted/40 px-3 py-1.5 rounded-2xl border border-[#E8DFD8] text-xs">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="font-medium text-[#342824] dark:text-foreground">
+              Artisan Atelier Active
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 3-Panel Main Studio Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column: Bead & Charm Palette (3 cols) */}
+        <div className="lg:col-span-3 h-[700px]">
+          <BeadSelectorPanel
+            materials={materials}
+            selectedBeadSku={
+              focusedSlotIndex !== null ? slots[focusedSlotIndex]?.variantSku : null
+            }
+            selectedCharmSku={charm?.variantSku}
+            focusedSlotIndex={focusedSlotIndex}
+            onSelectBeadVariant={handleSelectBeadVariant}
+            onSelectCharmVariant={handleSelectCharmVariant}
+            metalFinish={metalFinish}
+          />
+        </div>
+
+        {/* Centre Column: Circular Wire Canvas (6 cols) */}
+        <div className="lg:col-span-6 flex flex-col items-center justify-center">
+          <CircularWireCanvas
+            slots={slots}
+            charm={charm}
+            metalFinish={metalFinish}
+            closureConfig={closureConfig}
+            focusedSlotIndex={focusedSlotIndex}
+            onSlotClick={handleSlotClick}
+            onCharmClick={() => {
+              toast({
+                title: "Choose a Charm",
+                description: "Select any charm from the left panel to hang from the bracelet bail.",
+              });
+            }}
+            zoomLevel={zoomLevel}
+            setZoomLevel={setZoomLevel}
+          />
+        </div>
+
+        {/* Right Column: Your Design & Transparent Pricing (3 cols) */}
+        <div className="lg:col-span-3 h-[700px]">
+          <DesignSummaryPanel
+            slots={slots}
+            charm={charm}
+            metalFinish={metalFinish}
+            onMetalFinishChange={setMetalFinish}
+            closureConfig={closureConfig}
+            onClosureConfigChange={setClosureConfig}
+            wristSizeCm={wristSizeCm}
+            onWristSizeChange={setWristSizeCm}
+            focusedSlotIndex={focusedSlotIndex}
+            onSelectSlot={handleSlotClick}
+            onResetDesign={handleResetDesign}
+            pricing={pricingBreakdown}
+            onSaveDesign={handleSaveDesign}
+            onAddToCart={handleAddToCart}
+            isSaving={isSaving}
+          />
+        </div>
+      </div>
+    </div>
+  );
+};

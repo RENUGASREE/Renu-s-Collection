@@ -39,10 +39,25 @@ import {
   Circle,
   HelpCircle,
   ChevronDown,
+  ChevronUp,
   Info,
   ArrowLeft,
   ShoppingBag,
+  Receipt,
 } from "lucide-react";
+import {
+  calculateTransparentPricing,
+  validateWithServerPriceQuote,
+  TransparentPricingBreakdown,
+  AUTHORITATIVE_HARDWARE_RATES,
+} from "@/lib/studio/pricingEngine";
+import {
+  getVariantColorHex,
+} from "@/lib/studio/customerMaterials";
+import {
+  fetchMakingChargeForType,
+  MakingChargeConfig,
+} from "@/lib/studio/studioApi";
 
 /**
  * Exact canonical SKU identifiers for Memory Wire base & closure hardware
@@ -139,19 +154,36 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
 
   // Fallback Shared Materials loading if not provided via props
   const [localMaterials, setLocalMaterials] = useState<any[]>([]);
+  const [showPriceBreakdown, setShowPriceBreakdown] = useState(false);
 
   useEffect(() => {
     if (!materialsProp || materialsProp.length === 0) {
-      apiRequest("GET", "/api/v1/studio/admin/materials?limit=100")
+      const endpoint = customerMode
+        ? "/api/v1/studio/materials?scope=studio&limit=100"
+        : "/api/v1/studio/admin/materials?limit=100";
+
+      apiRequest("GET", endpoint)
         .then((res) => res.json())
         .then((json) => {
           if (json.success && Array.isArray(json.data)) {
             setLocalMaterials(json.data);
           }
         })
-        .catch(() => {});
+        .catch((err) => {
+          console.warn("Failed to load materials from", endpoint, err);
+          if (!customerMode) {
+            apiRequest("GET", "/api/v1/studio/materials?scope=studio&limit=100")
+              .then((res) => res.json())
+              .then((json) => {
+                if (json.success && Array.isArray(json.data)) {
+                  setLocalMaterials(json.data);
+                }
+              })
+              .catch(() => {});
+          }
+        });
     }
-  }, [materialsProp]);
+  }, [materialsProp, customerMode]);
 
   // Combined materials list from props or API
   const allMaterials = useMemo(
@@ -300,11 +332,47 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
     return allSubs.find((s) => s.id === subcategoryId) || null;
   }, [subcategoryGroups, subcategoryId]);
 
-  const totalPrice = useMemo(() => {
-    const base = isMemoryWire ? 450 : 350;
-    const beadsCount = (structure.nodes || []).filter((n) => n.role === "bead").length;
-    return base + (beadsCount * 45);
-  }, [isMemoryWire, structure.nodes]);
+  // Authoritative Craftsmanship Making Charge loading
+  const [makingChargeConfig, setMakingChargeConfig] = useState<MakingChargeConfig | null>(null);
+
+  useEffect(() => {
+    const subcatSlug = activeSubcat?.slug || "memory-wire-bracelet";
+    const methodSlug = activeMethod?.slug || "memory-wire";
+    fetchMakingChargeForType(subcatSlug, methodSlug)
+      .then((cfg) => {
+        if (cfg) setMakingChargeConfig(cfg);
+      })
+      .catch((err) => console.warn("Failed to load making charge:", err));
+  }, [activeSubcat?.slug, activeMethod?.slug]);
+
+  // Authoritative itemized pricing breakdown based on actual variants and inventory rates
+  const pricingBreakdown = useMemo<TransparentPricingBreakdown>(() => {
+    return calculateTransparentPricing({
+      categorySlug: activeSubcat?.slug || "memory-wire-bracelet",
+      constructionMethodSlug: activeMethod?.slug || "memory-wire",
+      materials: allMaterials,
+      makingChargeConfig,
+      metalFinish,
+      closureConfig,
+      nodes: (structure.nodes || []).map((n) => ({
+        role: n.role,
+        materialId: n.materialId,
+        variantSku: n.variantSku,
+        label: n.displayName || (n as any).label,
+        quantity: 1,
+      })),
+    });
+  }, [
+    activeSubcat?.slug,
+    activeMethod?.slug,
+    allMaterials,
+    makingChargeConfig,
+    metalFinish,
+    closureConfig,
+    structure.nodes,
+  ]);
+
+  const totalPrice = pricingBreakdown.finalTotal;
 
   // Effective Endpoints: Memory Wire downward loops at (185, 404) and (315, 404)
   const endpointA = useMemo(() => {
@@ -814,13 +882,66 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
     [structure.attachmentPoints, selectedPointId]
   );
 
+  // Active bead variants for customer and designer selection
+  const availableBeadVariants = useMemo(() => {
+    return allMaterials
+      .filter((m) => m.materialType === "bead")
+      .flatMap((m) =>
+        (m.variants || [])
+          .filter((v: any) => v.isActive !== false)
+          .map((v: any) => ({
+            materialId: m.id,
+            materialName: m.name,
+            sku: v.sku,
+            color: v.color,
+            finish: v.finish,
+            sizeLabel: v.sizeLabel,
+            sellingRate: Number(v.sellingRate) || 1.0,
+            stock: v.stock,
+            colorHex: getVariantColorHex(v.color, v.finish),
+          }))
+      );
+  }, [allMaterials]);
+
+  // Active charm variants for customer and designer selection
+  const availableCharmVariants = useMemo(() => {
+    return allMaterials
+      .filter((m) => m.materialType === "charm")
+      .flatMap((m) =>
+        (m.variants || [])
+          .filter((v: any) => v.isActive !== false)
+          .map((v: any) => ({
+            materialId: m.id,
+            materialName: m.name,
+            sku: v.sku,
+            color: v.color,
+            finish: v.finish,
+            sizeLabel: v.sizeLabel,
+            sellingRate: Number(v.sellingRate) || 8.0,
+            stock: v.stock,
+            selectionPolicy: m.selectionPolicy,
+          }))
+      );
+  }, [allMaterials]);
+
   // Add component node to canvas
-  const handleAddComponent = (role: string, label: string) => {
+  const handleAddComponent = (
+    role: string,
+    label: string,
+    variantData?: {
+      sku: string;
+      materialId: string;
+      name: string;
+      color?: string;
+      finish?: string;
+    }
+  ) => {
     const id = `node-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     let width = 24;
     let height = 24;
     let defaultX = 250;
     let defaultY = 250;
+    let beadConfig: { color: string } | undefined = undefined;
 
     let chainConfig = undefined;
     if (role === "extension_chain") {
@@ -867,6 +988,25 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
         variantSku = res.variantSku;
         materialId = res.materialId || undefined;
       }
+    } else if (role === "bead") {
+      if (variantData) {
+        variantSku = variantData.sku;
+        materialId = variantData.materialId;
+        label = `${variantData.name} (${variantData.color || "8mm"})`;
+        beadConfig = { color: getVariantColorHex(variantData.color, variantData.finish) };
+      } else {
+        const defaultVar = availableBeadVariants[0];
+        if (defaultVar) {
+          variantSku = defaultVar.sku;
+          materialId = defaultVar.materialId;
+          label = `${defaultVar.materialName} (${defaultVar.color || "8mm"})`;
+          beadConfig = { color: defaultVar.colorHex };
+        }
+      }
+    } else if (role === "charm" && variantData) {
+      variantSku = variantData.sku;
+      materialId = variantData.materialId;
+      label = variantData.name;
     }
 
     const newNode = {
@@ -883,6 +1023,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
       zIndex: structure.nodes.length + 1,
       visible: true,
       chainConfig,
+      beadConfig,
     };
 
     pushState({
@@ -1125,6 +1266,17 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           <div className="flex items-center gap-2">
             <Button
               type="button"
+              variant="outline"
+              onClick={() => setShowPriceBreakdown((prev) => !prev)}
+              className="rounded-xl border-[#E6D8D0] text-xs gap-1.5 h-9 bg-white dark:bg-card"
+            >
+              <Receipt className="w-3.5 h-3.5 text-[#B66F72]" />
+              <span>Itemized: ₹{totalPrice}</span>
+              {showPriceBreakdown ? <ChevronUp className="w-3 h-3 text-[#756861]" /> : <ChevronDown className="w-3 h-3 text-[#756861]" />}
+            </Button>
+
+            <Button
+              type="button"
               onClick={() => {
                 if (onAddToCart) {
                   onAddToCart({
@@ -1134,11 +1286,12 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                     metalFinish,
                     closureConfig,
                     price: totalPrice,
+                    pricingBreakdown,
                   });
                 } else {
                   toast({
                     title: "Added to Cart",
-                    description: `Your custom ${activeSubcat?.name || "bracelet"} has been configured.`,
+                    description: `Your custom ${activeSubcat?.name || "bracelet"} (₹${totalPrice}) has been configured with authentic materials.`,
                   });
                 }
               }}
@@ -1263,6 +1416,88 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
             </Button>
           </div>
         </div>
+      )}
+
+      {/* Authoritative Itemized Pricing Breakdown Card */}
+      {showPriceBreakdown && (
+        <Card className="border border-[#B66F72]/30 bg-white dark:bg-card rounded-2xl shadow-sm overflow-hidden animate-in fade-in-50 duration-200">
+          <CardHeader className="py-3 px-4 bg-[#FBF7F3] dark:bg-muted/40 border-b border-[#E6D8D0]/60 flex flex-row items-center justify-between">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-[#95565A] flex items-center gap-1.5">
+              <Receipt className="w-3.5 h-3.5 text-[#B66F72]" />
+              Authoritative Jewellery Studio Pricing Breakdown
+            </CardTitle>
+            <span className="font-playfair text-[#95565A] font-bold text-sm">
+              Total: ₹{pricingBreakdown.finalTotal.toFixed(2)}
+            </span>
+          </CardHeader>
+          <CardContent className="p-4 space-y-3 text-xs">
+            {/* Hardware Items */}
+            <div className="space-y-1.5">
+              <div className="flex justify-between font-semibold text-[#756861] border-b border-[#E6D8D0]/40 pb-1">
+                <span>Hardware Components ({closureConfig === "double_chain" ? "Double Extension Closure" : "Single Extension Closure"})</span>
+                <span className="font-mono text-[#342824]">₹{pricingBreakdown.hardwareSubtotal.toFixed(2)}</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pl-2 text-[11px] text-[#756861]">
+                {pricingBreakdown.hardwareItems.map((item) => (
+                  <div key={item.variantSku} className="flex justify-between pr-2">
+                    <span>• {item.variantName} (×{item.quantity})</span>
+                    <span className="font-mono">₹{item.subtotal.toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Beads Items */}
+            <div className="space-y-1.5 pt-1">
+              <div className="flex justify-between font-semibold text-[#756861] border-b border-[#E6D8D0]/40 pb-1">
+                <span>Selected Bead & Gemstone Variants ({pricingBreakdown.beadItems.reduce((acc, i) => acc + i.quantity, 0)} beads placed)</span>
+                <span className="font-mono text-[#342824]">₹{pricingBreakdown.beadsSubtotal.toFixed(2)}</span>
+              </div>
+              {pricingBreakdown.beadItems.length === 0 ? (
+                <p className="text-[11px] text-[#A0938D] italic pl-2">No bead variants placed on canvas yet.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pl-2 text-[11px] text-[#756861]">
+                  {pricingBreakdown.beadItems.map((item) => (
+                    <div key={item.variantSku} className="flex justify-between pr-2">
+                      <span>• {item.variantName} (×{item.quantity} @ ₹{item.unitPrice})</span>
+                      <span className="font-mono">₹{item.subtotal.toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Charms Items */}
+            {pricingBreakdown.charmItems.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                <div className="flex justify-between font-semibold text-[#756861] border-b border-[#E6D8D0]/40 pb-1">
+                  <span>Selected Charm Variants</span>
+                  <span className="font-mono text-[#342824]">₹{pricingBreakdown.charmsSubtotal.toFixed(2)}</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pl-2 text-[11px] text-[#756861]">
+                  {pricingBreakdown.charmItems.map((item) => (
+                    <div key={item.variantSku} className="flex justify-between pr-2">
+                      <span>• {item.variantName} (×{item.quantity} @ ₹{item.unitPrice})</span>
+                      <span className="font-mono">₹{item.subtotal.toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Craftsmanship Base Fee & Grand Total */}
+            <div className="pt-2 border-t border-[#E6D8D0] flex flex-col gap-1">
+              <div className="flex justify-between text-[#756861]">
+                <span>Artisan Craftsmanship Making Fee (Base Construction)</span>
+                <span className="font-mono font-medium text-[#342824]">₹{pricingBreakdown.craftsmanshipBaseFee.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between font-bold text-sm text-[#342824] pt-1 border-t border-[#E6D8D0]/60">
+                <span>Final Design Studio Quote</span>
+                <span className="font-playfair text-[#95565A] text-base">₹{pricingBreakdown.finalTotal.toFixed(2)}</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* Memory Wire Configuration Bar: Closures & Unified Metal Finish */}
@@ -1431,6 +1666,46 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                 <span>+ Customer Charm Slot</span>
                 <Sparkles className="w-3.5 h-3.5 text-[#B66F72]" />
               </button>
+
+              {/* Active Shared Material Bead Variants */}
+              {availableBeadVariants.length > 0 && (
+                <div className="pt-2.5 border-t border-[#E6D8D0]/60 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] uppercase font-semibold text-[#95565A]">
+                      Active Bead Variants
+                    </span>
+                    <Badge variant="outline" className="text-[9px] py-0 px-1 font-mono">
+                      ₹1.00 / pc
+                    </Badge>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                    {availableBeadVariants.map((bv) => (
+                      <button
+                        key={bv.sku}
+                        type="button"
+                        onClick={() =>
+                          handleAddComponent("bead", `${bv.materialName} (${bv.color})`, {
+                            sku: bv.sku,
+                            materialId: bv.materialId,
+                            name: bv.materialName,
+                            color: bv.color,
+                            finish: bv.finish,
+                          })
+                        }
+                        className="p-1.5 rounded-lg border border-[#E6D8D0] hover:border-[#B66F72] bg-[#FBF7F3] hover:bg-[#F5ECE5] text-[11px] text-left transition-all flex items-center gap-1.5 group"
+                      >
+                        <span
+                          className="w-3.5 h-3.5 rounded-full shrink-0 shadow-xs border border-white"
+                          style={{ backgroundColor: bv.colorHex }}
+                        />
+                        <span className="truncate group-hover:text-[#B66F72] font-medium">
+                          {bv.color}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -1911,7 +2186,16 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                         cx="0"
                         cy="0"
                         r={halfW}
-                        fill={node.beadConfig?.color || "#F4B0C0"}
+                        fill={
+                          node.beadConfig?.color ||
+                          (() => {
+                            if (node.variantSku) {
+                              const found = availableBeadVariants.find((bv) => bv.sku === node.variantSku);
+                              if (found) return found.colorHex;
+                            }
+                            return node.displayName ? getVariantColorHex(node.displayName) : "#F4B0C0";
+                          })()
+                        }
                         stroke="rgba(255, 255, 255, 0.7)"
                         strokeWidth="1"
                       />
@@ -2071,6 +2355,85 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                       <p className="font-mono text-xs font-semibold text-[#342824] dark:text-foreground">
                         {selectedNode.variantSku}
                       </p>
+                    </div>
+                  )}
+
+                  {/* Bead Material Variant Selector */}
+                  {selectedNode.role === "bead" && availableBeadVariants.length > 0 && (
+                    <div className="space-y-1">
+                      <Label className="text-[10px] uppercase font-semibold text-[#95565A]">
+                        Assigned Shared Bead Variant
+                      </Label>
+                      <select
+                        value={selectedNode.variantSku || ""}
+                        onChange={(e) => {
+                          const sku = e.target.value;
+                          const matched = availableBeadVariants.find((v) => v.sku === sku);
+                          if (matched) {
+                            setStructure((prev) => ({
+                              ...prev,
+                              nodes: prev.nodes.map((n) =>
+                                n.id === selectedNode.id
+                                  ? {
+                                      ...n,
+                                      variantSku: matched.sku,
+                                      materialId: matched.materialId,
+                                      displayName: `${matched.materialName} (${matched.color})`,
+                                      beadConfig: { color: matched.colorHex },
+                                    }
+                                  : n
+                              ),
+                            }));
+                          }
+                        }}
+                        className="w-full rounded-xl border border-[#E6D8D0] dark:border-border bg-[#FBF7F3] dark:bg-background px-2.5 py-1.5 text-xs font-medium text-[#342824] dark:text-foreground focus:outline-none focus:ring-1 focus:ring-[#B66F72]"
+                      >
+                        <option value="">Select Active Bead Variant...</option>
+                        {availableBeadVariants.map((bv) => (
+                          <option key={bv.sku} value={bv.sku}>
+                            {bv.materialName} - {bv.color} ({bv.sizeLabel || "8mm"}) — ₹{bv.sellingRate.toFixed(0)} ({bv.stock} in stock)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {/* Charm Material Variant Selector */}
+                  {selectedNode.role === "charm" && availableCharmVariants.length > 0 && (
+                    <div className="space-y-1">
+                      <Label className="text-[10px] uppercase font-semibold text-[#95565A]">
+                        Assigned Charm Variant
+                      </Label>
+                      <select
+                        value={selectedNode.variantSku || ""}
+                        onChange={(e) => {
+                          const sku = e.target.value;
+                          const matched = availableCharmVariants.find((v) => v.sku === sku);
+                          if (matched) {
+                            setStructure((prev) => ({
+                              ...prev,
+                              nodes: prev.nodes.map((n) =>
+                                n.id === selectedNode.id
+                                  ? {
+                                      ...n,
+                                      variantSku: matched.sku,
+                                      materialId: matched.materialId,
+                                      displayName: matched.color ? `${matched.materialName} (${matched.color})` : matched.materialName,
+                                    }
+                                  : n
+                              ),
+                            }));
+                          }
+                        }}
+                        className="w-full rounded-xl border border-[#E6D8D0] dark:border-border bg-[#FBF7F3] dark:bg-background px-2.5 py-1.5 text-xs font-medium text-[#342824] dark:text-foreground focus:outline-none focus:ring-1 focus:ring-[#B66F72]"
+                      >
+                        <option value="">Select Charm Variant...</option>
+                        {availableCharmVariants.map((cv) => (
+                          <option key={cv.sku} value={cv.sku}>
+                            {cv.materialName} {cv.color ? `(${cv.color})` : ""} — ₹{cv.sellingRate.toFixed(0)} ({cv.stock} in stock)
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   )}
 

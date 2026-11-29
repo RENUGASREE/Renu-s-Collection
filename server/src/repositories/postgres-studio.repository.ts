@@ -327,8 +327,38 @@ export class PostgresStudioRepository {
       LIMIT 1;
     `;
     const result = await executor.query(sql, [slug.trim()]);
-    if (result.rows.length === 0) return null;
-    return this.mapRowToJewelleryType(result.rows[0]);
+    if (result.rows.length > 0) {
+      return this.mapRowToJewelleryType(result.rows[0]);
+    }
+
+    // Fallback: Check studio_categories for independent studio category
+    try {
+      const catSql = `
+        SELECT sc.id, sc.slug, sc.name AS display_name, sc.description, sc.cover_image_url AS image_url,
+               sc.display_order, sc.is_active AS is_enabled, sc.is_published, false AS is_archived,
+               null AS archived_at, 'available' AS designer_status,
+               COALESCE(
+                 (SELECT array_agg(DISTINCT cm.slug)
+                  FROM studio_subcategory_methods sm
+                  JOIN studio_construction_methods cm ON sm.construction_method_id = cm.id
+                  WHERE (sm.subcategory_id = sc.id OR sm.subcategory_id IN (SELECT id FROM studio_categories WHERE parent_id = sc.id))
+                    AND cm.is_active = true),
+                 ARRAY[]::text[]
+               ) AS supported_construction_types,
+               sc.created_at, sc.updated_at
+        FROM studio_categories sc
+        WHERE LOWER(sc.slug) = LOWER($1)
+        LIMIT 1;
+      `;
+      const catResult = await executor.query(catSql, [slug.trim()]);
+      if (catResult.rows.length > 0) {
+        return this.mapRowToJewelleryType(catResult.rows[0]);
+      }
+    } catch {
+      // Fall through if studio_categories query fails
+    }
+
+    return null;
   }
 
   public async createJewelleryType(

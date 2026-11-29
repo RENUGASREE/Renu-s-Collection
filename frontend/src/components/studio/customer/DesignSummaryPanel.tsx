@@ -1,0 +1,421 @@
+import React, { useState } from "react";
+import type { CustomerBeadSlot, CustomerCharmSelection } from "./CircularWireCanvas";
+import type { TransparentPricingBreakdown } from "@/lib/studio/pricingEngine";
+import { getVariantColorHex } from "@/lib/studio/customerMaterials";
+import {
+  Trash2,
+  Receipt,
+  ChevronDown,
+  ChevronUp,
+  Heart,
+  Bookmark,
+  Sparkles,
+  Ruler,
+  ShieldCheck,
+  CheckCircle2,
+  AlertCircle,
+  ShoppingBag,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+
+export interface DesignSummaryPanelProps {
+  slots: CustomerBeadSlot[];
+  charm: CustomerCharmSelection | null;
+  metalFinish: "silver" | "gold";
+  onMetalFinishChange: (finish: "silver" | "gold") => void;
+  closureConfig: "double_chain" | "single_chain";
+  onClosureConfigChange: (config: "double_chain" | "single_chain") => void;
+  wristSizeCm: number;
+  onWristSizeChange: (sizeCm: number) => void;
+  focusedSlotIndex: number | null;
+  onSelectSlot: (index: number) => void;
+  onResetDesign: () => void;
+  pricing: TransparentPricingBreakdown;
+  onSaveDesign: () => void;
+  onAddToCart: () => void;
+  isSaving?: boolean;
+}
+
+const WRIST_SIZES = [
+  { cm: 15.0, label: "15.0 cm (Petite)" },
+  { cm: 16.0, label: "16.0 cm (Small)" },
+  { cm: 16.5, label: "16.5 cm (Standard)" },
+  { cm: 17.5, label: "17.5 cm (Medium)" },
+  { cm: 18.5, label: "18.5 cm (Large)" },
+];
+
+export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
+  slots,
+  charm,
+  metalFinish,
+  onMetalFinishChange,
+  closureConfig,
+  onClosureConfigChange,
+  wristSizeCm,
+  onWristSizeChange,
+  focusedSlotIndex,
+  onSelectSlot,
+  onResetDesign,
+  pricing,
+  onSaveDesign,
+  onAddToCart,
+  isSaving = false,
+}) => {
+  const [showItemized, setShowItemized] = useState(false);
+  const [isFavorited, setIsFavorited] = useState(false);
+
+  const filledBeadsCount = slots.filter((s) => s.variantSku).length;
+  const isComplete = filledBeadsCount === slots.length;
+
+  return (
+    <div className="flex flex-col h-full bg-white dark:bg-card rounded-3xl border border-[#E8DFD8] dark:border-border shadow-xs overflow-hidden">
+      {/* Panel Header */}
+      <div className="p-4 border-b border-[#F0E8E2] dark:border-border/60 bg-[#FDFBF9] dark:bg-muted/20 flex items-center justify-between">
+        <div>
+          <h2 className="font-playfair text-base font-bold text-[#342824] dark:text-foreground">
+            Your Design
+          </h2>
+          <p className="text-[11px] text-[#756861] dark:text-muted-foreground">
+            Bespoke Memory Wire Bracelet
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (confirm("Reset all placed beads and charms to a blank bracelet?")) {
+              onResetDesign();
+            }
+          }}
+          className="text-[#A0938D] hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+          title="Reset Bracelet Design"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Main Content Area */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {/* 1. Bead Sequence Visualizer Strip */}
+        <div className="bg-[#FAF8F5] dark:bg-muted/30 rounded-2xl p-3 border border-[#EFE7E0] dark:border-border/60 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-[#342824] dark:text-foreground">
+              Bead Sequence Pattern
+            </span>
+            <span className="font-mono text-[11px] text-[#95565A]">
+              {filledBeadsCount} / {slots.length} Placed
+            </span>
+          </div>
+
+          {/* Horizontal Swatch Strip */}
+          <div className="flex items-center gap-1 overflow-x-auto py-1 scrollbar-none">
+            {slots.map((s) => {
+              const isFilled = Boolean(s.variantSku);
+              const isFocused = focusedSlotIndex === s.index;
+              const colorHex = s.colorHex || getVariantColorHex(s.color, s.finish);
+
+              return (
+                <button
+                  key={`seq-${s.index}`}
+                  type="button"
+                  onClick={() => onSelectSlot(s.index)}
+                  className={`relative w-7 h-7 rounded-full shrink-0 flex items-center justify-center transition-all ${
+                    isFocused
+                      ? "ring-2 ring-[#B66F72] scale-110 shadow-xs"
+                      : "hover:scale-105"
+                  }`}
+                  style={{
+                    backgroundColor: isFilled ? colorHex : "#EFECE8",
+                    border: isFilled
+                      ? "1px solid rgba(255,255,255,0.7)"
+                      : "1px dashed #C8BEB6",
+                  }}
+                  title={
+                    isFilled
+                      ? `Slot #${s.index + 1}: ${s.color || "Bead"}`
+                      : `Slot #${s.index + 1} (Empty)`
+                  }
+                >
+                  {!isFilled && (
+                    <span className="text-[9px] font-mono text-[#A0938D]">
+                      {s.index + 1}
+                    </span>
+                  )}
+                  {isFilled && (
+                    <div className="w-1.5 h-1.5 rounded-full bg-white opacity-70 absolute top-1 left-1" />
+                  )}
+                </button>
+              );
+            })}
+
+            {/* Charm indicator at end of sequence strip */}
+            {charm && (
+              <div
+                className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center bg-amber-100 text-amber-800 border border-amber-300 shadow-2xs"
+                title={`Attached Charm: ${charm.name}`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 2. Custom Specifications (Wrist Size, Metal Finish, Closure) */}
+        <div className="space-y-3">
+          {/* Wrist Size Selector */}
+          <div className="flex items-center justify-between bg-white dark:bg-card p-2.5 rounded-2xl border border-[#E8DFD8] dark:border-border text-xs">
+            <div className="flex items-center gap-2">
+              <Ruler className="w-4 h-4 text-[#B66F72]" />
+              <div>
+                <p className="font-semibold text-[#342824] dark:text-foreground">Wrist Size</p>
+                <p className="text-[10px] text-[#A0938D]">Calibrated spring fit</p>
+              </div>
+            </div>
+            <select
+              value={wristSizeCm}
+              onChange={(e) => onWristSizeChange(Number(e.target.value))}
+              className="text-xs font-medium bg-[#FBF7F3] dark:bg-muted border border-[#E6D8D0] rounded-xl px-2.5 py-1 text-[#342824] dark:text-foreground focus:outline-none focus:ring-1 focus:ring-[#B66F72]"
+            >
+              {WRIST_SIZES.map((sz) => (
+                <option key={sz.cm} value={sz.cm}>
+                  {sz.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Unified Metal Finish Toggle */}
+          <div className="bg-white dark:bg-card p-2.5 rounded-2xl border border-[#E8DFD8] dark:border-border text-xs flex items-center justify-between">
+            <span className="font-semibold text-[#342824] dark:text-foreground">
+              Hardware Finish
+            </span>
+            <div className="inline-flex rounded-xl bg-[#F5EFEB] dark:bg-muted p-1 border border-[#E6D8D0]">
+              <button
+                type="button"
+                onClick={() => onMetalFinishChange("silver")}
+                className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
+                  metalFinish === "silver"
+                    ? "bg-[#5A6372] text-white shadow-xs"
+                    : "text-[#756861] hover:text-[#342824]"
+                }`}
+              >
+                Silver
+              </button>
+              <button
+                type="button"
+                onClick={() => onMetalFinishChange("gold")}
+                className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
+                  metalFinish === "gold"
+                    ? "bg-[#C5A059] text-white shadow-xs"
+                    : "text-[#756861] hover:text-[#342824]"
+                }`}
+              >
+                Gold
+              </button>
+            </div>
+          </div>
+
+          {/* Closure Configuration Toggle */}
+          <div className="bg-white dark:bg-card p-2.5 rounded-2xl border border-[#E8DFD8] dark:border-border text-xs flex items-center justify-between">
+            <div>
+              <p className="font-semibold text-[#342824] dark:text-foreground">Closure Extension</p>
+              <p className="text-[10px] text-[#A0938D]">
+                {closureConfig === "double_chain"
+                  ? "Dual chain drape (₹15 hardware)"
+                  : "Single chain clasp (₹13 hardware)"}
+              </p>
+            </div>
+            <div className="inline-flex rounded-xl bg-[#F5EFEB] dark:bg-muted p-1 border border-[#E6D8D0]">
+              <button
+                type="button"
+                onClick={() => onClosureConfigChange("double_chain")}
+                className={`px-2.5 py-1 text-xs rounded-lg font-medium transition-all ${
+                  closureConfig === "double_chain"
+                    ? "bg-[#B66F72] text-white shadow-xs"
+                    : "text-[#756861] hover:text-[#342824]"
+                }`}
+              >
+                Double
+              </button>
+              <button
+                type="button"
+                onClick={() => onClosureConfigChange("single_chain")}
+                className={`px-2.5 py-1 text-xs rounded-lg font-medium transition-all ${
+                  closureConfig === "single_chain"
+                    ? "bg-[#B66F72] text-white shadow-xs"
+                    : "text-[#756861] hover:text-[#342824]"
+                }`}
+              >
+                Single
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Live Transparent Itemized Pricing Card */}
+        <div className="bg-[#FAF8F5] dark:bg-muted/30 rounded-2xl p-3 border border-[#EFE7E0] dark:border-border/60 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="font-playfair text-xs font-bold text-[#342824] dark:text-foreground flex items-center gap-1.5">
+              <Receipt className="w-3.5 h-3.5 text-[#B66F72]" />
+              Price Calculation
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowItemized(!showItemized)}
+              className="text-[11px] font-medium text-[#B66F72] hover:text-[#95565A] flex items-center gap-0.5"
+            >
+              <span>{showItemized ? "Hide Details" : "View Itemized"}</span>
+              {showItemized ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
+
+          {/* Quick Summary Lines */}
+          <div className="space-y-1 text-xs text-[#756861] dark:text-muted-foreground">
+            <div className="flex justify-between">
+              <span>Hardware Package ({metalFinish === "gold" ? "Gold" : "Silver"})</span>
+              <span className="font-mono text-[#342824] dark:text-foreground">
+                ₹{pricing.hardwareSubtotal.toFixed(2)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Beads Subtotal ({filledBeadsCount} placed)</span>
+              <span className="font-mono text-[#342824] dark:text-foreground">
+                ₹{pricing.beadsSubtotal.toFixed(2)}
+              </span>
+            </div>
+            {pricing.charmsSubtotal > 0 && (
+              <div className="flex justify-between">
+                <span>Charm Subtotal</span>
+                <span className="font-mono text-[#342824] dark:text-foreground">
+                  ₹{pricing.charmsSubtotal.toFixed(2)}
+                </span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span>Artisan Making Fee</span>
+              <span className="font-mono text-[#342824] dark:text-foreground">
+                ₹{pricing.craftsmanshipBaseFee.toFixed(2)}
+              </span>
+            </div>
+          </div>
+
+          {/* Expandable Itemized Line Items */}
+          {showItemized && (
+            <div className="pt-2 border-t border-[#E8DFD8] dark:border-border/60 space-y-2 text-[11px] text-[#756861] animate-in fade-in-50 duration-150">
+              <div className="space-y-1">
+                <p className="font-semibold text-[#342824] dark:text-foreground">
+                  Hardware Breakdown:
+                </p>
+                {pricing.hardwareItems.map((item) => (
+                  <div key={item.variantSku} className="flex justify-between pl-2">
+                    <span>
+                      • {item.variantName} (×{item.quantity})
+                    </span>
+                    <span className="font-mono">₹{item.subtotal.toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+
+              {pricing.beadItems.length > 0 && (
+                <div className="space-y-1 pt-1">
+                  <p className="font-semibold text-[#342824] dark:text-foreground">
+                    Bead Variants:
+                  </p>
+                  {pricing.beadItems.map((item) => (
+                    <div key={item.variantSku} className="flex justify-between pl-2">
+                      <span>
+                        • {item.variantName} (×{item.quantity} @ ₹{item.unitPrice})
+                      </span>
+                      <span className="font-mono">₹{item.subtotal.toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Final Total Row */}
+          <div className="pt-2.5 border-t border-[#E8DFD8] dark:border-border flex items-center justify-between">
+            <span className="font-playfair text-sm font-bold text-[#342824] dark:text-foreground">
+              Total
+            </span>
+            <span className="font-playfair text-lg font-bold text-[#95565A]">
+              ₹{pricing.finalTotal.toFixed(2)}
+            </span>
+          </div>
+        </div>
+
+        {/* 4. Fit & Guidance Status */}
+        <div className="bg-emerald-50 dark:bg-emerald-950/20 p-2.5 rounded-2xl border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+          <div className="text-[11px] leading-tight">
+            <p className="font-semibold">Calibrated Memory Wire Fit</p>
+            <p className="opacity-90">
+              {isComplete
+                ? "All 18 bead slots filled for a full, secure wrap."
+                : `${slots.length - filledBeadsCount} slots available along the wire path.`}
+            </p>
+          </div>
+        </div>
+
+        {/* 5. Primary CTAs: Save Design & Add to Cart */}
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              onClick={onSaveDesign}
+              disabled={isSaving}
+              className="flex-1 rounded-2xl bg-[#342824] hover:bg-[#201815] text-white py-3 text-xs font-semibold shadow-xs"
+            >
+              <Bookmark className="w-3.5 h-3.5 mr-1.5" />
+              <span>{isSaving ? "Saving Design..." : "Save Design"}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsFavorited(!isFavorited)}
+              className={`rounded-2xl border-[#E8DFD8] p-3 text-xs ${
+                isFavorited ? "text-rose-600 bg-rose-50 border-rose-200" : "text-[#756861]"
+              }`}
+              title="Add to Wishlist"
+            >
+              <Heart className={`w-4 h-4 ${isFavorited ? "fill-rose-600" : ""}`} />
+            </Button>
+          </div>
+
+          <Button
+            type="button"
+            onClick={onAddToCart}
+            className="w-full rounded-2xl bg-[#B66F72] hover:bg-[#95565A] text-white py-3 text-xs font-semibold shadow-xs"
+          >
+            <ShoppingBag className="w-3.5 h-3.5 mr-1.5" />
+            <span>Order Custom Bracelet (₹{pricing.finalTotal.toFixed(2)})</span>
+          </Button>
+        </div>
+
+        {/* 6. Artisan Value / Trust Badges */}
+        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E8DFD8]/60 text-center text-[10px] text-[#756861] dark:text-muted-foreground">
+          <div className="flex flex-col items-center gap-1">
+            <Ruler className="w-3.5 h-3.5 text-[#B66F72]" />
+            <span>Custom fit</span>
+            <span className="text-[9px] text-[#A0938D]">Made for you</span>
+          </div>
+          <div className="flex flex-col items-center gap-1">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#B66F72]" />
+            <span>Quality stones</span>
+            <span className="text-[9px] text-[#A0938D]">Hand selected</span>
+          </div>
+          <div className="flex flex-col items-center gap-1">
+            <Sparkles className="w-3.5 h-3.5 text-[#B66F72]" />
+            <span>Unique design</span>
+            <span className="text-[9px] text-[#A0938D]">One of a kind</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
