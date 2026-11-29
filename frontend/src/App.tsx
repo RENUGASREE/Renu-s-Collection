@@ -306,6 +306,7 @@ function App() {
                 />
                 <Route path="/create-your-own" element={<CreateYourOwnLanding />} />
                 <Route path="/studio/design/:subcatSlug" element={<CustomerStudioDesigner />} />
+                <Route path="/customer-studio/:subcatSlug" element={<CustomerStudioDesigner />} />
                 <Route path="/create-your-own/bracelet" element={<Navigate to="/studio/design/memory-wire-bracelet" replace />} />
                 <Route
                   path="/my-designs"

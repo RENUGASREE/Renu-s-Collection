@@ -693,6 +693,40 @@ export const RealisticCharmConnectorBail: React.FC<CharmConnectorBailProps> = ({
         />
       )}
 
+      {/* 3b. Drop suspension link chain when charm hangs lower from bail (eliminates air gaps) */}
+      {!isTiered && charmY - jumpRingY > 18 && (
+        <g filter="url(#hardware-shadow)">
+          {Array.from({ length: Math.max(1, Math.floor((charmY - 10.5 - jumpRingY) / 11)) }).map((_, idx, arr) => {
+            const fraction = (idx + 1) / (arr.length + 1);
+            const linkX = wireX + (charmX - wireX) * fraction;
+            const linkY = jumpRingY + 4 + (charmY - 14.5 - jumpRingY) * fraction;
+            const isFrontal = idx % 2 === 0;
+            return (
+              <g key={`drop-link-${idx}`} transform={`translate(${linkX}, ${linkY})`}>
+                <ellipse
+                  cx="0"
+                  cy="0"
+                  rx={isFrontal ? 2.0 : 3.2}
+                  ry={isFrontal ? 4.2 : 2.0}
+                  fill="none"
+                  stroke={bodyGrad}
+                  strokeWidth="1.2"
+                />
+                <ellipse
+                  cx="0"
+                  cy="0"
+                  rx={isFrontal ? 2.0 : 3.2}
+                  ry={isFrontal ? 4.2 : 2.0}
+                  fill="none"
+                  stroke={strokeGrad}
+                  strokeWidth="0.35"
+                />
+              </g>
+            );
+          })}
+        </g>
+      )}
+
       {/* 4. Top Eyelet Loop of the Charm Pendant itself */}
       <g transform={`translate(${charmX}, ${charmY - 10.5})`} filter="url(#hardware-shadow)">
         <circle

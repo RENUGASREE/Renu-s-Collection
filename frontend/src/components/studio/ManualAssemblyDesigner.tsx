@@ -618,8 +618,8 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           materialId: resolvedChain?.materialId ?? n.materialId ?? null,
           variantSku: resolvedChain?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[newFinish].extension_chain,
           chainConfig: n.chainConfig
-            ? { ...n.chainConfig, color: finishColor }
-            : { lengthMm: 45, curvature: 14, color: finishColor },
+            ? { ...n.chainConfig, lengthMm: 30, color: finishColor }
+            : { lengthMm: 30, curvature: 14, color: finishColor },
         };
       }
       return n;
@@ -649,7 +649,11 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
 
     // Retain base wire and bead/charm nodes, replace closure hardware
     const nonClosureNodes = structure.nodes.filter(
-      (n) => n.role !== "jump_ring" && n.role !== "extension_chain" && n.role !== "lobster_clasp"
+      (n) =>
+        n.role !== "jump_ring" &&
+        n.role !== "extension_chain" &&
+        n.role !== "lobster_clasp" &&
+        n.role !== "clasp"
     );
 
     let hasBase = nonClosureNodes.some((n) => n.role === "bracelet_base");
@@ -716,7 +720,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           visible: true,
           closureConfig: "double_chain",
           chainConfig: {
-            lengthMm: 45,
+            lengthMm: 30,
             curvature: -14,
             linkSpacingPx: 7,
             linkWidthPx: 5,
@@ -754,7 +758,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           visible: true,
           closureConfig: "double_chain",
           chainConfig: {
-            lengthMm: 45,
+            lengthMm: 30,
             curvature: 14,
             linkSpacingPx: 7,
             linkWidthPx: 5,
@@ -768,11 +772,11 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           displayName: "Connecting Lobster Clasp",
           materialId: resolvedClasp?.materialId || null,
           variantSku: resolvedClasp?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].lobster_clasp,
-          x: 250,
-          y: 468,
+          x: 315,
+          y: 488,
           width: 26,
           height: 38,
-          rotationDeg: 90,
+          rotationDeg: 160,
           zIndex: 12,
           visible: true,
           closureConfig: "double_chain",
@@ -840,7 +844,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           visible: true,
           closureConfig: "single_chain",
           chainConfig: {
-            lengthMm: 58,
+            lengthMm: 30,
             curvature: 26,
             linkSpacingPx: 7,
             linkWidthPx: 5,
@@ -848,6 +852,53 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
             color: palette.chainLink,
           },
         },
+      ];
+    }
+
+    // Generate physical structural connections
+    const baseNode = nodesToKeep.find((n) => n.role === "bracelet_base");
+    const connA = nodesToKeep.find((n) => n.id === "node-mx0nw2ig-2qjp" || (n.role === "connector" && n.x < 250));
+    const connB = nodesToKeep.find((n) => n.id === "node-mx0nx0og-0or0" || (n.role === "connector" && n.x > 250));
+    const charmA = nodesToKeep.find((n) => n.role === "charm" && n.x < 250);
+    const charmB = nodesToKeep.find((n) => n.role === "charm" && n.x > 250);
+
+    let closureConnections: Array<{
+      id: string;
+      fromNodeId: string;
+      toNodeId: string;
+      connectionType?: string;
+    }> = [];
+
+    if (config === "double_chain") {
+      closureConnections = [
+        ...(baseNode && connA ? [{ id: "conn-mw-to-conn-a", fromNodeId: baseNode.id, toNodeId: connA.id, connectionType: "endpoint_to_connector" }] : []),
+        ...(connA ? [{ id: "conn-conn-a-to-jr-a", fromNodeId: connA.id, toNodeId: "node-jr-a", connectionType: "connector_to_jumpring" }] : []),
+        { id: "conn-jr-a-to-chain-a", fromNodeId: "node-jr-a", toNodeId: "node-chain-a", connectionType: "jumpring_to_chain" },
+
+        ...(baseNode && connB ? [{ id: "conn-mw-to-conn-b", fromNodeId: baseNode.id, toNodeId: connB.id, connectionType: "endpoint_to_connector" }] : []),
+        ...(connB ? [{ id: "conn-conn-b-to-jr-b", fromNodeId: connB.id, toNodeId: "node-jr-b", connectionType: "connector_to_jumpring" }] : []),
+        { id: "conn-jr-b-to-chain-b", fromNodeId: "node-jr-b", toNodeId: "node-chain-b", connectionType: "jumpring_to_chain" },
+
+        { id: "conn-chain-b-to-clasp", fromNodeId: "node-chain-b", toNodeId: "node-clasp", connectionType: "chain_to_clasp" },
+        { id: "conn-clasp-to-chain-a", fromNodeId: "node-clasp", toNodeId: "node-chain-a", connectionType: "clasp_to_opposite_chain" },
+
+        ...(connA && charmA ? [{ id: "conn-conn-a-to-charm-a", fromNodeId: connA.id, toNodeId: charmA.id, connectionType: "connector_to_charm" }] : []),
+        ...(connB && charmB ? [{ id: "conn-conn-b-to-charm-b", fromNodeId: connB.id, toNodeId: charmB.id, connectionType: "connector_to_charm" }] : []),
+      ];
+    } else {
+      closureConnections = [
+        ...(baseNode && connA ? [{ id: "conn-mw-to-conn-a", fromNodeId: baseNode.id, toNodeId: connA.id, connectionType: "endpoint_to_connector" }] : []),
+        ...(connA ? [{ id: "conn-conn-a-to-jr-a", fromNodeId: connA.id, toNodeId: "node-jr-a", connectionType: "connector_to_jumpring" }] : []),
+        { id: "conn-jr-a-to-clasp-a", fromNodeId: "node-jr-a", toNodeId: "node-clasp-a", connectionType: "jumpring_to_clasp" },
+
+        ...(baseNode && connB ? [{ id: "conn-mw-to-conn-b", fromNodeId: baseNode.id, toNodeId: connB.id, connectionType: "endpoint_to_connector" }] : []),
+        ...(connB ? [{ id: "conn-conn-b-to-jr-b", fromNodeId: connB.id, toNodeId: "node-jr-b", connectionType: "connector_to_jumpring" }] : []),
+        { id: "conn-jr-b-to-chain-b", fromNodeId: "node-jr-b", toNodeId: "node-chain-b", connectionType: "jumpring_to_chain" },
+
+        { id: "conn-clasp-to-chain-b", fromNodeId: "node-clasp-a", toNodeId: "node-chain-b", connectionType: "clasp_to_chain" },
+
+        ...(connA && charmA ? [{ id: "conn-conn-a-to-charm-a", fromNodeId: connA.id, toNodeId: charmA.id, connectionType: "connector_to_charm" }] : []),
+        ...(connB && charmB ? [{ id: "conn-conn-b-to-charm-b", fromNodeId: connB.id, toNodeId: charmB.id, connectionType: "connector_to_charm" }] : []),
       ];
     }
 
@@ -861,6 +912,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
       endpointA: { x: 185, y: 404, hangDirectionDeg: 90, assembly: null },
       endpointB: { x: 315, y: 404, hangDirectionDeg: 90, assembly: null },
       nodes: [...nodesToKeep, ...closureNodes],
+      connections: closureConnections,
     };
 
     setClosureConfig(config);
@@ -950,7 +1002,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
       defaultX = 320;
       defaultY = 120;
       chainConfig = {
-        lengthMm: 50,
+        lengthMm: 30,
         curvature: 22,
         linkSpacingPx: 7,
         linkWidthPx: 5,
@@ -1181,10 +1233,10 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
 
   // Calculate Bézier curve points for parametric extension chain links
   const renderParametricChain = (node: any) => {
-    const cfg = node.chainConfig || { lengthMm: 50, curvature: 22, color: metalPalette.chainLink };
+    const cfg = node.chainConfig || { lengthMm: 30, curvature: 22, color: metalPalette.chainLink };
     const chainColor = cfg.color || metalPalette.chainLink;
     const p0 = { x: node.x, y: node.y };
-    const hangLen = Math.max(30, (cfg.lengthMm || 50) * 1.3);
+    const hangLen = Math.max(25, (cfg.lengthMm || 30) * 1.3);
     const rad = ((node.rotationDeg || 0) * Math.PI) / 180;
     const p2 = {
       x: node.x + Math.sin(rad) * hangLen * 0.4,
@@ -1994,6 +2046,26 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                 </>
               )}
 
+              {/* Render Structural Connections between nodes */}
+              {structure.connections?.map((conn) => {
+                const fromNode = structure.nodes.find((n) => n.id === conn.fromNodeId);
+                const toNode = structure.nodes.find((n) => n.id === conn.toNodeId);
+                if (!fromNode || !toNode) return null;
+                return (
+                  <g key={conn.id} pointerEvents="none">
+                    <line
+                      x1={fromNode.x}
+                      y1={fromNode.y}
+                      x2={toNode.x}
+                      y2={toNode.y}
+                      stroke="rgba(182, 111, 114, 0.45)"
+                      strokeWidth="1.5"
+                      strokeDasharray="4 2"
+                    />
+                  </g>
+                );
+              })}
+
               {/* Render Placed Nodes */}
               {structure.nodes.map((node) => {
                 const isSelected = selectedNodeId === node.id && !previewMode;
@@ -2522,7 +2594,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                           min={20}
                           max={100}
                           step={5}
-                          value={[selectedNode.chainConfig?.lengthMm || 50]}
+                          value={[selectedNode.chainConfig?.lengthMm || 30]}
                           onValueChange={([val]) => {
                             setStructure((prev) => ({
                               ...prev,
@@ -2539,7 +2611,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                           className="flex-1"
                         />
                         <span className="font-mono text-xs w-10 text-right">
-                          {selectedNode.chainConfig?.lengthMm || 50}mm
+                          {selectedNode.chainConfig?.lengthMm || 30}mm
                         </span>
                       </div>
 

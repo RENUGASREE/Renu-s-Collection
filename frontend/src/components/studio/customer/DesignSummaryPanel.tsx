@@ -574,7 +574,7 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
             <p className="font-semibold">Calibrated Memory Wire Fit</p>
             <p className="opacity-90">
               {isComplete
-                ? "All 18 bead slots filled for a full, secure wrap."
+                ? `All ${slots.length} bead slots filled for a full, secure wrap.`
                 : `${slots.length - filledBeadsCount} slots available along the wire path.`}
             </p>
           </div>

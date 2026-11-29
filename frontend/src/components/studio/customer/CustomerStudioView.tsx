@@ -247,33 +247,14 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     const price = Number(variant.sellingRate) || 8.0;
     const charmName = variant.color || material.name;
 
-    setCharms((prevCharms) => {
-      // 1. If a specific charm is focused, replace that charm
-      if (focusedCharmId) {
+    // 1. If a specific charm is focused, replace that charm
+    if (focusedCharmId) {
+      setCharms((prevCharms) => {
         const idx = prevCharms.findIndex((c) => c.id === focusedCharmId);
-        if (idx !== -1) {
-          const next = [...prevCharms];
-          next[idx] = {
-            ...next[idx],
-            materialId: material.id,
-            variantSku: variant.sku,
-            name: charmName,
-            color: variant.color,
-            finish: variant.finish,
-            price,
-          };
-          toast({
-            title: "Charm Replaced",
-            description: `Updated charm slot to ${charmName}.`,
-          });
-          return next;
-        }
-      }
-
-      // 2. If under limit, add new charm
-      if (prevCharms.length < maxCharmsAllowed) {
-        const newCharm: CustomerCharmSelection = {
-          id: `charm-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+        if (idx === -1) return prevCharms;
+        const next = [...prevCharms];
+        next[idx] = {
+          ...next[idx],
           materialId: material.id,
           variantSku: variant.sku,
           name: charmName,
@@ -281,19 +262,38 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
           finish: variant.finish,
           price,
         };
-        toast({
-          title: "Charm Attached",
-          description: `Added ${charmName} (${prevCharms.length + 1} of ${maxCharmsAllowed} charms).`,
-        });
-        return [...prevCharms, newCharm];
-      }
-
-      // 3. Limit reached
-      toast({
-        title: `Charm Limit Reached (${maxCharmsAllowed} Max)`,
-        description: `Your design allows up to ${maxCharmsAllowed} charms. Click an existing charm to replace it, or remove one to add another.`,
+        return next;
       });
-      return prevCharms;
+      toast({
+        title: "Charm Replaced",
+        description: `Updated charm slot to ${charmName}.`,
+      });
+      return;
+    }
+
+    // 2. If under limit, add new charm
+    if (charms.length < maxCharmsAllowed) {
+      const newCharm: CustomerCharmSelection = {
+        id: `charm-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+        materialId: material.id,
+        variantSku: variant.sku,
+        name: charmName,
+        color: variant.color,
+        finish: variant.finish,
+        price,
+      };
+      setCharms((prev) => [...prev, newCharm]);
+      toast({
+        title: "Charm Attached",
+        description: `Added ${charmName} (${charms.length + 1} of ${maxCharmsAllowed} charms).`,
+      });
+      return;
+    }
+
+    // 3. Limit reached
+    toast({
+      title: `Charm Limit Reached (${maxCharmsAllowed} Max)`,
+      description: `Your design allows up to ${maxCharmsAllowed} charms. Click an existing charm to replace it, or remove one to add another.`,
     });
   };
 
@@ -530,7 +530,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
           <div className="flex items-center gap-1.5 bg-[#FAF8F5] dark:bg-muted/40 px-3 py-1.5 rounded-2xl border border-[#E8DFD8] text-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span className="font-medium text-[#342824] dark:text-foreground">
-              Artisan Atelier Active
+              {assemblyStructure ? `${assemblyStructure.name} Active` : "Artisan Atelier Active"}
             </span>
           </div>
         </div>
@@ -575,6 +575,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
             onReorderSlots={handleReorderSlots}
             zoomLevel={zoomLevel}
             setZoomLevel={setZoomLevel}
+            assemblyStructure={assemblyStructure}
           />
         </div>
 
