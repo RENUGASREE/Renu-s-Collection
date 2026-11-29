@@ -406,6 +406,7 @@ export interface ExtensionChainProps {
   lengthMm?: number; // Standard 30mm jewelry extension chain
   className?: string;
   endWithClasp?: boolean; // Fasten a lobster clasp at the end of the chain
+  hasEndCharm?: boolean; // Charm attached at terminal link via jump ring
 }
 
 /**
@@ -422,6 +423,7 @@ export const RealisticExtensionChain: React.FC<ExtensionChainProps> = ({
   lengthMm = 30,
   className = "",
   endWithClasp = false,
+  hasEndCharm = false,
 }) => {
   const theme = HARDWARE_THEMES[finish];
   const chainGrad = finish === "gold" ? "url(#chain-link-gold)" : "url(#chain-link-silver)";
@@ -547,7 +549,7 @@ export const RealisticExtensionChain: React.FC<ExtensionChainProps> = ({
       {/* Render all interlocking links */}
       {links}
 
-      {/* Chain Terminal: If endWithClasp, attach lobster clasp; otherwise attach jewelry teardrop pull */}
+      {/* Chain Terminal: If endWithClasp, attach lobster clasp; if hasEndCharm, attach jump ring connector; otherwise teardrop pull */}
       {endWithClasp ? (
         <RealisticLobsterClasp
           x={endX + curveSign * 2}
@@ -556,6 +558,38 @@ export const RealisticExtensionChain: React.FC<ExtensionChainProps> = ({
           scale={0.95}
           rotation={curveDirection === "left" ? -15 : 20}
         />
+      ) : hasEndCharm ? (
+        // Jump ring connector at chain terminal for charm attachment
+        <g transform={`translate(${endX}, ${endY + 2})`} filter="url(#hardware-shadow)">
+          {/* Small connecting link ring */}
+          <ellipse
+            cx="0"
+            cy="0"
+            rx="3.5"
+            ry="3.5"
+            fill="none"
+            stroke={chainGrad}
+            strokeWidth="1.6"
+          />
+          <ellipse
+            cx="0"
+            cy="0"
+            rx="3.5"
+            ry="3.5"
+            fill="none"
+            stroke={strokeGrad}
+            strokeWidth="0.4"
+          />
+          {/* Specular highlight */}
+          <path
+            d={`M -2.5, -2.5 A 3.2, 3.2 0 0, 1 2.5, -2.5`}
+            fill="none"
+            stroke={theme.highlightColor}
+            strokeWidth="0.6"
+            strokeLinecap="round"
+            opacity="0.85"
+          />
+        </g>
       ) : (
         // Authentic Pear/Teardrop Extension Pull Tag
         <g transform={`translate(${endX}, ${endY + 4})`} filter="url(#hardware-shadow)">

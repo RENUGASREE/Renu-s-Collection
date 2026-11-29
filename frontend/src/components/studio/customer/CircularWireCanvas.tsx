@@ -55,7 +55,7 @@ export interface CircularWireCanvasProps {
 
 const CENTER_X = 250;
 const CENTER_Y = 232;
-const WIRE_RADIUS = 152;
+const BEAD_TARGET_RADIUS = 14; // px — desired visual bead radius for touching beads
 
 export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
   slots,
@@ -81,10 +81,44 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
   const [dragPointerAngle, setDragPointerAngle] = useState<number | null>(null);
   const [targetSnapIndex, setTargetSnapIndex] = useState<number | null>(null);
 
+  // Dynamic wire radius: grows with bead count so beads nearly touch without gaps
+  const totalSlots = Math.max(1, slots.length);
+  const halfStepRad = totalSlots > 1
+    ? (Math.PI * 300) / (360 * (totalSlots - 1))
+    : Math.PI / 6;
+  const fittingWireRadius = totalSlots > 1
+    ? BEAD_TARGET_RADIUS / Math.sin(halfStepRad)
+    : 120;
+  const WIRE_RADIUS = Math.max(115, Math.min(185, fittingWireRadius));
+
+  // Bead radius: fills the arc spacing so beads nearly touch (5% gap)
+  const beadRadius = useMemo(() => {
+    return WIRE_RADIUS * Math.sin(halfStepRad) * 0.95;
+  }, [WIRE_RADIUS, halfStepRad]);
+
+  // Wire arc endpoints (120° and 60° on the circle)
+  const arcEndpointLeft = useMemo(() => ({
+    x: CENTER_X + WIRE_RADIUS * Math.cos((120 * Math.PI) / 180),
+    y: CENTER_Y + WIRE_RADIUS * Math.sin((120 * Math.PI) / 180),
+  }), [WIRE_RADIUS]);
+  const arcEndpointRight = useMemo(() => ({
+    x: CENTER_X + WIRE_RADIUS * Math.cos((60 * Math.PI) / 180),
+    y: CENTER_Y + WIRE_RADIUS * Math.sin((60 * Math.PI) / 180),
+  }), [WIRE_RADIUS]);
+
+  // Wire arc SVG path (dynamic radius)
+  const wireArcPath = useMemo(() => {
+    const lx = Math.round(arcEndpointLeft.x);
+    const ly = Math.round(arcEndpointLeft.y);
+    const rx = Math.round(arcEndpointRight.x);
+    const ry = Math.round(arcEndpointRight.y);
+    const r = Math.round(WIRE_RADIUS);
+    return `M ${lx} ${ly} A ${r} ${r} 0 1 1 ${rx} ${ry}`;
+  }, [WIRE_RADIUS, arcEndpointLeft, arcEndpointRight]);
+
   // Precompute polar positions dynamically for all bead slots along the Memory Wire circular arc
   // Clockwise sweep from ~120 deg (bottom-left) to ~60 deg (bottom-right) leaving bottom opening
   const slotPositions = useMemo(() => {
-    const totalSlots = Math.max(1, slots.length);
     const startDeg = 120;
     const totalSpan = 300;
     const step = totalSlots > 1 ? totalSpan / (totalSlots - 1) : 0;
@@ -96,13 +130,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
       const y = CENTER_Y + WIRE_RADIUS * Math.sin(angleRad);
       return { index: i, angleDeg, x, y };
     });
-  }, [slots.length]);
-
-  // Scaled bead radius: from 9.5px (for 30 beads) to 13.5px (for 15 beads)
-  const beadRadius = useMemo(() => {
-    const count = Math.max(1, slots.length);
-    return Math.max(9.5, Math.min(13.5, 230 / count));
-  }, [slots.length]);
+  }, [totalSlots, WIRE_RADIUS]);
 
   // Metallic styling palettes
   const metalPalette = useMemo(() => {
@@ -231,169 +259,135 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
 
   // Resolve physical jewelry hardware nodes & connections from Admin Assembly Structure
   const resolvedHardware = useMemo(() => {
-    return resolveCustomerAssemblyHardware(assemblyStructure || null, closureConfig, metalFinish);
-  }, [assemblyStructure, closureConfig, metalFinish]);
+    return resolveCustomerAssemblyHardware(
+      assemblyStructure || null,
+      closureConfig,
+      metalFinish,
+      { left: arcEndpointLeft, right: arcEndpointRight }
+    );
+  }, [assemblyStructure, closureConfig, metalFinish, arcEndpointLeft, arcEndpointRight]);
 
-  // Multi-charm layout positions anchored to Admin Assembly Charm Placement Slots
+  // Multi-charm layout positions: charms attach at extension chain terminal ends via jump ring
   const charmLayouts = useMemo(() => {
     const count = charms.length;
     if (count === 0) return [];
 
-    const slotA = resolvedHardware.charmSlotA;
-    const slotB = resolvedHardware.charmSlotB;
-    const connA = resolvedHardware.connectorA;
-    const connB = resolvedHardware.connectorB;
-    const isSingleChain = closureConfig === "single_chain" || resolvedHardware.adminCharmPositionsCount === 1;
+    const chains = resolvedHardware.extensionChains;
+    const isDouble = closureConfig === "double_chain" && chains.length >= 2;
 
-    // Single Extension Assembly Layout: Primary Admin Charm Position is Endpoint B
-    if (isSingleChain) {
-      if (count === 1) {
-        return [
-          {
-            charm: charms[0],
-            slotId: slotB.id,
-            slotName: "Endpoint B Charm",
-            bailX: connB.x,
-            bailY: connB.y + 4,
-            charmX: slotB.x,
-            charmY: slotB.y,
-            isTiered: false,
-          },
-        ];
-      }
-      if (count === 2) {
-        return [
-          {
-            charm: charms[0],
-            slotId: slotB.id,
-            slotName: "Endpoint B Charm",
-            bailX: connB.x,
-            bailY: connB.y + 4,
-            charmX: slotB.x,
-            charmY: slotB.y,
-            isTiered: false,
-          },
-          {
-            charm: charms[1],
-            slotId: "node-charm-center",
-            slotName: "Center Accent Charm",
-            bailX: CENTER_X,
-            bailY: CENTER_Y + WIRE_RADIUS + 8,
-            charmX: CENTER_X,
-            charmY: CENTER_Y + WIRE_RADIUS + 26,
-            isTiered: true,
-          },
-        ];
-      }
-      return [
-        {
+    // Chain end positions (where charms attach)
+    const leftChainEnd = chains.length > 0
+      ? { x: chains[0].endX, y: chains[0].endY }
+      : { x: arcEndpointLeft.x - 16, y: arcEndpointLeft.y + 85 };
+    const rightChainEnd = chains.length > 1
+      ? { x: chains[1].endX, y: chains[1].endY }
+      : { x: arcEndpointRight.x + 16, y: arcEndpointRight.y + 85 };
+
+    // Default free-position: center bottom of canvas
+    const freePos = { x: CENTER_X, y: Math.max(leftChainEnd.y, rightChainEnd.y) + 10 };
+
+    if (isDouble) {
+      // Double chain: charm 0 at left chain end, charm 1 at right chain end, charm 2 optional free
+      const layouts: Array<{
+        charm: CustomerCharmSelection;
+        slotId: string;
+        slotName: string;
+        bailX: number;
+        bailY: number;
+        charmX: number;
+        charmY: number;
+        isTiered: boolean;
+      }> = [];
+
+      if (count >= 1) {
+        layouts.push({
           charm: charms[0],
-          slotId: slotB.id,
-          slotName: "Endpoint B Charm",
-          bailX: connB.x,
-          bailY: connB.y + 4,
-          charmX: slotB.x,
-          charmY: slotB.y,
+          slotId: resolvedHardware.charmSlotA.id,
+          slotName: "Left Chain Charm",
+          bailX: leftChainEnd.x,
+          bailY: leftChainEnd.y + 4,
+          charmX: leftChainEnd.x,
+          charmY: leftChainEnd.y + 22,
           isTiered: false,
-        },
-        {
+        });
+      }
+      if (count >= 2) {
+        layouts.push({
           charm: charms[1],
-          slotId: "node-charm-center",
-          slotName: "Center Accent Charm",
-          bailX: CENTER_X,
-          bailY: CENTER_Y + WIRE_RADIUS + 8,
-          charmX: CENTER_X,
-          charmY: CENTER_Y + WIRE_RADIUS + 26,
-          isTiered: true,
-        },
-        {
+          slotId: resolvedHardware.charmSlotB.id,
+          slotName: "Right Chain Charm",
+          bailX: rightChainEnd.x,
+          bailY: rightChainEnd.y + 4,
+          charmX: rightChainEnd.x,
+          charmY: rightChainEnd.y + 22,
+          isTiered: false,
+        });
+      }
+      if (count >= 3) {
+        layouts.push({
           charm: charms[2],
-          slotId: "node-charm-accent-left",
-          slotName: "Side Accent Charm",
-          bailX: CENTER_X - 44,
-          bailY: CENTER_Y + WIRE_RADIUS + 2,
-          charmX: CENTER_X - 44,
-          charmY: CENTER_Y + WIRE_RADIUS + 24,
+          slotId: "node-charm-free",
+          slotName: "Optional Free Charm",
+          bailX: freePos.x,
+          bailY: freePos.y,
+          charmX: freePos.x,
+          charmY: freePos.y + 18,
           isTiered: true,
-        },
-      ];
-    }
+        });
+      }
+      return layouts;
+    } else {
+      // Single chain: charm 0 at left chain end, charm 1 & 2 optional free
+      const layouts: Array<{
+        charm: CustomerCharmSelection;
+        slotId: string;
+        slotName: string;
+        bailX: number;
+        bailY: number;
+        charmX: number;
+        charmY: number;
+        isTiered: boolean;
+      }> = [];
 
-    // Double Extension Assembly Layout: Primary Admin Charm Positions are Endpoint A & Endpoint B
-    if (count === 1) {
-      return [
-        {
+      if (count >= 1) {
+        layouts.push({
           charm: charms[0],
-          slotId: slotA.id,
-          slotName: "Endpoint A Charm",
-          bailX: connA.x,
-          bailY: connA.y + 4,
-          charmX: slotA.x,
-          charmY: slotA.y,
+          slotId: resolvedHardware.charmSlotA.id,
+          slotName: "Left Chain Charm",
+          bailX: leftChainEnd.x,
+          bailY: leftChainEnd.y + 4,
+          charmX: leftChainEnd.x,
+          charmY: leftChainEnd.y + 22,
           isTiered: false,
-        },
-      ];
-    }
-
-    if (count === 2) {
-      return [
-        {
-          charm: charms[0],
-          slotId: slotA.id,
-          slotName: "Endpoint A Charm",
-          bailX: connA.x,
-          bailY: connA.y + 4,
-          charmX: slotA.x,
-          charmY: slotA.y,
-          isTiered: false,
-        },
-        {
+        });
+      }
+      if (count >= 2) {
+        layouts.push({
           charm: charms[1],
-          slotId: slotB.id,
-          slotName: "Endpoint B Charm",
-          bailX: connB.x,
-          bailY: connB.y + 4,
-          charmX: slotB.x,
-          charmY: slotB.y,
-          isTiered: false,
-        },
-      ];
+          slotId: "node-charm-free-1",
+          slotName: "Optional Free Charm",
+          bailX: freePos.x,
+          bailY: freePos.y,
+          charmX: freePos.x,
+          charmY: freePos.y + 18,
+          isTiered: true,
+        });
+      }
+      if (count >= 3) {
+        layouts.push({
+          charm: charms[2],
+          slotId: "node-charm-free-2",
+          slotName: "Optional Free Charm",
+          bailX: freePos.x - 44,
+          bailY: freePos.y,
+          charmX: freePos.x - 44,
+          charmY: freePos.y + 18,
+          isTiered: true,
+        });
+      }
+      return layouts;
     }
-
-    // 3 Charms: Slot A + Slot B + Tiered Center Accent
-    return [
-      {
-        charm: charms[0],
-        slotId: slotA.id,
-        slotName: "Endpoint A Charm",
-        bailX: connA.x,
-        bailY: connA.y + 4,
-        charmX: slotA.x,
-        charmY: slotA.y,
-        isTiered: false,
-      },
-      {
-        charm: charms[1],
-        slotId: slotB.id,
-        slotName: "Endpoint B Charm",
-        bailX: connB.x,
-        bailY: connB.y + 4,
-        charmX: slotB.x,
-        charmY: slotB.y,
-        isTiered: false,
-      },
-      {
-        charm: charms[2],
-        slotId: "node-charm-center",
-        slotName: "Center Accent Charm",
-        bailX: CENTER_X,
-        bailY: CENTER_Y + WIRE_RADIUS + 8,
-        charmX: CENTER_X,
-        charmY: CENTER_Y + WIRE_RADIUS + 26,
-        isTiered: true,
-      },
-    ];
-  }, [charms, resolvedHardware, closureConfig]);
+  }, [charms, resolvedHardware, closureConfig, arcEndpointLeft, arcEndpointRight]);
 
   return (
     <div className="relative w-full h-full flex flex-col items-center justify-center select-none">
@@ -444,10 +438,10 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             <RealisticHardwareDefs />
           </defs>
 
-          {/* 1. BASE MEMORY WIRE STRAND */}
+          {/* 1. BASE MEMORY WIRE STRAND (Dynamic radius driven by bead count) */}
           <g>
             <path
-              d="M 185 386 A 155 155 0 1 1 315 386"
+              d={wireArcPath}
               fill="none"
               stroke="rgba(0, 0, 0, 0.15)"
               strokeWidth="5"
@@ -455,21 +449,21 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
               transform="translate(0, 3)"
             />
             <path
-              d="M 185 386 A 155 155 0 1 1 315 386"
+              d={wireArcPath}
               fill="none"
               stroke={metalPalette.wireShadow}
               strokeWidth="4"
               strokeLinecap="round"
             />
             <path
-              d="M 185 386 A 155 155 0 1 1 315 386"
+              d={wireArcPath}
               fill="none"
               stroke={`url(#wire-grad-${metalFinish})`}
               strokeWidth="3.2"
               strokeLinecap="round"
             />
             <path
-              d="M 185 386 A 155 155 0 1 1 315 386"
+              d={wireArcPath}
               fill="none"
               stroke={metalPalette.highlight}
               strokeWidth="1"
@@ -478,16 +472,16 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             />
           </g>
 
-          {/* 2. REALISTIC MEMORY WIRE ENDPOINT LOOPS (Driven by Admin Assembly Connectors) */}
+          {/* 2. REALISTIC MEMORY WIRE ENDPOINT LOOPS (Positioned at dynamic arc endpoints) */}
           <RealisticWireTerminalLoop
-            x={resolvedHardware.connectorA.x}
-            y={resolvedHardware.connectorA.y}
+            x={Math.round(arcEndpointLeft.x)}
+            y={Math.round(arcEndpointLeft.y)}
             finish={metalFinish}
             curlDirection="left"
           />
           <RealisticWireTerminalLoop
-            x={resolvedHardware.connectorB.x}
-            y={resolvedHardware.connectorB.y}
+            x={Math.round(arcEndpointRight.x)}
+            y={Math.round(arcEndpointRight.y)}
             finish={metalFinish}
             curlDirection="right"
           />
@@ -513,7 +507,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
           />
 
           {/* Extension Chains derived from Assembly Structure */}
-          {resolvedHardware.extensionChains.map((chain) => (
+          {resolvedHardware.extensionChains.map((chain, chainIdx) => (
             <RealisticExtensionChain
               key={chain.id}
               startX={chain.startX}
@@ -522,6 +516,11 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
               curveDirection={chain.curveDirection}
               lengthMm={chain.lengthMm}
               endWithClasp={chain.endWithClasp}
+              hasEndCharm={
+                closureConfig === "double_chain"
+                  ? chainIdx < 2  // Both chains have charm attachment points
+                  : chainIdx === 0  // Only left chain has charm attachment
+              }
             />
           ))}
 
@@ -823,262 +822,69 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             );
           })}
 
-          {/* 7. AVAILABLE CHARM PLACEMENT SLOTS (Driven by Admin Charm Placement Slots) */}
-          {charms.length < maxCharmsAllowed && (
-            <>
-              {/* Single Extension: 1 Admin Charm slot on Endpoint B */}
-              {(closureConfig === "single_chain" || resolvedHardware.adminCharmPositionsCount === 1) ? (
-                <>
-                  {charms.length === 0 && (
-                    <g
-                      transform={`translate(${resolvedHardware.charmSlotB.x}, ${resolvedHardware.charmSlotB.y})`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onCharmClick();
-                      }}
-                      className="cursor-pointer group"
-                    >
-                      <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
-                      <circle
-                        cx="0"
-                        cy="8"
-                        r="11"
-                        fill="rgba(255, 255, 255, 0.85)"
-                        stroke="#D8C8BF"
-                        strokeWidth="1.5"
-                        strokeDasharray="3 3"
-                        className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
-                      />
-                      <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
-                      <text
-                        x="0"
-                        y="24"
-                        textAnchor="middle"
-                        fontSize="8"
-                        fontWeight="500"
-                        fill="#A0938D"
-                        className="group-hover:fill-[#B66F72] transition-colors"
-                      >
-                        + Charm (Endpoint B)
-                      </text>
-                    </g>
-                  )}
+          {/* 7. AVAILABLE CHARM PLACEMENT SLOTS (Positioned at chain terminal ends) */}
+          {charms.length < maxCharmsAllowed && (() => {
+            const chains = resolvedHardware.extensionChains;
+            const isDouble = closureConfig === "double_chain" && chains.length >= 2;
+            const leftEnd = chains.length > 0
+              ? { x: chains[0].endX, y: chains[0].endY + 10 }
+              : { x: Math.round(arcEndpointLeft.x) - 16, y: Math.round(arcEndpointLeft.y) + 80 };
+            const rightEnd = chains.length > 1
+              ? { x: chains[1].endX, y: chains[1].endY + 10 }
+              : { x: Math.round(arcEndpointRight.x) + 16, y: Math.round(arcEndpointRight.y) + 80 };
+            const freeY = Math.max(leftEnd.y, rightEnd.y) + 10;
 
-                  {charms.length === 1 && maxCharmsAllowed > 1 && (
-                    <g
-                      transform={`translate(${CENTER_X}, ${CENTER_Y + WIRE_RADIUS + 10})`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onCharmClick();
-                      }}
-                      className="cursor-pointer group"
-                    >
-                      <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
-                      <circle
-                        cx="0"
-                        cy="8"
-                        r="11"
-                        fill="rgba(255, 255, 255, 0.85)"
-                        stroke="#D8C8BF"
-                        strokeWidth="1.5"
-                        strokeDasharray="3 3"
-                        className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
-                      />
-                      <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
-                      <text
-                        x="0"
-                        y="24"
-                        textAnchor="middle"
-                        fontSize="8"
-                        fontWeight="500"
-                        fill="#A0938D"
-                        className="group-hover:fill-[#B66F72] transition-colors"
-                      >
-                        + Optional Accent Charm (2/{maxCharmsAllowed})
-                      </text>
-                    </g>
-                  )}
+            const CharmSlotButton: React.FC<{ tx: number; ty: number; label: string }> = ({ tx, ty, label }) => (
+              <g
+                transform={`translate(${tx}, ${ty})`}
+                onClick={(e) => { e.stopPropagation(); onCharmClick(); }}
+                className="cursor-pointer group"
+              >
+                <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
+                <circle cx="0" cy="8" r="11"
+                  fill="rgba(255, 255, 255, 0.85)" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="3 3"
+                  className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
+                />
+                <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
+                <text x="0" y="24" textAnchor="middle" fontSize="8" fontWeight="500" fill="#A0938D"
+                  className="group-hover:fill-[#B66F72] transition-colors"
+                >{label}</text>
+              </g>
+            );
 
-                  {charms.length === 2 && maxCharmsAllowed > 2 && (
-                    <g
-                      transform={`translate(${CENTER_X - 44}, ${CENTER_Y + WIRE_RADIUS + 10})`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onCharmClick();
-                      }}
-                      className="cursor-pointer group"
-                    >
-                      <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
-                      <circle
-                        cx="0"
-                        cy="8"
-                        r="11"
-                        fill="rgba(255, 255, 255, 0.85)"
-                        stroke="#D8C8BF"
-                        strokeWidth="1.5"
-                        strokeDasharray="3 3"
-                        className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
-                      />
-                      <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
-                      <text
-                        x="0"
-                        y="24"
-                        textAnchor="middle"
-                        fontSize="8"
-                        fontWeight="500"
-                        fill="#A0938D"
-                        className="group-hover:fill-[#B66F72] transition-colors"
-                      >
-                        + Optional Accent Charm (3/{maxCharmsAllowed})
-                      </text>
-                    </g>
-                  )}
-                </>
-              ) : (
+            if (isDouble) {
+              return (
                 <>
-                  {/* Double Extension: 2 Admin Charm Slots (A & B) */}
                   {charms.length === 0 && (
                     <>
-                      <g
-                        transform={`translate(${resolvedHardware.charmSlotA.x}, ${resolvedHardware.charmSlotA.y})`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onCharmClick();
-                        }}
-                        className="cursor-pointer group"
-                      >
-                        <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
-                        <circle
-                          cx="0"
-                          cy="8"
-                          r="11"
-                          fill="rgba(255, 255, 255, 0.85)"
-                          stroke="#D8C8BF"
-                          strokeWidth="1.5"
-                          strokeDasharray="3 3"
-                          className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
-                        />
-                        <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
-                        <text
-                          x="0"
-                          y="24"
-                          textAnchor="middle"
-                          fontSize="8"
-                          fontWeight="500"
-                          fill="#A0938D"
-                          className="group-hover:fill-[#B66F72] transition-colors"
-                        >
-                          + Charm (Endpoint A)
-                        </text>
-                      </g>
-                      <g
-                        transform={`translate(${resolvedHardware.charmSlotB.x}, ${resolvedHardware.charmSlotB.y})`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onCharmClick();
-                        }}
-                        className="cursor-pointer group"
-                      >
-                        <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
-                        <circle
-                          cx="0"
-                          cy="8"
-                          r="11"
-                          fill="rgba(255, 255, 255, 0.85)"
-                          stroke="#D8C8BF"
-                          strokeWidth="1.5"
-                          strokeDasharray="3 3"
-                          className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
-                        />
-                        <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
-                        <text
-                          x="0"
-                          y="24"
-                          textAnchor="middle"
-                          fontSize="8"
-                          fontWeight="500"
-                          fill="#A0938D"
-                          className="group-hover:fill-[#B66F72] transition-colors"
-                        >
-                          + Charm (Endpoint B)
-                        </text>
-                      </g>
+                      <CharmSlotButton tx={leftEnd.x} ty={leftEnd.y} label="+ Charm (Left Chain)" />
+                      <CharmSlotButton tx={rightEnd.x} ty={rightEnd.y} label="+ Charm (Right Chain)" />
                     </>
                   )}
-
                   {charms.length === 1 && (
-                    <g
-                      transform={`translate(${resolvedHardware.charmSlotB.x}, ${resolvedHardware.charmSlotB.y})`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onCharmClick();
-                      }}
-                      className="cursor-pointer group"
-                    >
-                      <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
-                      <circle
-                        cx="0"
-                        cy="8"
-                        r="11"
-                        fill="rgba(255, 255, 255, 0.85)"
-                        stroke="#D8C8BF"
-                        strokeWidth="1.5"
-                        strokeDasharray="3 3"
-                        className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
-                      />
-                      <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
-                      <text
-                        x="0"
-                        y="24"
-                        textAnchor="middle"
-                        fontSize="8"
-                        fontWeight="500"
-                        fill="#A0938D"
-                        className="group-hover:fill-[#B66F72] transition-colors"
-                      >
-                        + Charm (Endpoint B, 2/{maxCharmsAllowed})
-                      </text>
-                    </g>
+                    <CharmSlotButton tx={rightEnd.x} ty={rightEnd.y} label={`+ Charm (Right Chain, 2/${maxCharmsAllowed})`} />
                   )}
-
                   {charms.length === 2 && maxCharmsAllowed > 2 && (
-                    <g
-                      transform={`translate(${CENTER_X}, ${CENTER_Y + WIRE_RADIUS + 10})`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onCharmClick();
-                      }}
-                      className="cursor-pointer group"
-                    >
-                      <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
-                      <circle
-                        cx="0"
-                        cy="8"
-                        r="11"
-                        fill="rgba(255, 255, 255, 0.85)"
-                        stroke="#D8C8BF"
-                        strokeWidth="1.5"
-                        strokeDasharray="3 3"
-                        className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
-                      />
-                      <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
-                      <text
-                        x="0"
-                        y="24"
-                        textAnchor="middle"
-                        fontSize="8"
-                        fontWeight="500"
-                        fill="#A0938D"
-                        className="group-hover:fill-[#B66F72] transition-colors"
-                      >
-                        + Accent Charm (3/{maxCharmsAllowed})
-                      </text>
-                    </g>
+                    <CharmSlotButton tx={CENTER_X} ty={freeY} label={`+ Optional Charm (3/${maxCharmsAllowed})`} />
                   )}
                 </>
-              )}
-            </>
-          )}
+              );
+            } else {
+              return (
+                <>
+                  {charms.length === 0 && (
+                    <CharmSlotButton tx={leftEnd.x} ty={leftEnd.y} label="+ Charm (Left Chain)" />
+                  )}
+                  {charms.length === 1 && maxCharmsAllowed > 1 && (
+                    <CharmSlotButton tx={CENTER_X} ty={freeY} label={`+ Optional Charm (2/${maxCharmsAllowed})`} />
+                  )}
+                  {charms.length === 2 && maxCharmsAllowed > 2 && (
+                    <CharmSlotButton tx={CENTER_X - 44} ty={freeY} label={`+ Optional Charm (3/${maxCharmsAllowed})`} />
+                  )}
+                </>
+              );
+            }
+          })()}
         </svg>
 
         {/* Floating Viewport Controls (Positioned top-right to avoid overlapping bottom charms and hardware) */}
