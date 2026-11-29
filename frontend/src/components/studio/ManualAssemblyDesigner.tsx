@@ -10,7 +10,9 @@ import { useToast } from "@/hooks/use-toast";
 import { getAssetUrl, apiRequest } from "@/lib/queryClient";
 import {
   fetchAssemblyStructure,
+  fetchAssemblyStructures,
   saveAssemblyStructure,
+  deleteAssemblyStructure,
   fetchComponentTypes,
   IStudioComponentType,
 } from "@/lib/studio/independentStudioApi";
@@ -36,6 +38,7 @@ import {
   Maximize2,
   Minimize2,
   Check,
+  X,
   Circle,
   HelpCircle,
   ChevronDown,
@@ -149,6 +152,11 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
   const [selectedEndpoint, setSelectedEndpoint] = useState<"A" | "B" | null>(null);
+
+  // Multi-base assemblies list & management
+  const [assembliesList, setAssembliesList] = useState<IStudioAssemblyStructure[]>([]);
+  const [isAddingBase, setIsAddingBase] = useState(false);
+  const [newBaseTitle, setNewBaseTitle] = useState("");
 
   // Closure configuration & metal finish
   const [closureConfig, setClosureConfig] = useState<"double_chain" | "single_chain" | "no_hanging">(
@@ -444,12 +452,16 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
     const load = async () => {
       setLoading(true);
       try {
-        const loaded = await fetchAssemblyStructure(methodId, subcategoryId || undefined);
+        const list = await fetchAssemblyStructures(methodId, subcategoryId || undefined);
+        setAssembliesList(list);
+
         const currentMethod = methods.find((m) => m.id === methodId);
         const methodIsMW =
           currentMethod?.slug === "memory-wire" ||
           currentMethod?.baseMaterialType === "memory_wire" ||
           currentMethod?.name?.toLowerCase().includes("memory wire");
+
+        const loaded = list.find((a) => a.canvasConfig?.closureConfig === closureConfig) || list[0] || (await fetchAssemblyStructure(methodId, subcategoryId || undefined));
 
         if (loaded) {
           setStructure(loaded);
@@ -510,6 +522,137 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
 
     load();
   }, [methodId, subcategoryId, methods, toast]);
+
+  // Select a base assembly from the list
+  const handleSelectBaseAssembly = (asm: IStudioAssemblyStructure) => {
+    setStructure(asm);
+    setIsPublished(Boolean(asm.isPublished));
+    if (asm.canvasConfig?.closureConfig) {
+      setClosureConfig(asm.canvasConfig.closureConfig);
+    }
+    if (asm.canvasConfig?.metalFinish) {
+      setMetalFinish(asm.canvasConfig.metalFinish);
+    }
+    setSelectedNodeId(null);
+    setSelectedPointId(null);
+    setIsSaved(true);
+  };
+
+  // Create a new base assembly configuration for this method/subcategory
+  const handleCreateNewBaseAssembly = async () => {
+    if (!methodId) {
+      toast({ title: "Select a method first", variant: "destructive" });
+      return;
+    }
+    const name = newBaseTitle.trim() || `${activeSubcat?.name || activeMethod?.name || "Jewellery"} - Base ${assembliesList.length + 1}`;
+    setIsAddingBase(false);
+    setNewBaseTitle("");
+    setIsSaving(true);
+    try {
+      const newAsm = await saveAssemblyStructure({
+        name,
+        constructionMethodId: methodId,
+        subcategoryId: subcategoryId || null,
+        canvasConfig: {
+          width: 500,
+          height: 500,
+          viewBox: "0 0 500 500",
+          metalFinish,
+          closureConfig: isMemoryWire ? "no_hanging" : undefined,
+        },
+        nodes: isMemoryWire ? [
+          {
+            id: `node-base-${Date.now()}`,
+            role: "bracelet_base",
+            displayName: "Memory Wire Base Strand (Open Arc)",
+            materialId: null,
+            variantSku: MEMORY_WIRE_CANONICAL_SKUS[metalFinish].bracelet_base,
+            x: 250,
+            y: 250,
+            width: 360,
+            height: 360,
+            rotationDeg: 0,
+            zIndex: 1,
+            visible: true,
+          }
+        ] : [
+          {
+            id: `node-base-${Date.now()}`,
+            role: "bracelet_base",
+            displayName: "Continuous Loop Base",
+            materialId: null,
+            variantSku: null,
+            x: 250,
+            y: 250,
+            width: 360,
+            height: 360,
+            rotationDeg: 0,
+            zIndex: 1,
+            visible: true,
+          }
+        ],
+        connections: [],
+        attachmentPoints: [],
+        endpointA: { x: 185, y: 404, hangDirectionDeg: 90, assembly: null },
+        endpointB: { x: 315, y: 404, hangDirectionDeg: 90, assembly: null },
+        isPublished: true,
+        isActive: true,
+      });
+
+      setStructure(newAsm);
+      setIsPublished(Boolean(newAsm.isPublished));
+      setIsSaved(true);
+      const list = await fetchAssemblyStructures(methodId, subcategoryId || undefined);
+      setAssembliesList(list);
+      toast({
+        title: "Base Assembly Created",
+        description: `Created new base configuration "${name}".`,
+      });
+    } catch (err: any) {
+      toast({
+        title: "Failed to create base assembly",
+        description: err.message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Delete current base assembly configuration
+  const handleDeleteCurrentBaseAssembly = async () => {
+    if (!structure.id) {
+      toast({ title: "Cannot delete unsaved base", variant: "destructive" });
+      return;
+    }
+    if (!confirm(`Are you sure you want to delete the base configuration "${structure.name}"? This cannot be undone.`)) {
+      return;
+    }
+    setIsSaving(true);
+    try {
+      await deleteAssemblyStructure(structure.id);
+      toast({
+        title: "Base Assembly Deleted",
+        description: `Deleted "${structure.name}".`,
+      });
+      const remaining = await fetchAssemblyStructures(methodId, subcategoryId || undefined);
+      setAssembliesList(remaining);
+      if (remaining.length > 0) {
+        handleSelectBaseAssembly(remaining[0]);
+      } else {
+        setStructure(DEFAULT_BLANK_STRUCTURE);
+        setIsPublished(false);
+      }
+    } catch (err: any) {
+      toast({
+        title: "Failed to delete base assembly",
+        description: err.message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   // Method selection with intelligent subcategory auto-linking
   const handleSelectMethod = (newMethodId: string) => {
@@ -1275,6 +1418,10 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
       setIsPublished(Boolean(saved.isPublished));
       setIsSaved(true);
       if (onStructureSaved) onStructureSaved(saved);
+      try {
+        const list = await fetchAssemblyStructures(methodId, subcategoryId || undefined);
+        setAssembliesList(list);
+      } catch {}
       toast({
         title: isPublished ? "Visual Structure Saved & Published" : "Visual Structure Saved (Draft)",
         description: isPublished
@@ -1648,53 +1795,100 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
         </Card>
       )}
 
-      {/* Memory Wire Configuration Bar: Closures & Unified Metal Finish */}
-      {isMemoryWire && (
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-card px-4 py-3 rounded-2xl border border-[#B66F72]/30 shadow-xs">
-          <div className="flex items-center gap-4 flex-wrap">
-            {/* Closure Configuration Toggle */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#756861] dark:text-muted-foreground uppercase tracking-wide">
-                Closure:
-              </span>
-              <div className="inline-flex rounded-xl bg-[#FBF7F3] dark:bg-muted p-1 border border-[#E6D8D0] dark:border-border">
-                <button
-                  type="button"
-                  onClick={() => applyClosureLayout("double_chain")}
-                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
-                    closureConfig === "double_chain"
-                      ? "bg-[#B66F72] text-white shadow-xs"
-                      : "text-[#756861] hover:text-[#342824]"
-                  }`}
-                >
-                  Double Extension Chain
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyClosureLayout("single_chain")}
-                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
-                    closureConfig === "single_chain"
-                      ? "bg-[#B66F72] text-white shadow-xs"
-                      : "text-[#756861] hover:text-[#342824]"
-                  }`}
-                >
-                  Single Extension Chain
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyClosureLayout("no_hanging")}
-                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
-                    closureConfig === "no_hanging"
-                      ? "bg-[#B66F72] text-white shadow-xs"
-                      : "text-[#756861] hover:text-[#342824]"
-                  }`}
-                >
-                  Direct Clasp (No Hanging)
-                </button>
-              </div>
-            </div>
+      {/* Base Assembly Configurations & Closure Bar (Works across ALL categories & methods) */}
+      <div className="bg-white dark:bg-card px-4 py-3 rounded-2xl border border-[#B66F72]/30 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Base Assemblies list & selector */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-semibold text-[#756861] dark:text-muted-foreground uppercase tracking-wide flex items-center gap-1">
+              <Layers className="w-3.5 h-3.5 text-[#B66F72]" />
+              Base Configurations:
+            </span>
 
-            {/* Metal Finish Toggle */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {assembliesList.map((asm) => {
+                const isCurrent = structure.id === asm.id;
+                return (
+                  <button
+                    key={asm.id}
+                    type="button"
+                    onClick={() => handleSelectBaseAssembly(asm)}
+                    className={`px-3 py-1 text-xs rounded-xl font-medium transition-all flex items-center gap-1.5 ${
+                      isCurrent
+                        ? "bg-[#B66F72] text-white shadow-xs ring-2 ring-[#B66F72]/30"
+                        : "bg-[#FBF7F3] dark:bg-muted text-[#756861] hover:text-[#342824] border border-[#E6D8D0] dark:border-border"
+                    }`}
+                  >
+                    <span>{asm.name}</span>
+                    {asm.isPublished && (
+                      <span className={`w-1.5 h-1.5 rounded-full ${isCurrent ? "bg-white" : "bg-emerald-500"}`} />
+                    )}
+                  </button>
+                );
+              })}
+
+              {/* Add New Base Button */}
+              {isAddingBase ? (
+                <div className="flex items-center gap-1">
+                  <Input
+                    value={newBaseTitle}
+                    onChange={(e) => setNewBaseTitle(e.target.value)}
+                    placeholder="Base design name…"
+                    className="h-7 text-xs w-44 rounded-lg bg-white dark:bg-card border-[#B66F72]"
+                    autoFocus
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleCreateNewBaseAssembly();
+                      if (e.key === "Escape") setIsAddingBase(false);
+                    }}
+                  />
+                  <Button
+                    size="sm"
+                    onClick={handleCreateNewBaseAssembly}
+                    className="h-7 px-2 text-xs rounded-lg bg-[#B66F72] hover:bg-[#95565A] text-white"
+                  >
+                    Create
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setIsAddingBase(false)}
+                    className="h-7 px-1.5 text-xs rounded-lg"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsAddingBase(true)}
+                  className="h-7 px-2.5 text-xs rounded-xl border-dashed border-[#B66F72]/50 text-[#B66F72] hover:bg-[#B66F72]/10"
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1" />
+                  New Base
+                </Button>
+              )}
+
+              {/* Delete Current Base Button */}
+              {structure.id && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleDeleteCurrentBaseAssembly}
+                  title="Delete current base assembly structure"
+                  className="h-7 px-2 text-xs rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                >
+                  <Trash2 className="w-3.5 h-3.5 mr-1" />
+                  Delete Base
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Metal Finish Toggle & Layout Actions */}
+          <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-[#756861] dark:text-muted-foreground uppercase tracking-wide">
                 Finish:
@@ -1703,7 +1897,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                 <button
                   type="button"
                   onClick={() => handleToggleMetalFinish("silver")}
-                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
+                  className={`px-2.5 py-0.5 text-xs rounded-lg font-medium transition-all ${
                     metalFinish === "silver"
                       ? "bg-[#5A6372] text-white shadow-xs"
                       : "text-[#756861] hover:text-[#342824]"
@@ -1714,7 +1908,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                 <button
                   type="button"
                   onClick={() => handleToggleMetalFinish("gold")}
-                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
+                  className={`px-2.5 py-0.5 text-xs rounded-lg font-medium transition-all ${
                     metalFinish === "gold"
                       ? "bg-[#B8860B] text-white shadow-xs"
                       : "text-[#756861] hover:text-[#342824]"
@@ -1724,23 +1918,84 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                 </button>
               </div>
             </div>
-          </div>
 
-          {/* Reset / Apply Layout Preset Button */}
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => applyClosureLayout(closureConfig)}
-              className="text-xs rounded-xl border-[#B66F72]/30 text-[#95565A] hover:bg-[#B66F72]/10"
-            >
-              <RotateCcw className="w-3.5 h-3.5 mr-1" />
-              Reset Closure Hardware Layout
-            </Button>
+            {isMemoryWire && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => applyClosureLayout(closureConfig)}
+                className="text-xs rounded-xl border-[#B66F72]/30 text-[#95565A] hover:bg-[#B66F72]/10 h-7"
+              >
+                <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                Reset Layout
+              </Button>
+            )}
           </div>
+        </div>
 
-          {/* Resolved Shared Material SKUs Mapping */}
+        {/* Quick Closure Preset Buttons for Memory Wire */}
+        {isMemoryWire && (
+          <div className="flex items-center gap-2 pt-2 border-t border-[#E6D8D0]/60 dark:border-border/60">
+            <span className="text-[11px] font-semibold text-[#756861] dark:text-muted-foreground uppercase tracking-wide">
+              Memory Wire Hardware Preset:
+            </span>
+            <div className="inline-flex rounded-xl bg-[#FBF7F3] dark:bg-muted p-0.5 border border-[#E6D8D0] dark:border-border text-[11px]">
+              <button
+                type="button"
+                onClick={() => applyClosureLayout("double_chain")}
+                className={`px-2.5 py-0.5 rounded-lg font-medium transition-all ${
+                  closureConfig === "double_chain"
+                    ? "bg-[#B66F72] text-white shadow-xs"
+                    : "text-[#756861] hover:text-[#342824]"
+                }`}
+              >
+                Double Extension Chain
+              </button>
+              <button
+                type="button"
+                onClick={() => applyClosureLayout("single_chain")}
+                className={`px-2.5 py-0.5 rounded-lg font-medium transition-all ${
+                  closureConfig === "single_chain"
+                    ? "bg-[#B66F72] text-white shadow-xs"
+                    : "text-[#756861] hover:text-[#342824]"
+                }`}
+              >
+                Single Extension Chain
+              </button>
+              <button
+                type="button"
+                onClick={() => applyClosureLayout("no_hanging")}
+                className={`px-2.5 py-0.5 rounded-lg font-medium transition-all ${
+                  closureConfig === "no_hanging"
+                    ? "bg-[#B66F72] text-white shadow-xs"
+                    : "text-[#756861] hover:text-[#342824]"
+                }`}
+              >
+                Direct Clasp (No Hanging)
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Editable Base Title */}
+        <div className="flex items-center gap-2 pt-2 border-t border-[#E6D8D0]/60 dark:border-border/60">
+          <Label className="text-[11px] text-[#756861] dark:text-muted-foreground uppercase tracking-wider shrink-0 font-medium">
+            Active Assembly Title:
+          </Label>
+          <Input
+            value={structure.name}
+            onChange={(e) => {
+              setStructure((prev) => ({ ...prev, name: e.target.value }));
+              setIsSaved(false);
+            }}
+            placeholder="e.g. Standard Memory Wire with Extension Chain"
+            className="h-7 text-xs bg-[#FBF7F3] dark:bg-muted/50 border-[#E6D8D0] dark:border-border max-w-md rounded-lg"
+          />
+        </div>
+
+        {/* Resolved Shared Material SKUs Mapping */}
+        {isMemoryWire && (
           <div className="w-full pt-2 border-t border-[#E6D8D0]/60 dark:border-border/60 flex items-center gap-2 text-[10px] text-[#756861] dark:text-muted-foreground flex-wrap">
             <span className="font-semibold uppercase tracking-wider text-[#95565A]">
               Resolved Shared Materials ({metalFinish}):
@@ -1758,8 +2013,8 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
               Chain: {MEMORY_WIRE_CANONICAL_SKUS[metalFinish].extension_chain}
             </span>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Main Designer Area: Palette | Canvas | Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">

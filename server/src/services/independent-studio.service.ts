@@ -146,6 +146,13 @@ export class IndependentStudioService {
     return postgresStudioAssemblyRepository.findByMethodAndSubcategory(constructionMethodId, subcategoryId, closureConfig);
   }
 
+  async getAssemblyStructures(
+    constructionMethodId: string,
+    subcategoryId?: string | null
+  ): Promise<IStudioAssemblyStructure[]> {
+    return postgresStudioAssemblyRepository.findAllByMethodAndSubcategory(constructionMethodId, subcategoryId);
+  }
+
   async getAssemblyStructureById(id: string): Promise<IStudioAssemblyStructure | null> {
     return postgresStudioAssemblyRepository.findById(id);
   }

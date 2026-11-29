@@ -377,6 +377,7 @@ router.get("/design-rules/:id", optionalAuth, independentStudioController.getDes
 
 // Visual Assembly Structures (Public & Customer view)
 router.get("/methods/:methodId/assembly", optionalAuth, independentStudioController.getAssemblyStructure);
+router.get("/methods/:methodId/assemblies", optionalAuth, independentStudioController.getAssemblyStructures);
 
 // Physical Fit Calculation
 router.post("/physical-fit", optionalAuth, independentStudioController.checkPhysicalFit);

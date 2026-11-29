@@ -179,6 +179,19 @@ export async function fetchAssemblyStructure(
   return json.data || null;
 }
 
+export async function fetchAssemblyStructures(
+  methodId: string,
+  subcategoryId?: string
+): Promise<IStudioAssemblyStructure[]> {
+  const q = new URLSearchParams();
+  if (subcategoryId) q.set("subcategoryId", subcategoryId);
+  const qs = q.toString();
+  const url = `/api/v1/studio/methods/${methodId}/assemblies${qs ? `?${qs}` : ""}`;
+  const res = await apiRequest("GET", url);
+  const json = await res.json();
+  return json.data || [];
+}
+
 export async function saveAssemblyStructure(data: Partial<IStudioAssemblyStructure>): Promise<IStudioAssemblyStructure> {
   const res = await apiRequest("POST", "/api/v1/studio/admin/assembly", data);
   const json = await res.json();

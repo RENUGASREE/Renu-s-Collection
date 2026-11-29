@@ -284,6 +284,17 @@ export const getAssemblyStructure = async (req: Request, res: Response, next: Ne
   }
 };
 
+export const getAssemblyStructures = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { methodId } = req.params;
+    const subcategoryId = req.query.subcategoryId as string | undefined;
+    const structures = await independentStudioService.getAssemblyStructures(methodId, subcategoryId);
+    res.json({ success: true, data: structures });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const saveAssemblyStructure = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const structure = await independentStudioService.saveAssemblyStructure(req.body);

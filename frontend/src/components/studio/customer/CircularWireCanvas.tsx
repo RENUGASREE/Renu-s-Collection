@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useRef, useCallback } from "react";
 import type { PublicVariant, PublicMaterial } from "@/lib/studio/studioApi";
 import type { IStudioAssemblyStructure } from "@/types/studio.types";
+import { getAssetUrl } from "@/lib/queryClient";
 import { getVariantColorHex } from "@/lib/studio/customerMaterials";
 import { resolveCustomerAssemblyHardware } from "@/lib/studio/assemblyResolution";
 import { ZoomIn, ZoomOut, Maximize2, Sparkles, Trash2, MoveHorizontal, X } from "lucide-react";
@@ -23,6 +24,7 @@ export interface CustomerBeadSlot {
   sizeLabel?: string;
   colorHex?: string;
   isCrackle?: boolean;
+  imageUrl?: string;
 }
 
 export interface CustomerCharmSelection {
@@ -35,6 +37,7 @@ export interface CustomerCharmSelection {
   price: number;
   slotIndex?: number | null;
   betweenIndex?: number | null;
+  imageUrl?: string;
 }
 
 export interface CircularWireCanvasProps {
@@ -775,31 +778,82 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                         <stop offset="85%" stopColor={adjustColorBrightness(colorHex, -35)} />
                         <stop offset="100%" stopColor={adjustColorBrightness(colorHex, -55)} />
                       </radialGradient>
+
+                      {/* 3D Spherical Depth Shading for Photographed Beads */}
+                      <radialGradient id={`bead-shade-${pos.index}`} cx="32%" cy="30%" r="68%">
+                        <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.65" />
+                        <stop offset="28%" stopColor="#FFFFFF" stopOpacity="0.0" />
+                        <stop offset="70%" stopColor="#000000" stopOpacity="0.12" />
+                        <stop offset="100%" stopColor="#000000" stopOpacity="0.60" />
+                      </radialGradient>
+
+                      {/* Exact Circular Extraction ClipPath */}
+                      <clipPath id={`bead-clip-${pos.index}`}>
+                        <circle cx="0" cy="0" r={beadRadius} />
+                      </clipPath>
                     </defs>
 
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r={beadRadius}
-                      fill={`url(#bead-grad-${pos.index})`}
-                      stroke="rgba(255, 255, 255, 0.4)"
-                      strokeWidth="0.8"
-                    />
+                    {slot?.imageUrl ? (
+                      // Authentic photographed bead image with circular extraction & 3D sphere depth
+                      <g>
+                        <image
+                          href={getAssetUrl(slot.imageUrl)}
+                          x={-beadRadius}
+                          y={-beadRadius}
+                          width={beadRadius * 2}
+                          height={beadRadius * 2}
+                          preserveAspectRatio="xMidYMid slice"
+                          clipPath={`url(#bead-clip-${pos.index})`}
+                        />
+                        {/* 3D Sphere Spherical Depth Shader */}
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r={beadRadius}
+                          fill={`url(#bead-shade-${pos.index})`}
+                          pointerEvents="none"
+                        />
+                        {/* Glassy Specular Surface Reflection */}
+                        <ellipse cx="-3.5" cy="-3.5" rx="3" ry="1.8" fill="#FFFFFF" opacity="0.8" pointerEvents="none" />
+                        {/* Crisp Bezel Edge Highlight */}
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r={beadRadius}
+                          fill="none"
+                          stroke="rgba(255, 255, 255, 0.45)"
+                          strokeWidth="0.8"
+                          pointerEvents="none"
+                        />
+                      </g>
+                    ) : (
+                      // Procedural realistic radial gradient bead (fallback when no image uploaded yet)
+                      <g>
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r={beadRadius}
+                          fill={`url(#bead-grad-${pos.index})`}
+                          stroke="rgba(255, 255, 255, 0.4)"
+                          strokeWidth="0.8"
+                        />
 
-                    {slot?.isCrackle && (
-                      <g opacity="0.4" stroke="#FFFFFF" strokeWidth="0.75" fill="none">
-                        <path d="M -5 -6 L 0 0 L -3 6 M 0 0 L 6 -2 L 8 4 M 2 -7 L 0 0" />
+                        {slot?.isCrackle && (
+                          <g opacity="0.4" stroke="#FFFFFF" strokeWidth="0.75" fill="none">
+                            <path d="M -5 -6 L 0 0 L -3 6 M 0 0 L 6 -2 L 8 4 M 2 -7 L 0 0" />
+                          </g>
+                        )}
+
+                        <ellipse cx="-4" cy="-4" rx="3.5" ry="2" fill="#FFFFFF" opacity="0.85" />
+                        <path
+                          d="M -9 6 A 12 12 0 0 0 7 9"
+                          fill="none"
+                          stroke="#FFFFFF"
+                          strokeWidth="0.75"
+                          opacity="0.4"
+                        />
                       </g>
                     )}
-
-                    <ellipse cx="-4" cy="-4" rx="3.5" ry="2" fill="#FFFFFF" opacity="0.85" />
-                    <path
-                      d="M -9 6 A 12 12 0 0 0 7 9"
-                      fill="none"
-                      stroke="#FFFFFF"
-                      strokeWidth="0.75"
-                      opacity="0.4"
-                    />
                   </g>
                 )}
               </g>
@@ -817,18 +871,41 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
               pointerEvents="none"
             >
               <ellipse cx="2" cy="7" rx="14" ry="11" fill="rgba(0, 0, 0, 0.35)" filter="url(#soft-glow)" />
-              <circle
-                cx="0"
-                cy="0"
-                r="14"
-                fill={
-                  slots[draggingSlotIndex]?.colorHex ||
-                  getVariantColorHex(slots[draggingSlotIndex]?.color, slots[draggingSlotIndex]?.finish)
-                }
-                stroke="#FFFFFF"
-                strokeWidth="1.5"
-              />
-              <ellipse cx="-4" cy="-4" rx="4" ry="2.5" fill="#FFFFFF" opacity="0.9" />
+              {slots[draggingSlotIndex]?.imageUrl ? (
+                <g>
+                  <defs>
+                    <clipPath id="dragged-bead-clip">
+                      <circle cx="0" cy="0" r="14" />
+                    </clipPath>
+                  </defs>
+                  <image
+                    href={getAssetUrl(slots[draggingSlotIndex].imageUrl)}
+                    x="-14"
+                    y="-14"
+                    width="28"
+                    height="28"
+                    preserveAspectRatio="xMidYMid slice"
+                    clipPath="url(#dragged-bead-clip)"
+                  />
+                  <circle cx="0" cy="0" r="14" fill="none" stroke="#FFFFFF" strokeWidth="1.5" />
+                  <ellipse cx="-4" cy="-4" rx="4" ry="2.5" fill="#FFFFFF" opacity="0.85" />
+                </g>
+              ) : (
+                <g>
+                  <circle
+                    cx="0"
+                    cy="0"
+                    r="14"
+                    fill={
+                      slots[draggingSlotIndex]?.colorHex ||
+                      getVariantColorHex(slots[draggingSlotIndex]?.color, slots[draggingSlotIndex]?.finish)
+                    }
+                    stroke="#FFFFFF"
+                    strokeWidth="1.5"
+                  />
+                  <ellipse cx="-4" cy="-4" rx="4" ry="2.5" fill="#FFFFFF" opacity="0.9" />
+                </g>
+              )}
             </g>
           )}
 
@@ -943,8 +1020,19 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                     />
                   )}
 
-                  {/* Distinct Artisan Motifs based on charm material with rich metallic shader */}
-                  {layout.charm.name.toLowerCase().includes("star") ? (
+                  {/* Charm Graphic: Photographed charm asset or distinct artisan procedural motif */}
+                  {layout.charm.imageUrl ? (
+                    <g filter="url(#hardware-shadow)">
+                      <image
+                        href={getAssetUrl(layout.charm.imageUrl)}
+                        x="-13"
+                        y="-3"
+                        width="26"
+                        height="26"
+                        preserveAspectRatio="xMidYMid meet"
+                      />
+                    </g>
+                  ) : layout.charm.name.toLowerCase().includes("star") ? (
                     <polygon
                       points="0,-10 3,-3 10,-3 4,2 6,9 0,5 -6,9 -4,2 -10,-3 -3,-3"
                       fill={metalFinish === "gold" ? "url(#hardware-gold-radial)" : "url(#hardware-silver-radial)"}
@@ -1005,18 +1093,20 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                   )}
 
                   {/* Pavé crystal highlights: along crescent curve for moon, or centered brilliant stone for stars/snowflakes */}
-                  {!layout.charm.name.toLowerCase().includes("star") &&
-                  !layout.charm.name.toLowerCase().includes("sparkle") &&
-                  !layout.charm.name.toLowerCase().includes("snowflake") &&
-                  !layout.charm.name.toLowerCase().includes("panda") &&
-                  !layout.charm.name.toLowerCase().includes("unicorn") ? (
-                    <>
-                      <circle cx="4" cy="-3" r="0.9" fill="#FFFFFF" />
-                      <circle cx="6" cy="0" r="0.9" fill="#FFFFFF" />
-                      <circle cx="4" cy="3" r="0.9" fill="#FFFFFF" />
-                    </>
-                  ) : (
-                    <circle cx="0" cy="0" r="1.3" fill="#FFFFFF" opacity="0.95" />
+                  {!layout.charm.imageUrl && (
+                    !layout.charm.name.toLowerCase().includes("star") &&
+                    !layout.charm.name.toLowerCase().includes("sparkle") &&
+                    !layout.charm.name.toLowerCase().includes("snowflake") &&
+                    !layout.charm.name.toLowerCase().includes("panda") &&
+                    !layout.charm.name.toLowerCase().includes("unicorn") ? (
+                      <>
+                        <circle cx="4" cy="-3" r="0.9" fill="#FFFFFF" />
+                        <circle cx="6" cy="0" r="0.9" fill="#FFFFFF" />
+                        <circle cx="4" cy="3" r="0.9" fill="#FFFFFF" />
+                      </>
+                    ) : (
+                      <circle cx="0" cy="0" r="1.3" fill="#FFFFFF" opacity="0.95" />
+                    )
                   )}
                 </g>
 

@@ -306,13 +306,13 @@ export class PostgresConstructionMethodRepository {
             [i, constructionMethodId, subcatId]
           );
         } else {
-          // Newly created relationship: must default to is_published = false
+          // Newly created relationship: default to is_published = true
           await client.query(
             `INSERT INTO studio_subcategory_methods
              (subcategory_id, construction_method_id, is_published, display_order, created_at, updated_at)
-             VALUES ($1, $2, false, $3, NOW(), NOW())
+             VALUES ($1, $2, true, $3, NOW(), NOW())
              ON CONFLICT (subcategory_id, construction_method_id)
-             DO UPDATE SET display_order = EXCLUDED.display_order, updated_at = NOW();`,
+             DO UPDATE SET display_order = EXCLUDED.display_order, is_published = true, updated_at = NOW();`,
             [subcatId, constructionMethodId, i]
           );
         }

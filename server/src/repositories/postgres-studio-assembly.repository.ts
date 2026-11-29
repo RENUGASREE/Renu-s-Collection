@@ -25,6 +25,21 @@ export class PostgresStudioAssemblyRepository {
     return this.mapRowToAssembly(res.rows[0]);
   }
 
+  async findAllByMethodAndSubcategory(
+    constructionMethodId: string,
+    subcategoryId?: string | null
+  ): Promise<IStudioAssemblyStructure[]> {
+    let query = "SELECT * FROM studio_assembly_structures WHERE construction_method_id = $1";
+    const params: any[] = [constructionMethodId];
+    if (subcategoryId) {
+      params.push(subcategoryId);
+      query += ` AND (subcategory_id = $${params.length} OR subcategory_id IS NULL)`;
+    }
+    query += " ORDER BY is_published DESC, updated_at DESC;";
+    const res = await PostgresDatabase.query(query, params);
+    return res.rows.map((r: any) => this.mapRowToAssembly(r));
+  }
+
   async findById(id: string): Promise<IStudioAssemblyStructure | null> {
     const res = await PostgresDatabase.query(
       "SELECT * FROM studio_assembly_structures WHERE id = $1 LIMIT 1;",

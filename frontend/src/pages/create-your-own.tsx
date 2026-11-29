@@ -83,11 +83,12 @@ function evaluateSubcategoryReadiness(
   // 4. Associated visual assembly structure must be active and published
   const isAssemblyPublished = Boolean(hasActivePublishedAssembly);
 
-  // 5. Valid customer-facing Independent Studio route exists
+  // 5. Customer-facing Independent Studio route
   const candidateRoute =
     STUDIO_CUSTOMER_ROUTES[sub.slug] ||
     STUDIO_CUSTOMER_ROUTES[`${cat.slug}/${sub.slug}`] ||
-    STUDIO_CUSTOMER_ROUTES[sub.id];
+    STUDIO_CUSTOMER_ROUTES[sub.id] ||
+    `/studio/design/${sub.slug}`;
 
   const hasValidCustomerRoute = Boolean(
     candidateRoute &&

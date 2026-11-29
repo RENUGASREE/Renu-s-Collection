@@ -108,22 +108,20 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
       if (!selectedMethodId) return;
       setIsLoadingAssembly(true);
       try {
-        const asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId, closureConfig);
+        let asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId, closureConfig);
+        if (!asmData) {
+          // Fallback to primary published assembly for this method & subcategory
+          asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId);
+        }
         if (!cancelled) {
           if (asmData) {
             setAssemblyStructure(asmData);
           } else {
-            console.warn(`No Admin Assembly found for closure: ${closureConfig}`);
+            console.warn(`No Admin Assembly found for method ${selectedMethodId}`);
             toast({
-              title: "Assembly Configuration Warning",
-              description: `No published assembly found for ${
-                closureConfig === "single_chain"
-                  ? "Single Extension"
-                  : closureConfig === "double_chain"
-                  ? "Double Extension"
-                  : "Direct Clasp"
-              }. Please configure and publish in Admin.`,
-              variant: "destructive",
+              title: "Assembly Configuration Notice",
+              description: "Artisanal assembly layout is being calibrated by the Admin.",
+              variant: "default",
             });
           }
         }
@@ -206,6 +204,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
         const seededSlots = Array.from({ length: TOTAL_SLOTS }, (_, i) => {
           const variant = palette[i % palette.length];
           const isCrackle = crackleVariants.some((cv) => cv.sku === variant.sku);
+          const mat = isCrackle ? crackleMat : jellyMat;
           return {
             index: i,
             variantSku: variant.sku,
@@ -215,6 +214,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
             sizeLabel: variant.sizeLabel || "8mm",
             colorHex: getVariantColorHex(variant.color, variant.finish),
             isCrackle,
+            imageUrl: variant.renderAssetUrl || variant.imageUrl || mat?.imageUrl,
           };
         });
         setSlots(seededSlots);
@@ -237,6 +237,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
               color: v.color,
               finish: v.finish,
               price: Number(v.sellingRate) || 8.0,
+              imageUrl: v.renderAssetUrl || v.imageUrl || charmMat.imageUrl,
             },
           ]);
         }
@@ -328,6 +329,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
             sizeLabel: variant.sizeLabel || "8mm",
             colorHex,
             isCrackle,
+            imageUrl: variant.renderAssetUrl || variant.imageUrl || material.imageUrl,
           };
         }
         return slot;
@@ -373,6 +375,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
           color: variant.color,
           finish: variant.finish,
           price,
+          imageUrl: variant.renderAssetUrl || variant.imageUrl || material.imageUrl,
         };
         return next;
       });
@@ -414,6 +417,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
         price,
         slotIndex: assignedBetween,
         betweenIndex: assignedBetween,
+        imageUrl: variant.renderAssetUrl || variant.imageUrl || material.imageUrl,
       };
       setCharms((prev) => [...prev, newCharm]);
       toast({
