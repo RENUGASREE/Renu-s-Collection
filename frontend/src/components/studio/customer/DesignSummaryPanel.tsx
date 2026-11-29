@@ -13,15 +13,23 @@ import {
   Ruler,
   ShieldCheck,
   CheckCircle2,
-  AlertCircle,
   ShoppingBag,
+  ArrowLeft,
+  ArrowRight,
+  X,
+  Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 export interface DesignSummaryPanelProps {
   slots: CustomerBeadSlot[];
-  charm: CustomerCharmSelection | null;
+  charms: CustomerCharmSelection[];
+  maxCharmsAllowed: number;
+  minComponentsAllowed?: number;
+  maxComponentsAllowed?: number;
+  onIncreaseBeadCount?: () => void;
+  onDecreaseBeadCount?: () => void;
   metalFinish: "silver" | "gold";
   onMetalFinishChange: (finish: "silver" | "gold") => void;
   closureConfig: "double_chain" | "single_chain";
@@ -29,7 +37,12 @@ export interface DesignSummaryPanelProps {
   wristSizeCm: number;
   onWristSizeChange: (sizeCm: number) => void;
   focusedSlotIndex: number | null;
+  focusedCharmId: string | null;
   onSelectSlot: (index: number) => void;
+  onSelectCharm: (charmId: string) => void;
+  onRemoveCharm: (charmId: string) => void;
+  onRemoveSlotBead: (index: number) => void;
+  onReorderSlots: (fromIndex: number, toIndex: number) => void;
   onResetDesign: () => void;
   pricing: TransparentPricingBreakdown;
   onSaveDesign: () => void;
@@ -47,7 +60,12 @@ const WRIST_SIZES = [
 
 export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
   slots,
-  charm,
+  charms,
+  maxCharmsAllowed,
+  minComponentsAllowed = 15,
+  maxComponentsAllowed = 30,
+  onIncreaseBeadCount,
+  onDecreaseBeadCount,
   metalFinish,
   onMetalFinishChange,
   closureConfig,
@@ -55,7 +73,12 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
   wristSizeCm,
   onWristSizeChange,
   focusedSlotIndex,
+  focusedCharmId,
   onSelectSlot,
+  onSelectCharm,
+  onRemoveCharm,
+  onRemoveSlotBead,
+  onReorderSlots,
   onResetDesign,
   pricing,
   onSaveDesign,
@@ -64,9 +87,41 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
 }) => {
   const [showItemized, setShowItemized] = useState(false);
   const [isFavorited, setIsFavorited] = useState(false);
+  const [draggedChipIndex, setDraggedChipIndex] = useState<number | null>(null);
 
   const filledBeadsCount = slots.filter((s) => s.variantSku).length;
   const isComplete = filledBeadsCount === slots.length;
+
+  const focusedSlot = focusedSlotIndex !== null ? slots.find((s) => s.index === focusedSlotIndex) : null;
+
+  // Drag reorder in sequence strip
+  const handleChipDragStart = (e: React.DragEvent, index: number) => {
+    setDraggedChipIndex(index);
+    e.dataTransfer.setData("text/plain", index.toString());
+  };
+
+  const handleChipDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+  };
+
+  const handleChipDrop = (e: React.DragEvent, targetIndex: number) => {
+    e.preventDefault();
+    if (draggedChipIndex !== null && draggedChipIndex !== targetIndex) {
+      onReorderSlots(draggedChipIndex, targetIndex);
+    }
+    setDraggedChipIndex(null);
+  };
+
+  // Move focused bead one step left or right
+  const handleMoveLeft = () => {
+    if (focusedSlotIndex === null || focusedSlotIndex <= 0) return;
+    onReorderSlots(focusedSlotIndex, focusedSlotIndex - 1);
+  };
+
+  const handleMoveRight = () => {
+    if (focusedSlotIndex === null || focusedSlotIndex >= slots.length - 1) return;
+    onReorderSlots(focusedSlotIndex, focusedSlotIndex + 1);
+  };
 
   return (
     <div className="flex flex-col h-full bg-white dark:bg-card rounded-3xl border border-[#E8DFD8] dark:border-border shadow-xs overflow-hidden">
@@ -96,7 +151,7 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
 
       {/* Main Content Area */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {/* 1. Bead Sequence Visualizer Strip */}
+        {/* 1. Bead Sequence Visualizer Strip with Drag Reordering */}
         <div className="bg-[#FAF8F5] dark:bg-muted/30 rounded-2xl p-3 border border-[#EFE7E0] dark:border-border/60 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-[#342824] dark:text-foreground">
@@ -106,6 +161,9 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
               {filledBeadsCount} / {slots.length} Placed
             </span>
           </div>
+          <p className="text-[10px] text-[#A0938D]">
+            Drag beads or use arrows below to reorder your pattern.
+          </p>
 
           {/* Horizontal Swatch Strip */}
           <div className="flex items-center gap-1 overflow-x-auto py-1 scrollbar-none">
@@ -118,10 +176,14 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
                 <button
                   key={`seq-${s.index}`}
                   type="button"
+                  draggable={isFilled}
+                  onDragStart={(e) => handleChipDragStart(e, s.index)}
+                  onDragOver={handleChipDragOver}
+                  onDrop={(e) => handleChipDrop(e, s.index)}
                   onClick={() => onSelectSlot(s.index)}
-                  className={`relative w-7 h-7 rounded-full shrink-0 flex items-center justify-center transition-all ${
+                  className={`relative w-7 h-7 rounded-full shrink-0 flex items-center justify-center transition-all cursor-grab active:cursor-grabbing ${
                     isFocused
-                      ? "ring-2 ring-[#B66F72] scale-110 shadow-xs"
+                      ? "ring-2 ring-[#B66F72] scale-110 shadow-xs z-10"
                       : "hover:scale-105"
                   }`}
                   style={{
@@ -132,7 +194,7 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
                   }}
                   title={
                     isFilled
-                      ? `Slot #${s.index + 1}: ${s.color || "Bead"}`
+                      ? `Slot #${s.index + 1}: ${s.color || "Bead"} (Drag to reorder)`
                       : `Slot #${s.index + 1} (Empty)`
                   }
                 >
@@ -147,21 +209,161 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
                 </button>
               );
             })}
-
-            {/* Charm indicator at end of sequence strip */}
-            {charm && (
-              <div
-                className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center bg-amber-100 text-amber-800 border border-amber-300 shadow-2xs"
-                title={`Attached Charm: ${charm.name}`}
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-              </div>
-            )}
           </div>
+
+          {/* Focused Slot Controls (Move Left, Move Right, Remove) */}
+          {focusedSlot && focusedSlot.variantSku && (
+            <div className="pt-2 border-t border-[#E8DFD8] dark:border-border/60 flex items-center justify-between text-xs animate-in fade-in-50 duration-150">
+              <div className="flex items-center gap-1.5 truncate pr-2">
+                <span
+                  className="w-3.5 h-3.5 rounded-full shrink-0 border border-white"
+                  style={{
+                    backgroundColor:
+                      focusedSlot.colorHex ||
+                      getVariantColorHex(focusedSlot.color, focusedSlot.finish),
+                  }}
+                />
+                <span className="font-medium text-[#342824] dark:text-foreground truncate text-[11px]">
+                  Slot #{focusedSlot.index + 1}: {focusedSlot.color || "Bead"}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={focusedSlot.index === 0}
+                  onClick={handleMoveLeft}
+                  className="h-6 w-6 p-0 rounded-lg text-[#756861]"
+                  title="Move Bead Left"
+                >
+                  <ArrowLeft className="w-3 h-3" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={focusedSlot.index === slots.length - 1}
+                  onClick={handleMoveRight}
+                  className="h-6 w-6 p-0 rounded-lg text-[#756861]"
+                  title="Move Bead Right"
+                >
+                  <ArrowRight className="w-3 h-3" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onRemoveSlotBead(focusedSlot.index)}
+                  className="h-6 w-6 p-0 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                  title="Remove Bead from Slot"
+                >
+                  <X className="w-3 h-3" />
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* 2. Custom Specifications (Wrist Size, Metal Finish, Closure) */}
+        {/* 2. Selected Charms List (Up to 3 Charms) */}
+        <div className="bg-[#FAF8F5] dark:bg-muted/30 rounded-2xl p-3 border border-[#EFE7E0] dark:border-border/60 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-[#342824] dark:text-foreground flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#B66F72]" />
+              Attached Charms ({charms.length} / {maxCharmsAllowed})
+            </span>
+            <Badge
+              variant="outline"
+              className="text-[9px] py-0 px-1 font-mono text-[#95565A] border-[#E8DFD8]"
+            >
+              Max {maxCharmsAllowed} Allowed
+            </Badge>
+          </div>
+
+          {charms.length === 0 ? (
+            <p className="text-[11px] text-[#A0938D] italic">
+              No charms attached yet. Select a charm from the left panel to hang from the bracelet bail.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {charms.map((c, idx) => {
+                const isFocused = focusedCharmId === c.id;
+                return (
+                  <div
+                    key={c.id}
+                    onClick={() => onSelectCharm(c.id)}
+                    className={`flex items-center justify-between p-2 rounded-xl border text-xs cursor-pointer transition-all ${
+                      isFocused
+                        ? "bg-white dark:bg-card border-[#B66F72] shadow-xs ring-1 ring-[#B66F72]/40"
+                        : "bg-white dark:bg-card border-[#E8DFD8] hover:border-[#B66F72]/60"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <span className="w-5 h-5 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 text-[10px] font-bold">
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-medium text-[#342824] dark:text-foreground truncate text-[11px]">
+                          {c.name}
+                        </p>
+                        <p className="text-[10px] text-[#756861] font-mono">
+                          ₹{c.price.toFixed(2)}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveCharm(c.id);
+                      }}
+                      className="text-[#A0938D] hover:text-rose-600 p-1 rounded-md hover:bg-rose-50 transition-colors"
+                      title="Detach Charm"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* 3. Custom Specifications (Bead Count, Wrist Size, Metal Finish, Closure) */}
         <div className="space-y-3">
+          {/* Number of Beads Control */}
+          <div className="flex items-center justify-between bg-white dark:bg-card p-2.5 rounded-2xl border border-[#E8DFD8] dark:border-border text-xs">
+            <div>
+              <p className="font-semibold text-[#342824] dark:text-foreground">Number of Beads</p>
+              <p className="text-[10px] text-[#A0938D]">
+                {slots.length} positions ({minComponentsAllowed}–{maxComponentsAllowed} allowed)
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 bg-[#F5EFEB] dark:bg-muted p-1 rounded-xl border border-[#E6D8D0]">
+              <button
+                type="button"
+                onClick={onDecreaseBeadCount}
+                disabled={slots.length <= minComponentsAllowed}
+                className="w-7 h-7 rounded-lg bg-white dark:bg-card border border-[#E8DFD8] text-[#342824] dark:text-foreground flex items-center justify-center font-bold text-sm hover:bg-[#FBF7F3] disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-2xs"
+                title="Decrease Bead Positions"
+              >
+                −
+              </button>
+              <span className="w-7 text-center font-mono font-bold text-xs text-[#342824] dark:text-foreground">
+                {slots.length}
+              </span>
+              <button
+                type="button"
+                onClick={onIncreaseBeadCount}
+                disabled={slots.length >= maxComponentsAllowed}
+                className="w-7 h-7 rounded-lg bg-white dark:bg-card border border-[#E8DFD8] text-[#342824] dark:text-foreground flex items-center justify-center font-bold text-sm hover:bg-[#FBF7F3] disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-2xs"
+                title="Increase Bead Positions"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
           {/* Wrist Size Selector */}
           <div className="flex items-center justify-between bg-white dark:bg-card p-2.5 rounded-2xl border border-[#E8DFD8] dark:border-border text-xs">
             <div className="flex items-center gap-2">
@@ -252,7 +454,7 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
           </div>
         </div>
 
-        {/* 3. Live Transparent Itemized Pricing Card */}
+        {/* 4. Live Transparent Itemized Pricing Card */}
         <div className="bg-[#FAF8F5] dark:bg-muted/30 rounded-2xl p-3 border border-[#EFE7E0] dark:border-border/60 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="font-playfair text-xs font-bold text-[#342824] dark:text-foreground flex items-center gap-1.5">
@@ -289,7 +491,7 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
             </div>
             {pricing.charmsSubtotal > 0 && (
               <div className="flex justify-between">
-                <span>Charm Subtotal</span>
+                <span>Charms Subtotal ({charms.length} attached)</span>
                 <span className="font-mono text-[#342824] dark:text-foreground">
                   ₹{pricing.charmsSubtotal.toFixed(2)}
                 </span>
@@ -335,6 +537,22 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
                   ))}
                 </div>
               )}
+
+              {pricing.charmItems.length > 0 && (
+                <div className="space-y-1 pt-1">
+                  <p className="font-semibold text-[#342824] dark:text-foreground">
+                    Charm Motifs:
+                  </p>
+                  {pricing.charmItems.map((item) => (
+                    <div key={item.variantSku} className="flex justify-between pl-2">
+                      <span>
+                        • {item.variantName} (×{item.quantity} @ ₹{item.unitPrice})
+                      </span>
+                      <span className="font-mono">₹{item.subtotal.toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -349,7 +567,7 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
           </div>
         </div>
 
-        {/* 4. Fit & Guidance Status */}
+        {/* 5. Fit & Guidance Status */}
         <div className="bg-emerald-50 dark:bg-emerald-950/20 p-2.5 rounded-2xl border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
           <div className="text-[11px] leading-tight">
@@ -362,7 +580,7 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
           </div>
         </div>
 
-        {/* 5. Primary CTAs: Save Design & Add to Cart */}
+        {/* 6. Primary CTAs: Save Design & Add to Cart */}
         <div className="space-y-2 pt-1">
           <div className="flex items-center gap-2">
             <Button
@@ -397,7 +615,7 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
           </Button>
         </div>
 
-        {/* 6. Artisan Value / Trust Badges */}
+        {/* 7. Artisan Value / Trust Badges */}
         <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E8DFD8]/60 text-center text-[10px] text-[#756861] dark:text-muted-foreground">
           <div className="flex flex-col items-center gap-1">
             <Ruler className="w-3.5 h-3.5 text-[#B66F72]" />

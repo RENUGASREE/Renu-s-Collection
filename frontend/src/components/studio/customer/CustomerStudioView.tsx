@@ -60,6 +60,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
   const [closureConfig, setClosureConfig] = useState<"double_chain" | "single_chain">("double_chain");
   const [wristSizeCm, setWristSizeCm] = useState<number>(16.5);
   const [focusedSlotIndex, setFocusedSlotIndex] = useState<number | null>(null);
+  const [focusedCharmId, setFocusedCharmId] = useState<string | null>(null);
   const [zoomLevel, setZoomLevel] = useState<number>(1.0);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -70,8 +71,28 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     }));
   });
 
-  // Attached Charm
-  const [charm, setCharm] = useState<CustomerCharmSelection | null>(null);
+  // Attached Charms (Supports multiple charms up to rule allowance)
+  const [charms, setCharms] = useState<CustomerCharmSelection[]>([]);
+
+  // Max charms allowed dynamically resolved from database design rules (defaults to 3)
+  const maxCharmsAllowed = useMemo(() => {
+    const rule = designRules.find((r) => r.maxCharms && r.maxCharms > 0);
+    return rule?.maxCharms ?? 3;
+  }, [designRules]);
+
+  // Min and Max bead components allowed dynamically resolved from database design rules (15–30)
+  const minComponentsAllowed = useMemo(() => {
+    const rule = designRules.find((r) => r.minComponents && r.minComponents > 0);
+    return rule?.minComponents ?? 15;
+  }, [designRules]);
+
+  const maxComponentsAllowed = useMemo(() => {
+    const rule = designRules.find((r) => r.maxComponents && r.maxComponents > 0);
+    if (rule?.maxComponents) {
+      return Math.max(rule.maxComponents, 30);
+    }
+    return 30;
+  }, [designRules]);
 
   // Load Assembly Structure, Design Rules & Making Charges
   useEffect(() => {
@@ -134,7 +155,6 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     const jellyVariants = jellyMat?.variants || [];
 
     if (crackleVariants.length > 0 || jellyVariants.length > 0) {
-      // Pick Honey Amber, Icy Blue, Light Pink, Baby Pink, Lavender
       const amber = crackleVariants.find((v) => v.color?.toLowerCase().includes("amber")) || crackleVariants[0];
       const icyBlue = crackleVariants.find((v) => v.color?.toLowerCase().includes("icy blue")) || crackleVariants[1];
       const pink = jellyVariants.find((v) => v.color?.toLowerCase().includes("pink")) || crackleVariants[2];
@@ -161,18 +181,23 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
       }
     }
 
-    // Seed default Crescent Moon charm if available
-    const charmMat = materials.find((m) => m.materialType === "charm" && m.variants?.length > 0);
-    if (charmMat && charmMat.variants?.[0]) {
-      const v = charmMat.variants[0];
-      setCharm({
-        materialId: charmMat.id,
-        variantSku: v.sku,
-        name: v.color || charmMat.name,
-        color: v.color,
-        finish: v.finish,
-        price: Number(v.sellingRate) || 8.0,
-      });
+    // Seed default initial Crescent Moon charm if available and charms empty
+    if (charms.length === 0) {
+      const charmMat = materials.find((m) => m.materialType === "charm" && m.variants?.length > 0);
+      if (charmMat && charmMat.variants?.[0]) {
+        const v = charmMat.variants[0];
+        setCharms([
+          {
+            id: `charm-init-${Date.now()}`,
+            materialId: charmMat.id,
+            variantSku: v.sku,
+            name: v.color || charmMat.name,
+            color: v.color,
+            finish: v.finish,
+            price: Number(v.sellingRate) || 8.0,
+          },
+        ]);
+      }
     }
   }, [materials]);
 
@@ -217,39 +242,179 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     });
   };
 
-  // Handle selecting a charm variant from the left panel
+  // Handle selecting a charm variant from the left panel (Supports up to maxCharmsAllowed)
   const handleSelectCharmVariant = (variant: PublicVariant, material: PublicMaterial) => {
-    setCharm({
-      materialId: material.id,
-      variantSku: variant.sku,
-      name: variant.color || material.name,
-      color: variant.color,
-      finish: variant.finish,
-      price: Number(variant.sellingRate) || 8.0,
+    const price = Number(variant.sellingRate) || 8.0;
+    const charmName = variant.color || material.name;
+
+    setCharms((prevCharms) => {
+      // 1. If a specific charm is focused, replace that charm
+      if (focusedCharmId) {
+        const idx = prevCharms.findIndex((c) => c.id === focusedCharmId);
+        if (idx !== -1) {
+          const next = [...prevCharms];
+          next[idx] = {
+            ...next[idx],
+            materialId: material.id,
+            variantSku: variant.sku,
+            name: charmName,
+            color: variant.color,
+            finish: variant.finish,
+            price,
+          };
+          toast({
+            title: "Charm Replaced",
+            description: `Updated charm slot to ${charmName}.`,
+          });
+          return next;
+        }
+      }
+
+      // 2. If under limit, add new charm
+      if (prevCharms.length < maxCharmsAllowed) {
+        const newCharm: CustomerCharmSelection = {
+          id: `charm-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+          materialId: material.id,
+          variantSku: variant.sku,
+          name: charmName,
+          color: variant.color,
+          finish: variant.finish,
+          price,
+        };
+        toast({
+          title: "Charm Attached",
+          description: `Added ${charmName} (${prevCharms.length + 1} of ${maxCharmsAllowed} charms).`,
+        });
+        return [...prevCharms, newCharm];
+      }
+
+      // 3. Limit reached
+      toast({
+        title: `Charm Limit Reached (${maxCharmsAllowed} Max)`,
+        description: `Your design allows up to ${maxCharmsAllowed} charms. Click an existing charm to replace it, or remove one to add another.`,
+      });
+      return prevCharms;
     });
+  };
+
+  // Handle removing a specific charm
+  const handleRemoveCharm = (charmId: string) => {
+    setCharms((prev) => prev.filter((c) => c.id !== charmId));
+    if (focusedCharmId === charmId) {
+      setFocusedCharmId(null);
+    }
     toast({
-      title: "Charm Attached",
-      description: `${variant.color || material.name} attached to your bracelet bail.`,
+      title: "Charm Removed",
+      description: "The charm has been detached from your bracelet.",
     });
+  };
+
+  // Increase bead count (+1 slot)
+  const handleIncreaseBeadCount = () => {
+    if (slots.length >= maxComponentsAllowed) {
+      toast({
+        title: "Maximum Bead Positions Reached",
+        description: `Memory wire bracelet allows up to ${maxComponentsAllowed} bead positions.`,
+      });
+      return;
+    }
+
+    setSlots((prev) => [
+      ...prev,
+      { index: prev.length },
+    ]);
+  };
+
+  // Decrease bead count (-1 slot)
+  const handleDecreaseBeadCount = () => {
+    if (slots.length <= minComponentsAllowed) {
+      toast({
+        title: "Minimum Bead Positions Reached",
+        description: `Memory wire bracelet requires at least ${minComponentsAllowed} bead positions.`,
+      });
+      return;
+    }
+
+    const lastSlot = slots[slots.length - 1];
+    if (lastSlot.variantSku) {
+      const beadName = lastSlot.color || lastSlot.materialName || "bead";
+      if (
+        !confirm(
+          `Reducing the bead count will remove the ${beadName} in Slot #${slots.length}. Are you sure you want to remove it?`
+        )
+      ) {
+        return;
+      }
+    }
+
+    setSlots((prev) => prev.slice(0, prev.length - 1));
+    if (focusedSlotIndex !== null && focusedSlotIndex >= slots.length - 1) {
+      setFocusedSlotIndex(null);
+    }
+  };
+
+  // Handle removing a bead from a slot
+  const handleRemoveSlotBead = (slotIndex: number) => {
+    setSlots((prev) =>
+      prev.map((s) => {
+        if (s.index === slotIndex) {
+          return { index: slotIndex };
+        }
+        return s;
+      })
+    );
+    toast({
+      title: "Bead Removed",
+      description: `Slot #${slotIndex + 1} cleared. Click any bead on the left to fill it.`,
+    });
+  };
+
+  // Reorder slots (from drag-and-drop on canvas or sequence strip)
+  const handleReorderSlots = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+
+    setSlots((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next.map((slot, idx) => ({ ...slot, index: idx }));
+    });
+
+    setFocusedSlotIndex(toIndex);
   };
 
   // Handle slot clicking
   const handleSlotClick = (index: number) => {
     setFocusedSlotIndex((prev) => (prev === index ? null : index));
+    setFocusedCharmId(null);
+  };
+
+  // Handle charm clicking
+  const handleCharmClick = (charmId?: string) => {
+    if (charmId) {
+      setFocusedCharmId((prev) => (prev === charmId ? null : charmId));
+      setFocusedSlotIndex(null);
+    } else {
+      toast({
+        title: "Choose a Charm",
+        description: `Select any charm from the left panel to attach (up to ${maxCharmsAllowed} charms allowed).`,
+      });
+    }
   };
 
   // Reset design
   const handleResetDesign = () => {
     setSlots(Array.from({ length: TOTAL_SLOTS }, (_, i) => ({ index: i })));
-    setCharm(null);
+    setCharms([]);
     setFocusedSlotIndex(null);
+    setFocusedCharmId(null);
     toast({
       title: "Design Reset",
       description: "Bracelet cleared. You can now place new beads from the left panel.",
     });
   };
 
-  // Authoritative Pricing Calculation
+  // Authoritative Pricing Calculation (Accounts for all beads and multiple charms)
   const pricingBreakdown = useMemo<TransparentPricingBreakdown>(() => {
     const nodes: NodeSelectionItem[] = [];
 
@@ -265,15 +430,17 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
       }
     }
 
-    // 2. Attached charm node
-    if (charm && charm.variantSku) {
-      nodes.push({
-        role: "charm",
-        materialId: charm.materialId,
-        variantSku: charm.variantSku,
-        label: charm.name,
-        quantity: 1,
-      });
+    // 2. Attached charm nodes (all attached charms)
+    for (const ch of charms) {
+      if (ch.variantSku) {
+        nodes.push({
+          role: "charm",
+          materialId: ch.materialId,
+          variantSku: ch.variantSku,
+          label: ch.name,
+          quantity: 1,
+        });
+      }
     }
 
     return calculateTransparentPricing({
@@ -285,13 +452,12 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
       closureConfig,
       nodes,
     });
-  }, [slots, charm, materials, makingChargeConfig, metalFinish, closureConfig, subcatSlug]);
+  }, [slots, charms, materials, makingChargeConfig, metalFinish, closureConfig, subcatSlug]);
 
   // Handle Save Design
   const handleSaveDesign = async () => {
     setIsSaving(true);
     try {
-      // Save design configuration to local session
       const designPayload = {
         name: "My Custom Memory Wire Bracelet",
         subcatSlug,
@@ -300,7 +466,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
         wristSizeCm,
         beadsCount: slots.filter((s) => s.variantSku).length,
         slots,
-        charm,
+        charms,
         totalPrice: pricingBreakdown.finalTotal,
         savedAt: new Date().toISOString(),
       };
@@ -324,7 +490,6 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
 
   // Handle Add to Cart (Phase E Boundary)
   const handleAddToCart = () => {
-    // Save draft design to localStorage
     handleSaveDesign();
 
     toast({
@@ -355,7 +520,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
               Design your bracelet
             </h1>
             <p className="text-[11px] text-[#756861] dark:text-muted-foreground">
-              Memory Wire Atelier • Genuine Gemstone Beads • Calibrated Wrist Fit
+              Interactive Memory Wire Atelier • Drag-and-drop bead placement • Multi-charm styling
             </p>
           </div>
         </div>
@@ -380,7 +545,12 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
             selectedBeadSku={
               focusedSlotIndex !== null ? slots[focusedSlotIndex]?.variantSku : null
             }
-            selectedCharmSku={charm?.variantSku}
+            selectedCharmSku={
+              focusedCharmId
+                ? charms.find((c) => c.id === focusedCharmId)?.variantSku
+                : charms[0]?.variantSku
+            }
+            selectedCharmSkus={charms.map((c) => c.variantSku)}
             focusedSlotIndex={focusedSlotIndex}
             onSelectBeadVariant={handleSelectBeadVariant}
             onSelectCharmVariant={handleSelectCharmVariant}
@@ -392,17 +562,17 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
         <div className="lg:col-span-6 flex flex-col items-center justify-center">
           <CircularWireCanvas
             slots={slots}
-            charm={charm}
+            charms={charms}
+            maxCharmsAllowed={maxCharmsAllowed}
             metalFinish={metalFinish}
             closureConfig={closureConfig}
             focusedSlotIndex={focusedSlotIndex}
+            focusedCharmId={focusedCharmId}
             onSlotClick={handleSlotClick}
-            onCharmClick={() => {
-              toast({
-                title: "Choose a Charm",
-                description: "Select any charm from the left panel to hang from the bracelet bail.",
-              });
-            }}
+            onCharmClick={handleCharmClick}
+            onRemoveSlotBead={handleRemoveSlotBead}
+            onRemoveCharm={handleRemoveCharm}
+            onReorderSlots={handleReorderSlots}
             zoomLevel={zoomLevel}
             setZoomLevel={setZoomLevel}
           />
@@ -412,7 +582,12 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
         <div className="lg:col-span-3 h-[700px]">
           <DesignSummaryPanel
             slots={slots}
-            charm={charm}
+            charms={charms}
+            maxCharmsAllowed={maxCharmsAllowed}
+            minComponentsAllowed={minComponentsAllowed}
+            maxComponentsAllowed={maxComponentsAllowed}
+            onIncreaseBeadCount={handleIncreaseBeadCount}
+            onDecreaseBeadCount={handleDecreaseBeadCount}
             metalFinish={metalFinish}
             onMetalFinishChange={setMetalFinish}
             closureConfig={closureConfig}
@@ -420,7 +595,12 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
             wristSizeCm={wristSizeCm}
             onWristSizeChange={setWristSizeCm}
             focusedSlotIndex={focusedSlotIndex}
+            focusedCharmId={focusedCharmId}
             onSelectSlot={handleSlotClick}
+            onSelectCharm={handleCharmClick}
+            onRemoveCharm={handleRemoveCharm}
+            onRemoveSlotBead={handleRemoveSlotBead}
+            onReorderSlots={handleReorderSlots}
             onResetDesign={handleResetDesign}
             pricing={pricingBreakdown}
             onSaveDesign={handleSaveDesign}

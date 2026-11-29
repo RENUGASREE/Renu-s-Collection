@@ -8,6 +8,7 @@ export interface BeadSelectorPanelProps {
   materials: PublicMaterial[];
   selectedBeadSku?: string | null;
   selectedCharmSku?: string | null;
+  selectedCharmSkus?: string[];
   focusedSlotIndex: number | null;
   onSelectBeadVariant: (variant: PublicVariant, material: PublicMaterial) => void;
   onSelectCharmVariant: (variant: PublicVariant, material: PublicMaterial) => void;
@@ -20,6 +21,7 @@ export const BeadSelectorPanel: React.FC<BeadSelectorPanelProps> = ({
   materials,
   selectedBeadSku,
   selectedCharmSku,
+  selectedCharmSkus = [],
   focusedSlotIndex,
   onSelectBeadVariant,
   onSelectCharmVariant,
@@ -259,7 +261,7 @@ export const BeadSelectorPanel: React.FC<BeadSelectorPanelProps> = ({
                 {isCharm && (
                   <div className="grid grid-cols-2 gap-2">
                     {material.variants.map((v) => {
-                      const isSelected = selectedCharmSku === v.sku;
+                      const isSelected = selectedCharmSku === v.sku || selectedCharmSkus.includes(v.sku);
                       const charmRate = Number(v.sellingRate) || 8.0;
 
                       return (
