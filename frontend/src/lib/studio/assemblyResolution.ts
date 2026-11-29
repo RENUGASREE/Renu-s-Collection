@@ -63,7 +63,7 @@ export interface ResolvedCustomerHardware {
  */
 export function resolveCustomerAssemblyHardware(
   assembly: IStudioAssemblyStructure | null,
-  closureConfig: "double_chain" | "single_chain",
+  closureConfig: "double_chain" | "single_chain" | "no_hanging",
   metalFinish: "silver" | "gold",
   arcEndpoints?: { left: { x: number; y: number }; right: { x: number; y: number } }
 ): ResolvedCustomerHardware {
@@ -156,26 +156,26 @@ export function resolveCustomerAssemblyHardware(
 
   if (closureConfig === "double_chain") {
     // DOUBLE EXTENSION CONFIGURATION:
-    // Lobster Clasp on LEFT side attached to Jump Ring A, positioned snug ("little top" at connector)
+    // Lobster Clasp on LEFT side attached to Jump Ring A by its circular eyelet
     const rawClaspA = assembly?.nodes.find(
       (n) => n.id === "node-clasp-a" || n.id === "node-clasp" || (n.role === "lobster_clasp" && n.x < 250)
     ) || assembly?.nodes.find((n) => n.role === "lobster_clasp");
 
     const claspPos = rawClaspA
       ? mapLeft(rawClaspA.x, rawClaspA.y)
-      : { x: epA.x - 13, y: epA.y + 16 };
+      : { x: jumpRingA.x - 4, y: jumpRingA.y + 4 };
 
     directClasp = {
       id: rawClaspA?.id || "node-clasp-a",
       x: claspPos.x,
       y: claspPos.y,
-      rotationDeg: rawClaspA?.rotationDeg ?? 130,
+      rotationDeg: rawClaspA?.rotationDeg ?? -15,
       side: "left",
     };
 
     // Extension Chain A (Left side)
     const rawChainA = assembly?.nodes.find((n) => n.id === "node-chain-a" || (n.role === "extension_chain" && n.x < 250));
-    const chainAPos = rawChainA ? mapLeft(rawChainA.x, rawChainA.y) : { x: epA.x, y: epA.y + 16 };
+    const chainAPos = rawChainA ? mapLeft(rawChainA.x, rawChainA.y) : { x: jumpRingA.x, y: jumpRingA.y + 6 };
     const chainALenMm = rawChainA?.chainConfig?.lengthMm || 30;
     const chainAHang = Math.max(68, chainALenMm * 2.3);
 
@@ -193,7 +193,7 @@ export function resolveCustomerAssemblyHardware(
 
     // Extension Chain B (Right side)
     const rawChainB = assembly?.nodes.find((n) => n.id === "node-chain-b" || (n.role === "extension_chain" && n.x >= 250));
-    const chainBPos = rawChainB ? mapRight(rawChainB.x, rawChainB.y) : { x: epB.x, y: epB.y + 16 };
+    const chainBPos = rawChainB ? mapRight(rawChainB.x, rawChainB.y) : { x: jumpRingB.x, y: jumpRingB.y + 6 };
     const chainBLenMm = rawChainB?.chainConfig?.lengthMm || 30;
     const chainBHang = Math.max(68, chainBLenMm * 2.3);
 
@@ -208,12 +208,12 @@ export function resolveCustomerAssemblyHardware(
       curveDirection: "right",
       endWithClasp: false,
     });
-  } else {
+  } else if (closureConfig === "single_chain") {
     // SINGLE EXTENSION CONFIGURATION:
     // Left side: Extension Chain A with charm at the end
-    // Right side: Lobster Clasp attached directly to Jump Ring B ("in right side only at end point we will have lobster hook attached to connector")
+    // Right side: Lobster Clasp attached directly to Jump Ring B by its circular eyelet
     const rawChainA = assembly?.nodes.find((n) => n.id === "node-chain-a" || (n.role === "extension_chain" && n.x < 250));
-    const chainAPos = rawChainA ? mapLeft(rawChainA.x, rawChainA.y) : { x: epA.x, y: epA.y + 16 };
+    const chainAPos = rawChainA ? mapLeft(rawChainA.x, rawChainA.y) : { x: jumpRingA.x, y: jumpRingA.y + 6 };
     const chainALenMm = rawChainA?.chainConfig?.lengthMm || 30;
     const chainAHang = Math.max(68, chainALenMm * 2.3);
 
@@ -229,20 +229,40 @@ export function resolveCustomerAssemblyHardware(
       endWithClasp: false,
     });
 
-    // Lobster Clasp on RIGHT side at Endpoint B
+    // Lobster Clasp on RIGHT side at Jump Ring B
     const rawClaspB = assembly?.nodes.find(
       (n) => n.id === "node-clasp-b" || n.id === "node-clasp" || (n.role === "lobster_clasp" && n.x >= 250)
     ) || assembly?.nodes.find((n) => n.role === "lobster_clasp");
 
     const claspPos = rawClaspB
       ? mapRight(rawClaspB.x, rawClaspB.y)
-      : { x: epB.x + 13, y: epB.y + 16 };
+      : { x: jumpRingB.x + 4, y: jumpRingB.y + 4 };
 
     directClasp = {
       id: rawClaspB?.id || "node-clasp-b",
       x: claspPos.x,
       y: claspPos.y,
-      rotationDeg: rawClaspB?.rotationDeg ?? 230,
+      rotationDeg: rawClaspB?.rotationDeg ?? 15,
+      side: "right",
+    };
+  } else {
+    // DIRECT CLASP / NO HANGING CONFIGURATION:
+    // Left side: Wire Loop A -> Jump Ring A (Catch ring)
+    // Right side: Wire Loop B -> Jump Ring B -> Lobster Clasp (attached by circular eyelet)
+    // Zero extension chains!
+    const rawClaspB = assembly?.nodes.find(
+      (n) => n.id === "node-clasp-b" || n.id === "node-clasp" || (n.role === "lobster_clasp" && n.x >= 250)
+    ) || assembly?.nodes.find((n) => n.role === "lobster_clasp");
+
+    const claspPos = rawClaspB
+      ? mapRight(rawClaspB.x, rawClaspB.y)
+      : { x: jumpRingB.x + 2, y: jumpRingB.y + 4 };
+
+    directClasp = {
+      id: rawClaspB?.id || "node-clasp-b",
+      x: claspPos.x,
+      y: claspPos.y,
+      rotationDeg: rawClaspB?.rotationDeg ?? 25,
       side: "right",
     };
   }
@@ -278,9 +298,9 @@ export function resolveCustomerAssemblyHardware(
     variantSku: rawCharmB?.variantSku,
   };
 
-  const hasAdminCharmSlotA = true;
+  const hasAdminCharmSlotA = closureConfig !== "no_hanging";
   const hasAdminCharmSlotB = closureConfig === "double_chain";
-  const adminCharmPositionsCount = closureConfig === "double_chain" ? 2 : 1;
+  const adminCharmPositionsCount = closureConfig === "double_chain" ? 2 : closureConfig === "single_chain" ? 1 : 0;
 
   // 7. Physical Connections
   let connections: Array<{
@@ -302,12 +322,21 @@ export function resolveCustomerAssemblyHardware(
       { id: "conn-jr-b-to-chain-b", fromNodeId: jumpRingB.id, toNodeId: "node-chain-b", type: "jumpring_to_chain" },
       { id: "conn-chain-b-to-charm-b", fromNodeId: "node-chain-b", toNodeId: charmSlotB.id, type: "chain_to_charm" },
     ];
-  } else {
+  } else if (closureConfig === "single_chain") {
     connections = [
       { id: "conn-mw-to-conn-a", fromNodeId: "node-mx0nv47u-k75e", toNodeId: connectorA.id, type: "endpoint_to_connector" },
       { id: "conn-conn-a-to-jr-a", fromNodeId: connectorA.id, toNodeId: jumpRingA.id, type: "connector_to_jumpring" },
       { id: "conn-jr-a-to-chain-a", fromNodeId: jumpRingA.id, toNodeId: "node-chain-a", type: "jumpring_to_chain" },
       { id: "conn-chain-a-to-charm-a", fromNodeId: "node-chain-a", toNodeId: charmSlotA.id, type: "chain_to_charm" },
+      { id: "conn-mw-to-conn-b", fromNodeId: "node-mx0nv47u-k75e", toNodeId: connectorB.id, type: "endpoint_to_connector" },
+      { id: "conn-conn-b-to-jr-b", fromNodeId: connectorB.id, toNodeId: jumpRingB.id, type: "connector_to_jumpring" },
+      { id: "conn-jr-b-to-clasp-b", fromNodeId: jumpRingB.id, toNodeId: directClasp!.id, type: "jumpring_to_clasp" },
+    ];
+  } else {
+    // No hanging connections
+    connections = [
+      { id: "conn-mw-to-conn-a", fromNodeId: "node-mx0nv47u-k75e", toNodeId: connectorA.id, type: "endpoint_to_connector" },
+      { id: "conn-conn-a-to-jr-a", fromNodeId: connectorA.id, toNodeId: jumpRingA.id, type: "connector_to_jumpring" },
       { id: "conn-mw-to-conn-b", fromNodeId: "node-mx0nv47u-k75e", toNodeId: connectorB.id, type: "endpoint_to_connector" },
       { id: "conn-conn-b-to-jr-b", fromNodeId: connectorB.id, toNodeId: jumpRingB.id, type: "connector_to_jumpring" },
       { id: "conn-jr-b-to-clasp-b", fromNodeId: jumpRingB.id, toNodeId: directClasp!.id, type: "jumpring_to_clasp" },

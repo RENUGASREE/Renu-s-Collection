@@ -125,6 +125,9 @@ export interface IStudioAssemblyStructure {
     width: number;
     height: number;
     viewBox: string;
+    closureConfig?: "double_chain" | "single_chain" | "no_hanging";
+    metalFinish?: "silver" | "gold";
+    [key: string]: any;
   };
   nodes: Array<{
     id: string;

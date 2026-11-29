@@ -34,6 +34,7 @@ export interface CustomerCharmSelection {
   finish?: string;
   price: number;
   slotIndex?: number | null;
+  betweenIndex?: number | null;
 }
 
 export interface CircularWireCanvasProps {
@@ -41,7 +42,7 @@ export interface CircularWireCanvasProps {
   charms: CustomerCharmSelection[];
   maxCharmsAllowed: number;
   metalFinish: "silver" | "gold";
-  closureConfig: "double_chain" | "single_chain";
+  closureConfig: "double_chain" | "single_chain" | "no_hanging";
   focusedSlotIndex: number | null;
   focusedCharmId: string | null;
   onSlotClick: (index: number) => void;
@@ -49,6 +50,7 @@ export interface CircularWireCanvasProps {
   onRemoveSlotBead?: (index: number) => void;
   onRemoveCharm?: (charmId: string) => void;
   onReorderSlots: (fromIndex: number, toIndex: number) => void;
+  onMoveCharmToBetweenIndex?: (charmId: string, betweenIndex: number) => void;
   zoomLevel: number;
   setZoomLevel: React.Dispatch<React.SetStateAction<number>>;
   assemblyStructure?: IStudioAssemblyStructure | null;
@@ -71,6 +73,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
   onRemoveSlotBead,
   onRemoveCharm,
   onReorderSlots,
+  onMoveCharmToBetweenIndex,
   zoomLevel,
   setZoomLevel,
   assemblyStructure,
@@ -82,34 +85,40 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
   const [dragPointerAngle, setDragPointerAngle] = useState<number | null>(null);
   const [targetSnapIndex, setTargetSnapIndex] = useState<number | null>(null);
 
+  // Dragging state for optional charms
+  const [draggingCharmId, setDraggingCharmId] = useState<string | null>(null);
+  const [dragCharmCoords, setDragCharmCoords] = useState<{ x: number; y: number } | null>(null);
+  const [targetBetweenIndex, setTargetBetweenIndex] = useState<number | null>(null);
+
   // Dynamic wire radius: grows with bead count so beads nearly touch without gaps
   const totalSlots = Math.max(1, slots.length);
   const halfStepRad = totalSlots > 1
-    ? (Math.PI * 300) / (360 * (totalSlots - 1))
+    ? (Math.PI * 288) / (360 * (totalSlots - 1))
     : Math.PI / 6;
   const fittingWireRadius = totalSlots > 1
     ? BEAD_TARGET_RADIUS / Math.sin(halfStepRad)
-    : 120;
-  const WIRE_RADIUS = Math.max(115, Math.min(185, fittingWireRadius));
+    : 125;
+  const WIRE_RADIUS = Math.max(120, Math.min(175, fittingWireRadius));
 
-  // Bead radius: fills the arc spacing so beads nearly touch (5% gap)
+  // Bead radius: fills the arc spacing so beads touch seamlessly without gaps
   const beadRadius = useMemo(() => {
-    return WIRE_RADIUS * Math.sin(halfStepRad) * 0.95;
+    return WIRE_RADIUS * Math.sin(halfStepRad) * 0.97;
   }, [WIRE_RADIUS, halfStepRad]);
 
-  // Wire arc endpoints: 128° (left) and 52° (right) on the circle.
-  // Extending beyond the 120°..60° bead span ensures the wire terminal loops and connectors
-  // protrude visibly beyond the end beads with zero occlusion.
+  // Wire arc endpoints: 108° (left) and 72° (right) on the circle.
+  // The beads span from 126° clockwise to 54°.
+  // The 18° gap between the end beads and wire terminal loops leaves a clean ~45px bare wire segment,
+  // ensuring the wire loops and connector jump rings are completely unobstructed and 100% visible!
   const arcEndpointLeft = useMemo(() => ({
-    x: CENTER_X + WIRE_RADIUS * Math.cos((128 * Math.PI) / 180),
-    y: CENTER_Y + WIRE_RADIUS * Math.sin((128 * Math.PI) / 180),
+    x: CENTER_X + WIRE_RADIUS * Math.cos((108 * Math.PI) / 180),
+    y: CENTER_Y + WIRE_RADIUS * Math.sin((108 * Math.PI) / 180),
   }), [WIRE_RADIUS]);
   const arcEndpointRight = useMemo(() => ({
-    x: CENTER_X + WIRE_RADIUS * Math.cos((52 * Math.PI) / 180),
-    y: CENTER_Y + WIRE_RADIUS * Math.sin((52 * Math.PI) / 180),
+    x: CENTER_X + WIRE_RADIUS * Math.cos((72 * Math.PI) / 180),
+    y: CENTER_Y + WIRE_RADIUS * Math.sin((72 * Math.PI) / 180),
   }), [WIRE_RADIUS]);
 
-  // Wire arc SVG path (dynamic radius spanning 128° clockwise to 52°)
+  // Wire arc SVG path (dynamic radius spanning 108° clockwise to 72°)
   const wireArcPath = useMemo(() => {
     const lx = Math.round(arcEndpointLeft.x);
     const ly = Math.round(arcEndpointLeft.y);
@@ -120,10 +129,10 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
   }, [WIRE_RADIUS, arcEndpointLeft, arcEndpointRight]);
 
   // Precompute polar positions dynamically for all bead slots along the Memory Wire circular arc
-  // Clockwise sweep from ~120 deg (bottom-left) to ~60 deg (bottom-right) leaving bottom opening
+  // Clockwise sweep from 126 deg (bottom-left) to 54 deg (bottom-right) leaving bottom opening
   const slotPositions = useMemo(() => {
-    const startDeg = 120;
-    const totalSpan = 300;
+    const startDeg = 126;
+    const totalSpan = 288;
     const step = totalSlots > 1 ? totalSpan / (totalSlots - 1) : 0;
 
     return Array.from({ length: totalSlots }, (_, i) => {
@@ -134,6 +143,41 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
       return { index: i, angleDeg, x, y };
     });
   }, [totalSlots, WIRE_RADIUS]);
+
+  // Precompute between-bead midpoint spaces along the wire for optional charms
+  const betweenBeadSpaces = useMemo(() => {
+    if (slotPositions.length < 2) return [];
+    return Array.from({ length: slotPositions.length - 1 }, (_, i) => {
+      const posA = slotPositions[i];
+      const posB = slotPositions[i + 1];
+      let degA = posA.angleDeg;
+      let degB = posB.angleDeg;
+      if (degB < degA) degB += 360;
+      const midDeg = ((degA + degB) / 2) % 360;
+      const midRad = (midDeg * Math.PI) / 180;
+      const wireX = CENTER_X + WIRE_RADIUS * Math.cos(midRad);
+      const wireY = CENTER_Y + WIRE_RADIUS * Math.sin(midRad);
+
+      // Radial outward vector from bracelet center
+      const normX = Math.cos(midRad);
+      const normY = Math.sin(midRad);
+
+      // Hangs outward past the bead outer boundary so charm never overlaps beads
+      const hangDist = beadRadius + 18;
+      const charmX = wireX + normX * hangDist;
+      const charmY = wireY + normY * hangDist;
+
+      return {
+        index: i,
+        midDeg,
+        wireX,
+        wireY,
+        charmX,
+        charmY,
+        label: `Between Beads ${i + 1} & ${i + 2}`,
+      };
+    });
+  }, [slotPositions, beadRadius, WIRE_RADIUS]);
 
   // Metallic styling palettes
   const metalPalette = useMemo(() => {
@@ -191,22 +235,22 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     let alpha = (Math.atan2(y - CENTER_Y, x - CENTER_X) * 180) / Math.PI;
     if (alpha < 0) alpha += 360;
 
-    // Linearize angle from 120 deg (slot 0) along 300 deg arc
-    let normalized = alpha - 120;
+    // Linearize angle from 126 deg (slot 0) along 288 deg arc
+    let normalized = alpha - 126;
     if (normalized < 0) normalized += 360;
 
-    // Clamping if pointer enters the bottom closure gap (300..360 deg)
-    if (normalized > 300) {
-      normalized = normalized < 330 ? 300 : 0;
+    // Clamping if pointer enters the bottom closure gap (288..360 deg)
+    if (normalized > 288) {
+      normalized = normalized < 324 ? 288 : 0;
     }
 
-    const clampedDeg = (120 + normalized) % 360;
+    const clampedDeg = (126 + normalized) % 360;
     const clampedRad = (clampedDeg * Math.PI) / 180;
     const clampedX = CENTER_X + WIRE_RADIUS * Math.cos(clampedRad);
     const clampedY = CENTER_Y + WIRE_RADIUS * Math.sin(clampedRad);
 
     const totalSlots = Math.max(1, slots.length);
-    const nearestSlot = Math.max(0, Math.min(totalSlots - 1, Math.round((normalized * (totalSlots - 1)) / 300)));
+    const nearestSlot = Math.max(0, Math.min(totalSlots - 1, Math.round((normalized * (totalSlots - 1)) / 288)));
 
     return {
       angleDeg: clampedDeg,
@@ -214,7 +258,26 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
       y: clampedY,
       nearestSlot,
     };
-  }, []);
+  }, [WIRE_RADIUS, slots.length]);
+
+  // Find nearest between-bead space given pointer coordinates
+  const findNearestBetweenSpace = useCallback((x: number, y: number) => {
+    if (betweenBeadSpaces.length === 0) return 0;
+    let alpha = (Math.atan2(y - CENTER_Y, x - CENTER_X) * 180) / Math.PI;
+    if (alpha < 0) alpha += 360;
+
+    let bestIdx = 0;
+    let minDiff = 999;
+    for (let i = 0; i < betweenBeadSpaces.length; i++) {
+      let diff = Math.abs(betweenBeadSpaces[i].midDeg - alpha);
+      if (diff > 180) diff = 360 - diff;
+      if (diff < minDiff) {
+        minDiff = diff;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }, [betweenBeadSpaces]);
 
   // Pointer drag initiation on bead slot
   const handlePointerDownBead = (e: React.PointerEvent, slotIndex: number) => {
@@ -234,31 +297,62 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     }
   };
 
+  // Pointer drag initiation on optional charm
+  const handlePointerDownCharm = (e: React.PointerEvent, charmId: string, isOptional: boolean) => {
+    if (!isOptional) return;
+    e.preventDefault();
+    e.stopPropagation();
+    (e.target as Element).setPointerCapture(e.pointerId);
+
+    setDraggingCharmId(charmId);
+    const coords = getSvgCoordinates(e);
+    if (coords) {
+      setDragCharmCoords(coords);
+      const nearest = findNearestBetweenSpace(coords.x, coords.y);
+      setTargetBetweenIndex(nearest);
+    }
+  };
+
   // Pointer movement during drag
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (draggingSlotIndex === null) return;
     const coords = getSvgCoordinates(e);
     if (!coords) return;
 
-    const arc = mapCoordsToArc(coords.x, coords.y);
-    setDragPointerAngle(arc.angleDeg);
-    setTargetSnapIndex(arc.nearestSlot);
-  };
-
-  // Pointer release: perform reorder
-  const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (draggingSlotIndex === null) return;
-
-    if (targetSnapIndex !== null && targetSnapIndex !== draggingSlotIndex) {
-      onReorderSlots(draggingSlotIndex, targetSnapIndex);
+    if (draggingSlotIndex !== null) {
+      const arc = mapCoordsToArc(coords.x, coords.y);
+      setDragPointerAngle(arc.angleDeg);
+      setTargetSnapIndex(arc.nearestSlot);
+      return;
     }
 
-    setDraggingSlotIndex(null);
-    setDragPointerAngle(null);
-    setTargetSnapIndex(null);
+    if (draggingCharmId !== null) {
+      setDragCharmCoords(coords);
+      const nearest = findNearestBetweenSpace(coords.x, coords.y);
+      setTargetBetweenIndex(nearest);
+      return;
+    }
   };
 
+  // Pointer release: perform reorder or charm move
+  const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (draggingSlotIndex !== null) {
+      if (targetSnapIndex !== null && targetSnapIndex !== draggingSlotIndex) {
+        onReorderSlots(draggingSlotIndex, targetSnapIndex);
+      }
+      setDraggingSlotIndex(null);
+      setDragPointerAngle(null);
+      setTargetSnapIndex(null);
+    }
 
+    if (draggingCharmId !== null) {
+      if (targetBetweenIndex !== null) {
+        onMoveCharmToBetweenIndex?.(draggingCharmId, targetBetweenIndex);
+      }
+      setDraggingCharmId(null);
+      setDragCharmCoords(null);
+      setTargetBetweenIndex(null);
+    }
+  };
 
   // Resolve physical jewelry hardware nodes & connections from Admin Assembly Structure
   const resolvedHardware = useMemo(() => {
@@ -271,16 +365,18 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
   }, [assemblyStructure, closureConfig, metalFinish, arcEndpointLeft, arcEndpointRight]);
 
   // Multi-charm layout positions:
-  // - Double chain: Charm 0 at Left Chain End, Charm 1 at Right Chain End, Charm 2 (optional) at user-selected bead slot
-  // - Single chain: Charm 0 at Left Chain End, Charm 1 & 2 (optional) at user-selected bead slots
+  // - Double chain: Charm 0 at Left Chain End, Charm 1 at Right Chain End, Charm 2 (optional) between beads
+  // - Single chain: Charm 0 at Left Chain End, Charm 1 & 2 (optional) between beads
+  // - No hanging: All charms (up to 3) between beads
   const charmLayouts = useMemo(() => {
     const count = charms.length;
     if (count === 0) return [];
 
     const chains = resolvedHardware.extensionChains;
     const isDouble = closureConfig === "double_chain" && chains.length >= 2;
+    const isSingle = closureConfig === "single_chain" && chains.length >= 1;
 
-    // Chain end positions (where charms attach)
+    // Chain end positions (where chain charms attach)
     const leftChainEnd = chains.length > 0
       ? { x: chains[0].endX, y: chains[0].endY }
       : { x: Math.round(arcEndpointLeft.x) - 16, y: Math.round(arcEndpointLeft.y) + 85 };
@@ -288,18 +384,27 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
       ? { x: chains[1].endX, y: chains[1].endY }
       : { x: Math.round(arcEndpointRight.x) + 16, y: Math.round(arcEndpointRight.y) + 85 };
 
-    // Helper for optional charms attached to bead positions
-    const getOptionalCharmPos = (charm: CustomerCharmSelection, fallbackSlotIdx: number) => {
-      const slotIdx = (typeof charm.slotIndex === "number" && charm.slotIndex >= 0 && charm.slotIndex < totalSlots)
-        ? charm.slotIndex
-        : fallbackSlotIdx;
-      const slotPos = slotPositions[slotIdx] || slotPositions[Math.floor(totalSlots / 2)];
+    const getOptionalCharmPos = (charm: CustomerCharmSelection, fallbackSpaceIdx: number) => {
+      const spaceIdx =
+        typeof charm.betweenIndex === "number" && charm.betweenIndex >= 0 && charm.betweenIndex < betweenBeadSpaces.length
+          ? charm.betweenIndex
+          : typeof charm.slotIndex === "number" && charm.slotIndex >= 0 && charm.slotIndex < betweenBeadSpaces.length
+          ? charm.slotIndex
+          : Math.min(fallbackSpaceIdx, Math.max(0, betweenBeadSpaces.length - 1));
+      const space = betweenBeadSpaces[spaceIdx] || betweenBeadSpaces[Math.floor(betweenBeadSpaces.length / 2)] || {
+        wireX: CENTER_X,
+        wireY: CENTER_Y - WIRE_RADIUS,
+        charmX: CENTER_X,
+        charmY: CENTER_Y - WIRE_RADIUS - 22,
+        label: "Between Beads",
+      };
       return {
-        bailX: slotPos.x,
-        bailY: slotPos.y,
-        charmX: slotPos.x,
-        charmY: slotPos.y + beadRadius + 18,
-        slotName: `Bead #${slotIdx + 1} Accent Charm`,
+        bailX: space.wireX,
+        bailY: space.wireY,
+        charmX: space.charmX,
+        charmY: space.charmY,
+        spaceIndex: spaceIdx,
+        slotName: space.label,
       };
     };
 
@@ -312,6 +417,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
       charmX: number;
       charmY: number;
       isTiered: boolean;
+      isOptional: boolean;
     }> = [];
 
     if (isDouble) {
@@ -326,6 +432,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
           charmX: leftChainEnd.x,
           charmY: leftChainEnd.y + 22,
           isTiered: false,
+          isOptional: false,
         });
       }
       // 2. Primary Right Chain Charm
@@ -339,11 +446,12 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
           charmX: rightChainEnd.x,
           charmY: rightChainEnd.y + 22,
           isTiered: false,
+          isOptional: false,
         });
       }
-      // 3. Optional 3rd Charm: Attached to customer's chosen bead position
+      // 3. Optional 3rd Charm: Between beads (default center space)
       if (count >= 3) {
-        const opt = getOptionalCharmPos(charms[2], Math.floor(totalSlots / 2));
+        const opt = getOptionalCharmPos(charms[2], Math.floor(betweenBeadSpaces.length / 2));
         layouts.push({
           charm: charms[2],
           slotId: "node-charm-optional-3",
@@ -352,10 +460,11 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
           bailY: opt.bailY,
           charmX: opt.charmX,
           charmY: opt.charmY,
-          isTiered: true,
+          isTiered: false,
+          isOptional: true,
         });
       }
-    } else {
+    } else if (isSingle) {
       // Single Chain Configuration:
       // 1. Primary Left Chain Charm
       if (count >= 1) {
@@ -368,11 +477,12 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
           charmX: leftChainEnd.x,
           charmY: leftChainEnd.y + 22,
           isTiered: false,
+          isOptional: false,
         });
       }
-      // 2. Optional 2nd Charm: Attached to customer's chosen bead position
+      // 2. Optional 2nd Charm: Between beads
       if (count >= 2) {
-        const opt = getOptionalCharmPos(charms[1], Math.floor(totalSlots / 2));
+        const opt = getOptionalCharmPos(charms[1], Math.floor(betweenBeadSpaces.length * 0.4));
         layouts.push({
           charm: charms[1],
           slotId: "node-charm-optional-2",
@@ -381,12 +491,13 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
           bailY: opt.bailY,
           charmX: opt.charmX,
           charmY: opt.charmY,
-          isTiered: true,
+          isTiered: false,
+          isOptional: true,
         });
       }
-      // 3. Optional 3rd Charm: Attached to customer's chosen bead position
+      // 3. Optional 3rd Charm: Between beads
       if (count >= 3) {
-        const opt = getOptionalCharmPos(charms[2], Math.max(0, Math.floor(totalSlots * 0.25)));
+        const opt = getOptionalCharmPos(charms[2], Math.floor(betweenBeadSpaces.length * 0.6));
         layouts.push({
           charm: charms[2],
           slotId: "node-charm-optional-3",
@@ -395,13 +506,36 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
           bailY: opt.bailY,
           charmX: opt.charmX,
           charmY: opt.charmY,
-          isTiered: true,
+          isTiered: false,
+          isOptional: true,
         });
       }
+    } else {
+      // Direct Clasp / No Hanging: All charms (up to 3) hang between beads!
+      charms.slice(0, 3).forEach((ch, idx) => {
+        const defaultSpace =
+          idx === 0
+            ? Math.floor(betweenBeadSpaces.length / 2)
+            : idx === 1
+            ? Math.floor(betweenBeadSpaces.length * 0.35)
+            : Math.floor(betweenBeadSpaces.length * 0.65);
+        const opt = getOptionalCharmPos(ch, defaultSpace);
+        layouts.push({
+          charm: ch,
+          slotId: `node-charm-optional-${idx + 1}`,
+          slotName: opt.slotName,
+          bailX: opt.bailX,
+          bailY: opt.bailY,
+          charmX: opt.charmX,
+          charmY: opt.charmY,
+          isTiered: false,
+          isOptional: true,
+        });
+      });
     }
 
     return layouts;
-  }, [charms, resolvedHardware, closureConfig, arcEndpointLeft, arcEndpointRight, slotPositions, totalSlots, beadRadius]);
+  }, [charms, resolvedHardware, closureConfig, arcEndpointLeft, arcEndpointRight, betweenBeadSpaces, WIRE_RADIUS]);
 
   return (
     <div className="relative w-full h-full flex flex-col items-center justify-center select-none">
@@ -698,6 +832,64 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             </g>
           )}
 
+          {/* Snap Target Indicator during Charm Dragging */}
+          {draggingCharmId !== null && targetBetweenIndex !== null && betweenBeadSpaces[targetBetweenIndex] && (
+            <g transform={`translate(${betweenBeadSpaces[targetBetweenIndex].wireX}, ${betweenBeadSpaces[targetBetweenIndex].wireY})`}>
+              <circle cx="0" cy="0" r="14" fill="none" stroke="#B66F72" strokeWidth="2" strokeDasharray="3 2" className="animate-spin" />
+              <circle cx="0" cy="0" r="5" fill="#B66F72" opacity="0.8" />
+              <line
+                x1="0"
+                y1="0"
+                x2={betweenBeadSpaces[targetBetweenIndex].charmX - betweenBeadSpaces[targetBetweenIndex].wireX}
+                y2={betweenBeadSpaces[targetBetweenIndex].charmY - betweenBeadSpaces[targetBetweenIndex].wireY}
+                stroke="#B66F72"
+                strokeWidth="1.5"
+                strokeDasharray="2 2"
+              />
+            </g>
+          )}
+
+          {/* Between-Bead Spaces affordances (rendered when dragging or optional charm is focused) */}
+          {(draggingCharmId !== null || (focusedCharmId && charms.findIndex(c => c.id === focusedCharmId) >= (closureConfig === "double_chain" ? 2 : closureConfig === "single_chain" ? 1 : 0))) &&
+            betweenBeadSpaces.map((space) => {
+              const isTarget = targetBetweenIndex === space.index;
+              return (
+                <g
+                  key={`between-${space.index}`}
+                  transform={`translate(${space.wireX}, ${space.wireY})`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (focusedCharmId) {
+                      onMoveCharmToBetweenIndex?.(focusedCharmId, space.index);
+                    }
+                  }}
+                  className="cursor-pointer group"
+                >
+                  <circle
+                    cx="0"
+                    cy="0"
+                    r={isTarget ? "7" : "4"}
+                    fill={isTarget ? "#B66F72" : "rgba(182, 111, 114, 0.3)"}
+                    stroke="#FFFFFF"
+                    strokeWidth="1.5"
+                    className="transition-all"
+                  />
+                  {isTarget && (
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="12"
+                      fill="none"
+                      stroke="#B66F72"
+                      strokeWidth="1.5"
+                      strokeDasharray="3 2"
+                      className="animate-spin"
+                    />
+                  )}
+                </g>
+              );
+            })}
+
           {/* 6. MULTI-CHARM BALANCED HANGING ARRANGEMENT (UP TO 3 CHARMS) */}
           {charmLayouts.map((layout, cIdx) => {
             const isCharmFocused = focusedCharmId === layout.charm.id;
@@ -708,7 +900,13 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                   e.stopPropagation();
                   onCharmClick(layout.charm.id);
                 }}
-                className="cursor-pointer group"
+                onPointerDown={(e) => {
+                  if (layout.isOptional) {
+                    handlePointerDownCharm(e, layout.charm.id, layout.isOptional);
+                  }
+                }}
+                className={`group ${layout.isOptional ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"}`}
+                style={{ touchAction: "none" }}
               >
                 {/* Realistic Slider Bail & 4mm Jump Ring Connector */}
                 <RealisticCharmConnectorBail
@@ -838,17 +1036,20 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             );
           })}
 
-          {/* 7. AVAILABLE CHARM PLACEMENT SLOTS (Positioned at chain terminal ends) */}
+          {/* 7. AVAILABLE CHARM PLACEMENT SLOTS (Positioned at chain terminal ends only) */}
           {charms.length < maxCharmsAllowed && (() => {
+            if (closureConfig === "no_hanging") {
+              return null; // Direct clasp has no chains
+            }
+
             const chains = resolvedHardware.extensionChains;
             const isDouble = closureConfig === "double_chain" && chains.length >= 2;
             const leftEnd = chains.length > 0
               ? { x: chains[0].endX, y: chains[0].endY + 10 }
-              : { x: Math.round(arcEndpointLeft.x) - 16, y: Math.round(arcEndpointLeft.y) + 80 };
+              : null;
             const rightEnd = chains.length > 1
               ? { x: chains[1].endX, y: chains[1].endY + 10 }
-              : { x: Math.round(arcEndpointRight.x) + 16, y: Math.round(arcEndpointRight.y) + 80 };
-            const freeY = Math.max(leftEnd.y, rightEnd.y) + 10;
+              : null;
 
             const CharmSlotButton: React.FC<{ tx: number; ty: number; label: string }> = ({ tx, ty, label }) => (
               <g
@@ -868,7 +1069,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
               </g>
             );
 
-            if (isDouble) {
+            if (isDouble && leftEnd && rightEnd) {
               return (
                 <>
                   {charms.length === 0 && (
@@ -882,7 +1083,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                   )}
                 </>
               );
-            } else {
+            } else if (leftEnd) {
               return (
                 <>
                   {charms.length === 0 && (
@@ -891,6 +1092,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                 </>
               );
             }
+            return null;
           })()}
         </svg>
 

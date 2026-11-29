@@ -20,9 +20,6 @@ export class PostgresStudioAssemblyRepository {
     query += " ORDER BY subcategory_id NULLS LAST, is_published DESC, updated_at DESC LIMIT 1;";
     const res = await PostgresDatabase.query(query, params);
     if (res.rows.length === 0) {
-      if (closureConfig) {
-        return this.findByMethodAndSubcategory(constructionMethodId, subcategoryId);
-      }
       return null;
     }
     return this.mapRowToAssembly(res.rows[0]);

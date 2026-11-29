@@ -52,6 +52,12 @@ import {
   AUTHORITATIVE_HARDWARE_RATES,
 } from "@/lib/studio/pricingEngine";
 import {
+  RealisticHardwareDefs,
+  RealisticLobsterClasp,
+  RealisticJumpRing,
+  RealisticWireTerminalLoop,
+} from "./customer/RealisticHardware";
+import {
   getVariantColorHex,
 } from "@/lib/studio/customerMaterials";
 import {
@@ -145,7 +151,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
   const [selectedEndpoint, setSelectedEndpoint] = useState<"A" | "B" | null>(null);
 
   // Closure configuration & metal finish
-  const [closureConfig, setClosureConfig] = useState<"double_chain" | "single_chain">(
+  const [closureConfig, setClosureConfig] = useState<"double_chain" | "single_chain" | "no_hanging">(
     structure.canvasConfig?.closureConfig || "double_chain"
   );
   const [metalFinish, setMetalFinish] = useState<"silver" | "gold">(
@@ -636,8 +642,8 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
     pushState(updatedStructure);
   };
 
-  // Apply Closure Configuration Preset Layout (Double Chain vs Single Chain)
-  const applyClosureLayout = async (config: "double_chain" | "single_chain", finish = metalFinish) => {
+  // Apply Closure Configuration Preset Layout (Double Chain vs Single Chain vs No Hanging)
+  const applyClosureLayout = async (config: "double_chain" | "single_chain" | "no_hanging", finish = metalFinish) => {
     // 1. If an actual published or saved assembly exists for this closure config, load it directly
     if (methodId) {
       try {
@@ -645,7 +651,9 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
         if (
           existingAsm &&
           (existingAsm.canvasConfig?.closureConfig === config ||
-            existingAsm.name?.toLowerCase().includes(config === "single_chain" ? "single" : "double"))
+            (config === "no_hanging" && existingAsm.name?.toLowerCase().includes("no hanging")) ||
+            (config === "single_chain" && existingAsm.name?.toLowerCase().includes("single")) ||
+            (config === "double_chain" && existingAsm.name?.toLowerCase().includes("double")))
         ) {
           setStructure(existingAsm);
           setClosureConfig(config);
@@ -658,7 +666,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           setSelectedPointId(null);
           setSelectedEndpoint(null);
           toast({
-            title: `Loaded ${config === "double_chain" ? "Double Extension" : "Single Extension"} Assembly`,
+            title: `Loaded ${config === "double_chain" ? "Double Extension" : config === "single_chain" ? "Single Extension" : "Direct Clasp"} Assembly`,
             description: `Loaded persisted Admin assembly: "${existingAsm.name}"`,
           });
           return;
@@ -812,7 +820,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           closureConfig: "double_chain",
         },
       ];
-    } else {
+    } else if (config === "single_chain") {
       closureNodes = [
         {
           id: "node-jr-a",
@@ -883,6 +891,55 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           closureConfig: "single_chain",
         },
       ];
+    } else {
+      // no_hanging: Direct clasp with only connector jump rings and lobster clasp
+      closureNodes = [
+        {
+          id: "node-jr-a",
+          role: "jump_ring",
+          displayName: "Jump Ring A (Catch Ring)",
+          materialId: resolvedJr?.materialId || null,
+          variantSku: resolvedJr?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].jump_ring,
+          x: 185,
+          y: 405,
+          width: 14,
+          height: 14,
+          rotationDeg: -12,
+          zIndex: 10,
+          visible: true,
+          closureConfig: "no_hanging",
+        },
+        {
+          id: "node-jr-b",
+          role: "jump_ring",
+          displayName: "Jump Ring B (Clasp Ring)",
+          materialId: resolvedJr?.materialId || null,
+          variantSku: resolvedJr?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].jump_ring,
+          x: 315,
+          y: 405,
+          width: 14,
+          height: 14,
+          rotationDeg: 12,
+          zIndex: 10,
+          visible: true,
+          closureConfig: "no_hanging",
+        },
+        {
+          id: "node-clasp-b",
+          role: "lobster_clasp",
+          displayName: "Lobster Clasp (Right Endpoint)",
+          materialId: resolvedClasp?.materialId || null,
+          variantSku: resolvedClasp?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[finish].lobster_clasp,
+          x: 328,
+          y: 412,
+          width: 24,
+          height: 36,
+          rotationDeg: 230,
+          zIndex: 12,
+          visible: true,
+          closureConfig: "no_hanging",
+        },
+      ];
     }
 
     // Generate physical structural connections
@@ -912,13 +969,21 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
         { id: "conn-jr-b-to-chain-b", fromNodeId: "node-jr-b", toNodeId: "node-chain-b", connectionType: "jumpring_to_chain" },
         ...(charmB ? [{ id: "conn-chain-b-to-charm-b", fromNodeId: "node-chain-b", toNodeId: charmB.id, connectionType: "chain_to_charm" }] : []),
       ];
-    } else {
+    } else if (config === "single_chain") {
       closureConnections = [
         ...(baseNode && connA ? [{ id: "conn-mw-to-conn-a", fromNodeId: baseNode.id, toNodeId: connA.id, connectionType: "endpoint_to_connector" }] : []),
         ...(connA ? [{ id: "conn-conn-a-to-jr-a", fromNodeId: connA.id, toNodeId: "node-jr-a", connectionType: "connector_to_jumpring" }] : []),
         { id: "conn-jr-a-to-chain-a", fromNodeId: "node-jr-a", toNodeId: "node-chain-a", connectionType: "jumpring_to_chain" },
         ...(charmA ? [{ id: "conn-chain-a-to-charm-a", fromNodeId: "node-chain-a", toNodeId: charmA.id, connectionType: "chain_to_charm" }] : []),
 
+        ...(baseNode && connB ? [{ id: "conn-mw-to-conn-b", fromNodeId: baseNode.id, toNodeId: connB.id, connectionType: "endpoint_to_connector" }] : []),
+        ...(connB ? [{ id: "conn-conn-b-to-jr-b", fromNodeId: connB.id, toNodeId: "node-jr-b", connectionType: "connector_to_jumpring" }] : []),
+        { id: "conn-jr-b-to-clasp-b", fromNodeId: "node-jr-b", toNodeId: "node-clasp-b", connectionType: "jumpring_to_clasp" },
+      ];
+    } else {
+      closureConnections = [
+        ...(baseNode && connA ? [{ id: "conn-mw-to-conn-a", fromNodeId: baseNode.id, toNodeId: connA.id, connectionType: "endpoint_to_connector" }] : []),
+        ...(connA ? [{ id: "conn-conn-a-to-jr-a", fromNodeId: connA.id, toNodeId: "node-jr-a", connectionType: "connector_to_jumpring" }] : []),
         ...(baseNode && connB ? [{ id: "conn-mw-to-conn-b", fromNodeId: baseNode.id, toNodeId: connB.id, connectionType: "endpoint_to_connector" }] : []),
         ...(connB ? [{ id: "conn-conn-b-to-jr-b", fromNodeId: connB.id, toNodeId: "node-jr-b", connectionType: "connector_to_jumpring" }] : []),
         { id: "conn-jr-b-to-clasp-b", fromNodeId: "node-jr-b", toNodeId: "node-clasp-b", connectionType: "jumpring_to_clasp" },
@@ -1615,6 +1680,17 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                 >
                   Single Extension Chain
                 </button>
+                <button
+                  type="button"
+                  onClick={() => applyClosureLayout("no_hanging")}
+                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
+                    closureConfig === "no_hanging"
+                      ? "bg-[#B66F72] text-white shadow-xs"
+                      : "text-[#756861] hover:text-[#342824]"
+                  }`}
+                >
+                  Direct Clasp (No Hanging)
+                </button>
               </div>
             </div>
 
@@ -1905,6 +1981,9 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                 }
               }}
             >
+              <defs>
+                <RealisticHardwareDefs />
+              </defs>
               {/* Subtle Grid Guides (hidden in preview mode) */}
               {!previewMode && (
                 <g className="opacity-15 pointer-events-none">
@@ -2264,32 +2343,26 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                     onClick={(e) => handleClickNode(e, node.id)}
                   >
                     {node.role === "lobster_clasp" ? (
-                      <g>
-                        <path
-                          d={`M ${-halfW * 0.6} ${halfH * 0.7}
-                             C ${-halfW * 0.9} ${halfH * 0.3}, ${-halfW * 0.9} ${-halfH * 0.4}, ${-halfW * 0.4} ${-halfH * 0.8}
-                             C ${halfW * 0.3} ${-halfH * 0.9}, ${halfW * 0.9} ${-halfH * 0.3}, ${halfW * 0.7} ${halfH * 0.4}
-                             C ${halfW * 0.5} ${halfH * 0.9}, ${-halfW * 0.1} ${halfH * 0.9}, ${-halfW * 0.6} ${halfH * 0.7} Z`}
-                          fill={metalPalette.hardwareFill}
-                          stroke={metalPalette.hardwareStroke}
-                          strokeWidth="1.2"
-                        />
-                        <path
-                          d={`M ${-halfW * 0.2} ${-halfH * 0.2} L ${halfW * 0.4} ${-halfH * 0.5}`}
-                          stroke={metalPalette.hardwareStroke}
-                          strokeWidth="1.2"
-                          strokeLinecap="round"
-                        />
-                      </g>
+                      <RealisticLobsterClasp
+                        x={0}
+                        y={0}
+                        finish={metalFinish}
+                        scale={1.1}
+                      />
                     ) : node.role === "jump_ring" ? (
-                      <ellipse
-                        cx="0"
-                        cy="0"
-                        rx={halfW}
-                        ry={halfH}
-                        fill="none"
-                        stroke={metalPalette.ringStroke}
-                        strokeWidth="2.5"
+                      <RealisticJumpRing
+                        x={0}
+                        y={0}
+                        finish={metalFinish}
+                        outerRadius={halfW || 6}
+                        innerRadius={halfW * 0.6 || 3.6}
+                      />
+                    ) : node.role === "connector" ? (
+                      <RealisticWireTerminalLoop
+                        x={0}
+                        y={0}
+                        finish={metalFinish}
+                        curlDirection={node.x < 250 ? "left" : "right"}
                       />
                     ) : (
                       <circle

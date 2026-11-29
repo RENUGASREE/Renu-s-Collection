@@ -32,8 +32,8 @@ export interface DesignSummaryPanelProps {
   onDecreaseBeadCount?: () => void;
   metalFinish: "silver" | "gold";
   onMetalFinishChange: (finish: "silver" | "gold") => void;
-  closureConfig: "double_chain" | "single_chain";
-  onClosureConfigChange: (config: "double_chain" | "single_chain") => void;
+  closureConfig: "double_chain" | "single_chain" | "no_hanging";
+  onClosureConfigChange: (config: "double_chain" | "single_chain" | "no_hanging") => void;
   wristSizeCm: number;
   onWristSizeChange: (sizeCm: number) => void;
   focusedSlotIndex: number | null;
@@ -418,13 +418,15 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
           </div>
 
           {/* Closure Configuration Toggle */}
-          <div className="bg-white dark:bg-card p-2.5 rounded-2xl border border-[#E8DFD8] dark:border-border text-xs flex items-center justify-between">
+          <div className="bg-white dark:bg-card p-2.5 rounded-2xl border border-[#E8DFD8] dark:border-border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <p className="font-semibold text-[#342824] dark:text-foreground">Closure Extension</p>
+              <p className="font-semibold text-[#342824] dark:text-foreground">Closure Option</p>
               <p className="text-[10px] text-[#A0938D]">
                 {closureConfig === "double_chain"
                   ? "Dual chain drape (₹15 hardware)"
-                  : "Single chain clasp (₹13 hardware)"}
+                  : closureConfig === "single_chain"
+                  ? "Single chain clasp (₹13 hardware)"
+                  : "Direct clasp / No hanging (₹8 hardware)"}
               </p>
             </div>
             <div className="inline-flex rounded-xl bg-[#F5EFEB] dark:bg-muted p-1 border border-[#E6D8D0]">
@@ -449,6 +451,17 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
                 }`}
               >
                 Single
+              </button>
+              <button
+                type="button"
+                onClick={() => onClosureConfigChange("no_hanging")}
+                className={`px-2.5 py-1 text-xs rounded-lg font-medium transition-all ${
+                  closureConfig === "no_hanging"
+                    ? "bg-[#B66F72] text-white shadow-xs"
+                    : "text-[#756861] hover:text-[#342824]"
+                }`}
+              >
+                Direct
               </button>
             </div>
           </div>

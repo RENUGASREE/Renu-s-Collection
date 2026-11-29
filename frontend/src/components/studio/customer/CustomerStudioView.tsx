@@ -60,9 +60,9 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     const saved = localStorage.getItem("renu_studio_metal_finish");
     return saved === "gold" || saved === "silver" ? saved : "silver";
   });
-  const [closureConfig, setClosureConfig] = useState<"double_chain" | "single_chain">(() => {
+  const [closureConfig, setClosureConfig] = useState<"double_chain" | "single_chain" | "no_hanging">(() => {
     const saved = localStorage.getItem("renu_studio_closure_config");
-    return saved === "single_chain" || saved === "double_chain" ? saved : "double_chain";
+    return saved === "single_chain" || saved === "double_chain" || saved === "no_hanging" ? saved : "double_chain";
   });
   const [wristSizeCm, setWristSizeCm] = useState<number>(16.5);
   const [focusedSlotIndex, setFocusedSlotIndex] = useState<number | null>(null);
@@ -116,7 +116,13 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
             console.warn(`No Admin Assembly found for closure: ${closureConfig}`);
             toast({
               title: "Assembly Configuration Warning",
-              description: `No published assembly found for ${closureConfig === "single_chain" ? "Single Extension" : "Double Extension"}. Please configure and publish in Admin.`,
+              description: `No published assembly found for ${
+                closureConfig === "single_chain"
+                  ? "Single Extension"
+                  : closureConfig === "double_chain"
+                  ? "Double Extension"
+                  : "Direct Clasp"
+              }. Please configure and publish in Admin.`,
               variant: "destructive",
             });
           }
@@ -390,11 +396,12 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
 
     // If under limit, add new charm
     if (charms.length < maxCharmsAllowed) {
-      const isDouble = closureConfig === "double_chain";
-      const minOptIndex = isDouble ? 2 : 1;
+      const minOptIndex = closureConfig === "double_chain" ? 2 : closureConfig === "single_chain" ? 1 : 0;
       const isOptional = charms.length >= minOptIndex;
-      const assignedSlot = isOptional
-        ? (focusedSlotIndex !== null ? focusedSlotIndex : Math.floor(slots.length / 2))
+      const totalBetweenSpaces = Math.max(1, slots.length - 1);
+      const defaultBetweenIdx = Math.floor(totalBetweenSpaces / 2);
+      const assignedBetween = isOptional
+        ? (focusedSlotIndex !== null ? Math.min(focusedSlotIndex, totalBetweenSpaces - 1) : defaultBetweenIdx)
         : undefined;
 
       const newCharm: CustomerCharmSelection = {
@@ -405,13 +412,14 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
         color: variant.color,
         finish: variant.finish,
         price,
-        slotIndex: assignedSlot,
+        slotIndex: assignedBetween,
+        betweenIndex: assignedBetween,
       };
       setCharms((prev) => [...prev, newCharm]);
       toast({
         title: "Charm Attached",
         description: isOptional
-          ? `Attached ${charmName} to Bead #${(assignedSlot ?? 0) + 1}. Click any bead to move its position.`
+          ? `Attached ${charmName} between Beads #${(assignedBetween ?? 0) + 1} & #${(assignedBetween ?? 0) + 2}. Drag or click any position to reposition.`
           : `Added ${charmName} to extension chain (${charms.length + 1} of ${maxCharmsAllowed} charms).`,
       });
       return;
@@ -512,20 +520,20 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
 
   // Handle slot clicking
   const handleSlotClick = (index: number) => {
-    // If an optional charm is focused, clicking a bead slot re-attaches that charm to this bead
+    // If an optional charm is focused, clicking a bead slot moves that charm to the between-bead space
     if (focusedCharmId) {
-      const isDouble = closureConfig === "double_chain";
-      const minOptIndex = isDouble ? 2 : 1;
+      const minOptIndex = closureConfig === "double_chain" ? 2 : closureConfig === "single_chain" ? 1 : 0;
       const charmIdx = charms.findIndex((c) => c.id === focusedCharmId);
       if (charmIdx >= minOptIndex) {
+        const targetBetween = Math.min(index, Math.max(0, slots.length - 2));
         setCharms((prev) => {
           const next = [...prev];
-          next[charmIdx] = { ...next[charmIdx], slotIndex: index };
+          next[charmIdx] = { ...next[charmIdx], betweenIndex: targetBetween, slotIndex: targetBetween };
           return next;
         });
         toast({
-          title: "Charm Moved",
-          description: `Attached ${charms[charmIdx].name} to Bead #${index + 1}.`,
+          title: "Charm Repositioned",
+          description: `Placed ${charms[charmIdx].name} between Beads #${targetBetween + 1} & #${targetBetween + 2}.`,
         });
         setFocusedCharmId(null);
         setFocusedSlotIndex(index);
@@ -534,6 +542,20 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     }
     setFocusedSlotIndex((prev) => (prev === index ? null : index));
     setFocusedCharmId(null);
+  };
+
+  // Handle direct between-bead charm drag or placement
+  const handleMoveCharmToBetweenIndex = (charmId: string, betweenIndex: number) => {
+    setCharms((prev) =>
+      prev.map((c) =>
+        c.id === charmId ? { ...c, betweenIndex, slotIndex: betweenIndex } : c
+      )
+    );
+    const found = charms.find((c) => c.id === charmId);
+    toast({
+      title: "Charm Moved",
+      description: `Placed ${found?.name || "charm"} between Beads #${betweenIndex + 1} & #${betweenIndex + 2}.`,
+    });
   };
 
   // Handle charm clicking
@@ -740,6 +762,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
             onRemoveSlotBead={handleRemoveSlotBead}
             onRemoveCharm={handleRemoveCharm}
             onReorderSlots={handleReorderSlots}
+            onMoveCharmToBetweenIndex={handleMoveCharmToBetweenIndex}
             zoomLevel={zoomLevel}
             setZoomLevel={setZoomLevel}
             assemblyStructure={assemblyStructure}

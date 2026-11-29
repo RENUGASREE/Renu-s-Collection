@@ -244,12 +244,13 @@ export interface LobsterClaspProps {
 
 /**
  * Realistic Lobster Claw Clasp component.
- * Includes:
- * 1. Contoured ergonomic casing body.
- * 2. Curved hooked beak/jaw.
- * 3. Opening thumb trigger/lever extending from the side with grip notches.
- * 4. Attachment swivel/loop at the base to link to chains/jump rings.
- * 5. Mechanical spring seam line and specular chrome/gold reflections.
+ * Features:
+ * 1. Circular attachment loop at the top (0, 0) connecting to jump rings.
+ * 2. Swivel collar linking attachment loop to clasp body.
+ * 3. Contoured ergonomic casing body hanging downward.
+ * 4. Opening thumb trigger/lever extending from the side with grip notches.
+ * 5. Curved hooked beak/jaw at the bottom.
+ * 6. Mechanical spring seam line and specular chrome/gold reflections.
  */
 export const RealisticLobsterClasp: React.FC<LobsterClaspProps> = ({
   x,
@@ -269,32 +270,29 @@ export const RealisticLobsterClasp: React.FC<LobsterClaspProps> = ({
       className={className}
       filter="url(#hardware-shadow)"
     >
-      {/* A. Bottom Attachment Loop (Ring connecting to chain/wire) */}
-      <g transform="translate(0, 11)">
+      {/* A. Top Attachment Loop (Renders concentric at (0, 0) linking to jump ring) */}
+      <g>
         {/* Outer Loop */}
-        <ellipse
+        <circle
           cx="0"
           cy="0"
-          rx="3.2"
-          ry="3.2"
+          r="3.4"
           fill="none"
           stroke={bodyGrad}
           strokeWidth="1.8"
         />
-        <ellipse
+        <circle
           cx="0"
           cy="0"
-          rx="3.2"
-          ry="3.2"
+          r="3.4"
           fill="none"
           stroke={strokeGrad}
           strokeWidth="0.5"
         />
-        <ellipse
+        <circle
           cx="0"
-          cy="0.8"
-          rx="2.6"
-          ry="1.8"
+          cy="-0.7"
+          r="2.2"
           fill="none"
           stroke={theme.highlightColor}
           strokeWidth="0.5"
@@ -302,10 +300,10 @@ export const RealisticLobsterClasp: React.FC<LobsterClaspProps> = ({
         />
       </g>
 
-      {/* B. Swivel Collar (where bottom ring meets the clasp body) */}
+      {/* B. Swivel Collar (where top attachment ring meets the downward clasp body) */}
       <rect
         x="-3"
-        y="8.2"
+        y="2.4"
         width="6"
         height="2.2"
         rx="1"
@@ -315,33 +313,27 @@ export const RealisticLobsterClasp: React.FC<LobsterClaspProps> = ({
       />
       <line
         x1="-2.5"
-        y1="9.1"
+        y1="3.5"
         x2="2.5"
-        y2="9.1"
+        y2="3.5"
         stroke={theme.highlightColor}
         strokeWidth="0.5"
         opacity="0.8"
       />
 
-      {/* C. Clasp Main Body & Hooked Claw Beak */}
-      {/*
-        Clasp silhouette:
-        Starts at swivel neck (0, 8.2), swells out along the smooth outer body spine to the left,
-        curves up and over the top beak (-2, -8 -> 4, -9), hooks sharply back inward and down
-        forming the claw opening, then meets the spring-gate seam.
-      */}
+      {/* C. Clasp Main Body & Hooked Claw Beak (Extends downward from collar in +y) */}
       <path
         d={`
-          M -1.8, 8.2
-          C -4.2, 5.5, -5.8, 1.2, -5.6, -3.2
-          C -5.4, -7.5, -3.0, -10.8, 0.5, -11.2
-          C 3.8, -11.5, 6.2, -9.2, 6.0, -6.5
-          C 5.8, -4.5, 4.2, -3.5, 2.5, -3.8
-          C 1.5, -4.0, 1.8, -5.5, 2.8, -5.5
-          C 3.6, -5.5, 4.2, -6.8, 3.8, -8.0
-          C 3.2, -9.5, 0.8, -9.8, -1.2, -8.2
-          C -3.2, -6.4, -3.5, -2.5, -2.5, 2.2
-          C -1.8, 5.2, 1.2, 5.8, 1.8, 8.2
+          M -1.8, 4.4
+          C -4.2, 7.1, -5.8, 11.4, -5.6, 15.8
+          C -5.4, 20.1, -3.0, 23.4, 0.5, 23.8
+          C 3.8, 24.1, 6.2, 21.8, 6.0, 19.1
+          C 5.8, 17.1, 4.2, 16.1, 2.5, 16.4
+          C 1.5, 16.6, 1.8, 18.1, 2.8, 18.1
+          C 3.6, 18.1, 4.2, 19.4, 3.8, 20.6
+          C 3.2, 22.1, 0.8, 22.4, -1.2, 20.8
+          C -3.2, 19.0, -3.5, 15.1, -2.5, 10.4
+          C -1.8, 7.4, 1.2, 6.8, 1.8, 4.4
           Z
         `}
         fill={bodyGrad}
@@ -350,15 +342,14 @@ export const RealisticLobsterClasp: React.FC<LobsterClaspProps> = ({
         strokeLinejoin="round"
       />
 
-      {/* D. Retractable Spring Trigger Lever (Thumb latch) */}
+      {/* D. Retractable Spring Trigger Lever (Thumb latch extending to the right) */}
       <g>
-        {/* Lever tab protruding outward from body */}
         <path
           d={`
-            M 1.5, -1.0
-            L 4.6, -0.6
-            C 5.5, -0.5, 5.8, 1.4, 4.8, 1.8
-            L 1.2, 2.5
+            M 1.5, 13.6
+            L 4.6, 13.2
+            C 5.5, 13.1, 5.8, 11.2, 4.8, 10.8
+            L 1.2, 10.1
             Z
           `}
           fill={bodyGrad}
@@ -366,13 +357,13 @@ export const RealisticLobsterClasp: React.FC<LobsterClaspProps> = ({
           strokeWidth="0.5"
         />
         {/* Grip ridges on the lever tab */}
-        <line x1="3.2" y1="-0.2" x2="3.0" y2="1.8" stroke={theme.highlightColor} strokeWidth="0.45" />
-        <line x1="4.2" y1="0.1" x2="4.0" y2="1.5" stroke={theme.highlightColor} strokeWidth="0.45" />
+        <line x1="3.2" y1="12.8" x2="3.0" y2="10.8" stroke={theme.highlightColor} strokeWidth="0.45" />
+        <line x1="4.2" y1="12.5" x2="4.0" y2="11.1" stroke={theme.highlightColor} strokeWidth="0.45" />
       </g>
 
-      {/* E. Mechanical Spring Gate Seam (Separates moving arm from fixed claw) */}
+      {/* E. Mechanical Spring Gate Seam */}
       <path
-        d="M 1.6, -3.8 C 1.2, -0.8, 0.6, 2.2, 0.4, 5.2"
+        d="M 1.6, 16.4 C 1.2, 13.4, 0.6, 10.4, 0.4, 7.4"
         fill="none"
         stroke={theme.darkColor}
         strokeWidth="0.6"
@@ -382,7 +373,7 @@ export const RealisticLobsterClasp: React.FC<LobsterClaspProps> = ({
       {/* F. Specular Metallic Highlights */}
       {/* Outer spine highlight curve */}
       <path
-        d="M -4.5, 5.5 C -5.0, 1.5, -4.6, -4.5, -2.2, -8.5 C -0.8, -10.0, 1.5, -10.5, 3.5, -9.5"
+        d="M -4.5, 7.1 C -5.0, 11.1, -4.6, 17.1, -2.2, 21.1 C -0.8, 22.6, 1.5, 23.1, 3.5, 22.1"
         fill="none"
         stroke={theme.highlightColor}
         strokeWidth="0.75"
@@ -390,7 +381,7 @@ export const RealisticLobsterClasp: React.FC<LobsterClaspProps> = ({
         opacity="0.85"
       />
       {/* Claw beak tip highlight */}
-      <circle cx="4.8" cy="-6.2" r="0.6" fill={theme.highlightColor} opacity="0.9" />
+      <circle cx="4.8" cy="18.8" r="0.6" fill={theme.highlightColor} opacity="0.9" />
     </g>
   );
 };
@@ -818,41 +809,38 @@ export const RealisticWireTerminalLoop: React.FC<WireTerminalLoopProps> = ({
   return (
     <g transform={`translate(${x}, ${y}) rotate(${rotation})`} className={className} filter="url(#hardware-shadow)">
       {/* Outer Eyelet Loop */}
-      <ellipse
-        cx={sign * 1.5}
+      <circle
+        cx="0"
         cy="0"
-        rx="6.0"
-        ry="6.0"
+        r="5.5"
         fill="none"
         stroke={bodyGrad}
         strokeWidth="2.8"
       />
-      <ellipse
-        cx={sign * 1.5}
+      <circle
+        cx="0"
         cy="0"
-        rx="6.0"
-        ry="6.0"
+        r="5.5"
         fill="none"
         stroke={strokeGrad}
         strokeWidth="0.6"
       />
 
       {/* Inner hole highlight */}
-      <ellipse
-        cx={sign * 1.5}
-        cy="0"
-        rx="4.2"
-        ry="4.2"
+      <circle
+        cx="0"
+        cy="-0.5"
+        r="3.8"
         fill="none"
         stroke={theme.highlightColor}
         strokeWidth="0.5"
-        opacity="0.75"
+        opacity="0.8"
       />
 
       {/* Artisan plier curl stop highlight */}
       <circle
-        cx={sign * 5.0}
-        cy="-2.2"
+        cx={sign * 4.5}
+        cy="-2.0"
         r="1.2"
         fill={theme.highlightColor}
         opacity="0.8"

@@ -38,7 +38,7 @@ export interface TransparentPricingBreakdown {
   finishingChargesTotal: number;
   finalTotal: number;
   currency: string;
-  closureConfig: "single_chain" | "double_chain";
+  closureConfig: "single_chain" | "double_chain" | "no_hanging";
   metalFinish: "silver" | "gold";
   calculatedAt: string;
 }
@@ -89,7 +89,7 @@ export interface CalculatePricingParams {
   materials: PublicMaterial[];
   makingChargeConfig?: MakingChargeConfig | null;
   metalFinish?: "silver" | "gold";
-  closureConfig?: "single_chain" | "double_chain";
+  closureConfig?: "single_chain" | "double_chain" | "no_hanging";
   nodes: NodeSelectionItem[];
   selectedServiceCharges?: string[];
 }
@@ -174,22 +174,24 @@ export function calculateTransparentPricing(params: CalculatePricingParams): Tra
     isHardware: true,
   });
 
-  // Extension Chains: 2 for Double Chain, 1 for Single Chain
-  const chainQty = closureConfig === "double_chain" ? 2 : 1;
-  const chainData = resolveVariantData(hardwareSkus.extensionChain, materials);
-  hardwareItems.push({
-    materialId: chainData.material?.id || "mat-extension-chains",
-    materialName: chainData.material?.name || "Extension Chains",
-    materialType: "extension_chain",
-    variantSku: hardwareSkus.extensionChain,
-    variantName: `${metalFinish === "gold" ? "Gold" : "Silver"} 30mm Extension Chain`,
-    color: metalFinish === "gold" ? "Gold" : "Silver",
-    sizeLabel: "30mm",
-    unitPrice: chainData.unitPrice,
-    quantity: chainQty,
-    subtotal: chainData.unitPrice * chainQty,
-    isHardware: true,
-  });
+  // Extension Chains: 2 for Double Chain, 1 for Single Chain, 0 for No Hanging
+  const chainQty = closureConfig === "double_chain" ? 2 : closureConfig === "single_chain" ? 1 : 0;
+  if (chainQty > 0) {
+    const chainData = resolveVariantData(hardwareSkus.extensionChain, materials);
+    hardwareItems.push({
+      materialId: chainData.material?.id || "mat-extension-chains",
+      materialName: chainData.material?.name || "Extension Chains",
+      materialType: "extension_chain",
+      variantSku: hardwareSkus.extensionChain,
+      variantName: `${metalFinish === "gold" ? "Gold" : "Silver"} 30mm Extension Chain`,
+      color: metalFinish === "gold" ? "Gold" : "Silver",
+      sizeLabel: "30mm",
+      unitPrice: chainData.unitPrice,
+      quantity: chainQty,
+      subtotal: chainData.unitPrice * chainQty,
+      isHardware: true,
+    });
+  }
 
   // 1x Lobster Clasp
   const claspData = resolveVariantData(hardwareSkus.lobsterClasp, materials);
