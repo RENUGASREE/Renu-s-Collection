@@ -793,6 +793,7 @@ export interface WireTerminalLoopProps {
   y: number;
   finish: "silver" | "gold";
   curlDirection?: "left" | "right";
+  rotation?: number;
   className?: string;
 }
 
@@ -806,6 +807,7 @@ export const RealisticWireTerminalLoop: React.FC<WireTerminalLoopProps> = ({
   y,
   finish,
   curlDirection = "left",
+  rotation = 0,
   className = "",
 }) => {
   const theme = HARDWARE_THEMES[finish];
@@ -814,7 +816,7 @@ export const RealisticWireTerminalLoop: React.FC<WireTerminalLoopProps> = ({
   const sign = curlDirection === "left" ? -1 : 1;
 
   return (
-    <g transform={`translate(${x}, ${y})`} className={className} filter="url(#hardware-shadow)">
+    <g transform={`translate(${x}, ${y}) rotate(${rotation})`} className={className} filter="url(#hardware-shadow)">
       {/* Outer Eyelet Loop */}
       <ellipse
         cx={sign * 1.5}

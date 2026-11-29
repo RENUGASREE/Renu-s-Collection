@@ -42,6 +42,7 @@ export interface ResolvedCustomerHardware {
     x: number;
     y: number;
     rotationDeg: number;
+    side: "left" | "right";
   } | null;
   connections: Array<{
     id: string;
@@ -57,9 +58,8 @@ export interface ResolvedCustomerHardware {
 
 /**
  * Coordinate mapping from Admin Assembly (500x500 CAD) to Customer Preview Canvas (500x500).
- * Both canvases share the 500x500 ViewBox. This function safely maps the CAD component
- * coordinates into the visual customer canvas hierarchy, ensuring seamless alignment
- * with the circular wire strand and zero clipping.
+ * Preserves the Admin's node coordinates, rotations, and configurations by mapping the Admin CAD
+ * offsets relative to Admin endpoints onto the live Customer canvas arc endpoints.
  */
 export function resolveCustomerAssemblyHardware(
   assembly: IStudioAssemblyStructure | null,
@@ -69,29 +69,46 @@ export function resolveCustomerAssemblyHardware(
 ): ResolvedCustomerHardware {
   const isDerivedFromAdmin = Boolean(assembly && Array.isArray(assembly.nodes) && assembly.nodes.length > 0);
 
-  // 1. Endpoints: Use dynamic arc endpoints if provided, else Admin Assembly or defaults
+  // 1. Admin CAD Baseline Endpoints (Default CAD wire ends at 185, 395 and 315, 395)
+  const adminEpA = {
+    x: assembly?.endpointA?.x ?? 185,
+    y: assembly?.endpointA?.y ?? 395,
+  };
+  const adminEpB = {
+    x: assembly?.endpointB?.x ?? 315,
+    y: assembly?.endpointB?.y ?? 395,
+  };
+
+  // 2. Customer Canvas Live Arc Endpoints
   const arcLeft = arcEndpoints?.left;
   const arcRight = arcEndpoints?.right;
-  const epA = arcLeft ? { x: Math.round(arcLeft.x), y: Math.round(arcLeft.y) } :
-    assembly?.endpointA?.x ? { x: assembly.endpointA.x, y: Math.min(404, assembly.endpointA.y) } : { x: 185, y: 392 };
-  const epB = arcRight ? { x: Math.round(arcRight.x), y: Math.round(arcRight.y) } :
-    assembly?.endpointB?.x ? { x: assembly.endpointB.x, y: Math.min(404, assembly.endpointB.y) } : { x: 315, y: 392 };
+  const epA = arcLeft ? { x: Math.round(arcLeft.x), y: Math.round(arcLeft.y) } : adminEpA;
+  const epB = arcRight ? { x: Math.round(arcRight.x), y: Math.round(arcRight.y) } : adminEpB;
 
-  // Derived positions relative to arc endpoints
-  const connectorY = epA.y;        // Connector loop is at the arc endpoint
-  const jumpRingY = epA.y + 11;    // Jump ring hangs ~11px below endpoint
-  const chainStartY = epA.y + 17;  // Chain starts ~17px below endpoint
+  // Helpers to map Admin CAD coordinates onto Customer Canvas relative to active endpoints
+  const mapLeft = (adminX: number, adminY: number) => ({
+    x: Math.round(epA.x + (adminX - adminEpA.x)),
+    y: Math.round(epA.y + (adminY - adminEpA.y)),
+  });
 
-  // 2. Connectors from Admin Assembly
+  const mapRight = (adminX: number, adminY: number) => ({
+    x: Math.round(epB.x + (adminX - adminEpB.x)),
+    y: Math.round(epB.y + (adminY - adminEpB.y)),
+  });
+
+  // 3. Connectors (Loops on the wire tips)
   const rawConnA = assembly?.nodes.find((n) => n.id === "node-mx0nw2ig-2qjp" || (n.role === "connector" && n.x < 250));
-  const rawConnB = assembly?.nodes.find((n) => n.id === "node-mx0nx0og-0or0" || (n.role === "connector" && n.x > 250));
+  const rawConnB = assembly?.nodes.find((n) => n.id === "node-mx0nx0og-0or0" || (n.role === "connector" && n.x >= 250));
+
+  const connAPos = rawConnA ? mapLeft(rawConnA.x, rawConnA.y) : { x: epA.x, y: epA.y };
+  const connBPos = rawConnB ? mapRight(rawConnB.x, rawConnB.y) : { x: epB.x, y: epB.y };
 
   const connectorA: ResolvedHardwareNode = {
     id: rawConnA?.id || "node-conn-a",
     role: "connector",
     displayName: rawConnA?.displayName || "Connector Placement Slot A",
-    x: epA.x,
-    y: connectorY,
+    x: connAPos.x,
+    y: connAPos.y,
     rotationDeg: rawConnA?.rotationDeg || 0,
     variantSku: rawConnA?.variantSku,
   };
@@ -100,33 +117,153 @@ export function resolveCustomerAssemblyHardware(
     id: rawConnB?.id || "node-conn-b",
     role: "connector",
     displayName: rawConnB?.displayName || "Connector Placement Slot B",
-    x: epB.x,
-    y: connectorY,
+    x: connBPos.x,
+    y: connBPos.y,
     rotationDeg: rawConnB?.rotationDeg || 0,
     variantSku: rawConnB?.variantSku,
   };
 
-  // 3. Charm Slots from Admin Assembly
+  // 4. Jump Rings (Attached to the connector loops)
+  const rawJrA = assembly?.nodes.find((n) => n.id === "node-jr-a" || (n.role === "jump_ring" && n.x < 250));
+  const rawJrB = assembly?.nodes.find((n) => n.id === "node-jr-b" || (n.role === "jump_ring" && n.x >= 250));
+
+  const jrAPos = rawJrA ? mapLeft(rawJrA.x, rawJrA.y) : { x: epA.x, y: epA.y + 10 };
+  const jrBPos = rawJrB ? mapRight(rawJrB.x, rawJrB.y) : { x: epB.x, y: epB.y + 10 };
+
+  const jumpRingA: ResolvedHardwareNode = {
+    id: rawJrA?.id || "node-jr-a",
+    role: "jump_ring",
+    displayName: rawJrA?.displayName || "Jump Ring A",
+    x: jrAPos.x,
+    y: jrAPos.y,
+    rotationDeg: rawJrA?.rotationDeg ?? -12,
+    variantSku: rawJrA?.variantSku,
+  };
+
+  const jumpRingB: ResolvedHardwareNode = {
+    id: rawJrB?.id || "node-jr-b",
+    role: "jump_ring",
+    displayName: rawJrB?.displayName || "Jump Ring B",
+    x: jrBPos.x,
+    y: jrBPos.y,
+    rotationDeg: rawJrB?.rotationDeg ?? 12,
+    variantSku: rawJrB?.variantSku,
+  };
+
+  // 5. Extension Chains and Lobster Clasps
+  const extensionChains: ResolvedExtensionChain[] = [];
+  let directClasp: { id: string; x: number; y: number; rotationDeg: number; side: "left" | "right" } | null = null;
+
+  if (closureConfig === "double_chain") {
+    // DOUBLE EXTENSION CONFIGURATION:
+    // Lobster Clasp on LEFT side attached to Jump Ring A, positioned snug ("little top" at connector)
+    const rawClaspA = assembly?.nodes.find(
+      (n) => n.id === "node-clasp-a" || n.id === "node-clasp" || (n.role === "lobster_clasp" && n.x < 250)
+    ) || assembly?.nodes.find((n) => n.role === "lobster_clasp");
+
+    const claspPos = rawClaspA
+      ? mapLeft(rawClaspA.x, rawClaspA.y)
+      : { x: epA.x - 13, y: epA.y + 16 };
+
+    directClasp = {
+      id: rawClaspA?.id || "node-clasp-a",
+      x: claspPos.x,
+      y: claspPos.y,
+      rotationDeg: rawClaspA?.rotationDeg ?? 130,
+      side: "left",
+    };
+
+    // Extension Chain A (Left side)
+    const rawChainA = assembly?.nodes.find((n) => n.id === "node-chain-a" || (n.role === "extension_chain" && n.x < 250));
+    const chainAPos = rawChainA ? mapLeft(rawChainA.x, rawChainA.y) : { x: epA.x, y: epA.y + 16 };
+    const chainALenMm = rawChainA?.chainConfig?.lengthMm || 30;
+    const chainAHang = Math.max(68, chainALenMm * 2.3);
+
+    extensionChains.push({
+      id: rawChainA?.id || "node-chain-a",
+      nodeId: rawChainA?.id || "node-chain-a",
+      startX: chainAPos.x,
+      startY: chainAPos.y,
+      endX: chainAPos.x - 16,
+      endY: chainAPos.y + chainAHang,
+      lengthMm: chainALenMm,
+      curveDirection: "left",
+      endWithClasp: false,
+    });
+
+    // Extension Chain B (Right side)
+    const rawChainB = assembly?.nodes.find((n) => n.id === "node-chain-b" || (n.role === "extension_chain" && n.x >= 250));
+    const chainBPos = rawChainB ? mapRight(rawChainB.x, rawChainB.y) : { x: epB.x, y: epB.y + 16 };
+    const chainBLenMm = rawChainB?.chainConfig?.lengthMm || 30;
+    const chainBHang = Math.max(68, chainBLenMm * 2.3);
+
+    extensionChains.push({
+      id: rawChainB?.id || "node-chain-b",
+      nodeId: rawChainB?.id || "node-chain-b",
+      startX: chainBPos.x,
+      startY: chainBPos.y,
+      endX: chainBPos.x + 16,
+      endY: chainBPos.y + chainBHang,
+      lengthMm: chainBLenMm,
+      curveDirection: "right",
+      endWithClasp: false,
+    });
+  } else {
+    // SINGLE EXTENSION CONFIGURATION:
+    // Left side: Extension Chain A with charm at the end
+    // Right side: Lobster Clasp attached directly to Jump Ring B ("in right side only at end point we will have lobster hook attached to connector")
+    const rawChainA = assembly?.nodes.find((n) => n.id === "node-chain-a" || (n.role === "extension_chain" && n.x < 250));
+    const chainAPos = rawChainA ? mapLeft(rawChainA.x, rawChainA.y) : { x: epA.x, y: epA.y + 16 };
+    const chainALenMm = rawChainA?.chainConfig?.lengthMm || 30;
+    const chainAHang = Math.max(68, chainALenMm * 2.3);
+
+    extensionChains.push({
+      id: rawChainA?.id || "node-chain-a",
+      nodeId: rawChainA?.id || "node-chain-a",
+      startX: chainAPos.x,
+      startY: chainAPos.y,
+      endX: chainAPos.x - 16,
+      endY: chainAPos.y + chainAHang,
+      lengthMm: chainALenMm,
+      curveDirection: "left",
+      endWithClasp: false,
+    });
+
+    // Lobster Clasp on RIGHT side at Endpoint B
+    const rawClaspB = assembly?.nodes.find(
+      (n) => n.id === "node-clasp-b" || n.id === "node-clasp" || (n.role === "lobster_clasp" && n.x >= 250)
+    ) || assembly?.nodes.find((n) => n.role === "lobster_clasp");
+
+    const claspPos = rawClaspB
+      ? mapRight(rawClaspB.x, rawClaspB.y)
+      : { x: epB.x + 13, y: epB.y + 16 };
+
+    directClasp = {
+      id: rawClaspB?.id || "node-clasp-b",
+      x: claspPos.x,
+      y: claspPos.y,
+      rotationDeg: rawClaspB?.rotationDeg ?? 230,
+      side: "right",
+    };
+  }
+
+  // 6. Charm Slots (Positioned at chain terminal ends)
   const rawCharmA = assembly?.nodes.find(
     (n) => n.id === "node-charm-slot-a" || n.id === "node-mx1osft6-vvk1" || (n.role === "charm" && n.x < 250)
   );
   const rawCharmB = assembly?.nodes.find(
-    (n) => n.id === "node-charm-slot-b" || n.id === "node-mx0nxi2x-65ev" || (n.role === "charm" && n.x > 250)
+    (n) => n.id === "node-charm-slot-b" || n.id === "node-mx0nxi2x-65ev" || (n.role === "charm" && n.x >= 250)
   );
 
-  const hasAdminCharmSlotA = Boolean(rawCharmA);
-  const hasAdminCharmSlotB = closureConfig === "single_chain" ? false : Boolean(rawCharmB);
-  const adminCharmPositionsCount = (hasAdminCharmSlotA ? 1 : 0) + (hasAdminCharmSlotB ? 1 : 0);
+  const leftChain = extensionChains[0];
+  const rightChain = closureConfig === "double_chain" ? extensionChains[1] : undefined;
 
-  // Charm slots hang at extension chain terminal ends
-  // Compute chain end Y first (approximated from chain startY + hang)
-  const chainAEndY = chainStartY + Math.max(68, 30 * 2.3);
   const charmSlotA: ResolvedHardwareNode = {
     id: rawCharmA?.id || "node-charm-slot-a",
     role: "charm",
     displayName: rawCharmA?.displayName || "Left Chain Charm Slot",
-    x: epA.x - 16,  // Chain curves left by 16px
-    y: chainAEndY + 8,
+    x: leftChain ? leftChain.endX : epA.x - 16,
+    y: leftChain ? leftChain.endY + 6 : epA.y + 88,
     rotationDeg: rawCharmA?.rotationDeg || 0,
     variantSku: rawCharmA?.variantSku,
   };
@@ -135,111 +272,17 @@ export function resolveCustomerAssemblyHardware(
     id: rawCharmB?.id || "node-mx0nxi2x-65ev",
     role: "charm",
     displayName: rawCharmB?.displayName || "Right Chain Charm Slot",
-    x: epB.x + 16,  // Chain curves right by 16px
-    y: chainAEndY + 8,
+    x: rightChain ? rightChain.endX : epB.x + 16,
+    y: rightChain ? rightChain.endY + 6 : epB.y + 88,
     rotationDeg: rawCharmB?.rotationDeg || 0,
     variantSku: rawCharmB?.variantSku,
   };
 
-  // 4. Jump Rings from Admin Assembly
-  const rawJrA = assembly?.nodes.find((n) => n.id === "node-jr-a" || (n.role === "jump_ring" && n.x < 250));
-  const rawJrB = assembly?.nodes.find((n) => n.id === "node-jr-b" || (n.role === "jump_ring" && n.x > 250));
+  const hasAdminCharmSlotA = true;
+  const hasAdminCharmSlotB = closureConfig === "double_chain";
+  const adminCharmPositionsCount = closureConfig === "double_chain" ? 2 : 1;
 
-  const jumpRingA: ResolvedHardwareNode = {
-    id: rawJrA?.id || "node-jr-a",
-    role: "jump_ring",
-    displayName: rawJrA?.displayName || "Jump Ring A",
-    x: epA.x,
-    y: jumpRingY,
-    rotationDeg: rawJrA?.rotationDeg || -12,
-    variantSku: rawJrA?.variantSku,
-  };
-
-  const jumpRingB: ResolvedHardwareNode = {
-    id: rawJrB?.id || "node-jr-b",
-    role: "jump_ring",
-    displayName: rawJrB?.displayName || "Jump Ring B",
-    x: epB.x,
-    y: jumpRingY,
-    rotationDeg: rawJrB?.rotationDeg || 12,
-    variantSku: rawJrB?.variantSku,
-  };
-
-  // 5. Closure-Specific Extension Chains and Lobster Clasps
-  const extensionChains: ResolvedExtensionChain[] = [];
-  let directClasp: { id: string; x: number; y: number; rotationDeg: number } | null = null;
-
-  // Find lobster clasp at Left Endpoint A
-  const rawClaspA = assembly?.nodes.find(
-    (n) => n.id === "node-clasp-a" || n.id === "node-clasp" || (n.role === "lobster_clasp" && n.x < 250)
-  );
-
-  // Lobster hook is placed at the left side endpoint with a connector for BOTH double and single configurations
-  directClasp = {
-    id: rawClaspA?.id || "node-clasp-a",
-    x: epA.x - 5,
-    y: epA.y + 40,
-    rotationDeg: rawClaspA?.rotationDeg || 125,
-  };
-
-  if (closureConfig === "double_chain") {
-    // Double Extension Chain: Both endpoints have a 30mm chain; Charms hang at the end of each chain
-    const rawChainA = assembly?.nodes.find((n) => n.id === "node-chain-a" || (n.role === "extension_chain" && n.x < 250));
-    const rawChainB = assembly?.nodes.find((n) => n.id === "node-chain-b" || (n.role === "extension_chain" && n.x > 250));
-
-    const chainAStartX = epA.x;
-    const chainALenMm = rawChainA?.chainConfig?.lengthMm || 30;
-    const chainAHang = Math.max(68, chainALenMm * 2.3);
-
-    extensionChains.push({
-      id: rawChainA?.id || "node-chain-a",
-      nodeId: rawChainA?.id || "node-chain-a",
-      startX: chainAStartX,
-      startY: chainStartY,
-      endX: chainAStartX + (-1) * 16,
-      endY: chainStartY + chainAHang,
-      lengthMm: chainALenMm,
-      curveDirection: "left",
-      endWithClasp: false,
-    });
-
-    const chainBStartX = epB.x;
-    const chainBLenMm = rawChainB?.chainConfig?.lengthMm || 30;
-    const chainBHang = Math.max(68, chainBLenMm * 2.3);
-
-    extensionChains.push({
-      id: rawChainB?.id || "node-chain-b",
-      nodeId: rawChainB?.id || "node-chain-b",
-      startX: chainBStartX,
-      startY: chainStartY,
-      endX: chainBStartX + 1 * 16,
-      endY: chainStartY + chainBHang,
-      lengthMm: chainBLenMm,
-      curveDirection: "right",
-      endWithClasp: false,
-    });
-  } else {
-    // Single Extension Chain: Left endpoint has 30mm chain; Right endpoint is catch jump ring
-    const rawChainA = assembly?.nodes.find((n) => n.id === "node-chain-a" || (n.role === "extension_chain" && n.x < 250));
-
-    const chainAStartX = epA.x;
-    const chainALenMm = rawChainA?.chainConfig?.lengthMm || 30;
-    const chainAHang = Math.max(68, chainALenMm * 2.3);
-
-    extensionChains.push({
-      id: rawChainA?.id || "node-chain-a",
-      nodeId: rawChainA?.id || "node-chain-a",
-      startX: chainAStartX,
-      startY: chainStartY,
-      endX: chainAStartX + (-1) * 16,
-      endY: chainStartY + chainAHang,
-      lengthMm: chainALenMm,
-      curveDirection: "left",
-      endWithClasp: false,
-    });
-  }
-
-  // Structural Connections: Derived from Admin Assembly or canonically resolved for selected closure
+  // 7. Physical Connections
   let connections: Array<{
     id: string;
     fromNodeId: string;
@@ -263,11 +306,11 @@ export function resolveCustomerAssemblyHardware(
     connections = [
       { id: "conn-mw-to-conn-a", fromNodeId: "node-mx0nv47u-k75e", toNodeId: connectorA.id, type: "endpoint_to_connector" },
       { id: "conn-conn-a-to-jr-a", fromNodeId: connectorA.id, toNodeId: jumpRingA.id, type: "connector_to_jumpring" },
-      { id: "conn-jr-a-to-clasp-a", fromNodeId: jumpRingA.id, toNodeId: directClasp!.id, type: "jumpring_to_clasp" },
       { id: "conn-jr-a-to-chain-a", fromNodeId: jumpRingA.id, toNodeId: "node-chain-a", type: "jumpring_to_chain" },
       { id: "conn-chain-a-to-charm-a", fromNodeId: "node-chain-a", toNodeId: charmSlotA.id, type: "chain_to_charm" },
       { id: "conn-mw-to-conn-b", fromNodeId: "node-mx0nv47u-k75e", toNodeId: connectorB.id, type: "endpoint_to_connector" },
       { id: "conn-conn-b-to-jr-b", fromNodeId: connectorB.id, toNodeId: jumpRingB.id, type: "connector_to_jumpring" },
+      { id: "conn-jr-b-to-clasp-b", fromNodeId: jumpRingB.id, toNodeId: directClasp!.id, type: "jumpring_to_clasp" },
     ];
   }
 
@@ -284,7 +327,7 @@ export function resolveCustomerAssemblyHardware(
     directClasp,
     connections,
     isDerivedFromAdmin,
-    adminCharmPositionsCount: adminCharmPositionsCount > 0 ? adminCharmPositionsCount : (closureConfig === "single_chain" ? 1 : 2),
+    adminCharmPositionsCount,
     hasAdminCharmSlotA,
     hasAdminCharmSlotB,
   };

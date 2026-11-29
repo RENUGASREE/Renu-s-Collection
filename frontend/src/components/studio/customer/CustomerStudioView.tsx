@@ -390,6 +390,13 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
 
     // If under limit, add new charm
     if (charms.length < maxCharmsAllowed) {
+      const isDouble = closureConfig === "double_chain";
+      const minOptIndex = isDouble ? 2 : 1;
+      const isOptional = charms.length >= minOptIndex;
+      const assignedSlot = isOptional
+        ? (focusedSlotIndex !== null ? focusedSlotIndex : Math.floor(slots.length / 2))
+        : undefined;
+
       const newCharm: CustomerCharmSelection = {
         id: `charm-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
         materialId: material.id,
@@ -398,11 +405,14 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
         color: variant.color,
         finish: variant.finish,
         price,
+        slotIndex: assignedSlot,
       };
       setCharms((prev) => [...prev, newCharm]);
       toast({
         title: "Charm Attached",
-        description: `Added ${charmName} (${charms.length + 1} of ${maxCharmsAllowed} charms).`,
+        description: isOptional
+          ? `Attached ${charmName} to Bead #${(assignedSlot ?? 0) + 1}. Click any bead to move its position.`
+          : `Added ${charmName} to extension chain (${charms.length + 1} of ${maxCharmsAllowed} charms).`,
       });
       return;
     }
@@ -502,6 +512,26 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
 
   // Handle slot clicking
   const handleSlotClick = (index: number) => {
+    // If an optional charm is focused, clicking a bead slot re-attaches that charm to this bead
+    if (focusedCharmId) {
+      const isDouble = closureConfig === "double_chain";
+      const minOptIndex = isDouble ? 2 : 1;
+      const charmIdx = charms.findIndex((c) => c.id === focusedCharmId);
+      if (charmIdx >= minOptIndex) {
+        setCharms((prev) => {
+          const next = [...prev];
+          next[charmIdx] = { ...next[charmIdx], slotIndex: index };
+          return next;
+        });
+        toast({
+          title: "Charm Moved",
+          description: `Attached ${charms[charmIdx].name} to Bead #${index + 1}.`,
+        });
+        setFocusedCharmId(null);
+        setFocusedSlotIndex(index);
+        return;
+      }
+    }
     setFocusedSlotIndex((prev) => (prev === index ? null : index));
     setFocusedCharmId(null);
   };

@@ -33,6 +33,7 @@ export interface CustomerCharmSelection {
   color?: string;
   finish?: string;
   price: number;
+  slotIndex?: number | null;
 }
 
 export interface CircularWireCanvasProps {
@@ -96,17 +97,19 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     return WIRE_RADIUS * Math.sin(halfStepRad) * 0.95;
   }, [WIRE_RADIUS, halfStepRad]);
 
-  // Wire arc endpoints (120° and 60° on the circle)
+  // Wire arc endpoints: 128° (left) and 52° (right) on the circle.
+  // Extending beyond the 120°..60° bead span ensures the wire terminal loops and connectors
+  // protrude visibly beyond the end beads with zero occlusion.
   const arcEndpointLeft = useMemo(() => ({
-    x: CENTER_X + WIRE_RADIUS * Math.cos((120 * Math.PI) / 180),
-    y: CENTER_Y + WIRE_RADIUS * Math.sin((120 * Math.PI) / 180),
+    x: CENTER_X + WIRE_RADIUS * Math.cos((128 * Math.PI) / 180),
+    y: CENTER_Y + WIRE_RADIUS * Math.sin((128 * Math.PI) / 180),
   }), [WIRE_RADIUS]);
   const arcEndpointRight = useMemo(() => ({
-    x: CENTER_X + WIRE_RADIUS * Math.cos((60 * Math.PI) / 180),
-    y: CENTER_Y + WIRE_RADIUS * Math.sin((60 * Math.PI) / 180),
+    x: CENTER_X + WIRE_RADIUS * Math.cos((52 * Math.PI) / 180),
+    y: CENTER_Y + WIRE_RADIUS * Math.sin((52 * Math.PI) / 180),
   }), [WIRE_RADIUS]);
 
-  // Wire arc SVG path (dynamic radius)
+  // Wire arc SVG path (dynamic radius spanning 128° clockwise to 52°)
   const wireArcPath = useMemo(() => {
     const lx = Math.round(arcEndpointLeft.x);
     const ly = Math.round(arcEndpointLeft.y);
@@ -267,7 +270,9 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     );
   }, [assemblyStructure, closureConfig, metalFinish, arcEndpointLeft, arcEndpointRight]);
 
-  // Multi-charm layout positions: charms attach at extension chain terminal ends via jump ring
+  // Multi-charm layout positions:
+  // - Double chain: Charm 0 at Left Chain End, Charm 1 at Right Chain End, Charm 2 (optional) at user-selected bead slot
+  // - Single chain: Charm 0 at Left Chain End, Charm 1 & 2 (optional) at user-selected bead slots
   const charmLayouts = useMemo(() => {
     const count = charms.length;
     if (count === 0) return [];
@@ -278,27 +283,39 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     // Chain end positions (where charms attach)
     const leftChainEnd = chains.length > 0
       ? { x: chains[0].endX, y: chains[0].endY }
-      : { x: arcEndpointLeft.x - 16, y: arcEndpointLeft.y + 85 };
+      : { x: Math.round(arcEndpointLeft.x) - 16, y: Math.round(arcEndpointLeft.y) + 85 };
     const rightChainEnd = chains.length > 1
       ? { x: chains[1].endX, y: chains[1].endY }
-      : { x: arcEndpointRight.x + 16, y: arcEndpointRight.y + 85 };
+      : { x: Math.round(arcEndpointRight.x) + 16, y: Math.round(arcEndpointRight.y) + 85 };
 
-    // Default free-position: center bottom of canvas
-    const freePos = { x: CENTER_X, y: Math.max(leftChainEnd.y, rightChainEnd.y) + 10 };
+    // Helper for optional charms attached to bead positions
+    const getOptionalCharmPos = (charm: CustomerCharmSelection, fallbackSlotIdx: number) => {
+      const slotIdx = (typeof charm.slotIndex === "number" && charm.slotIndex >= 0 && charm.slotIndex < totalSlots)
+        ? charm.slotIndex
+        : fallbackSlotIdx;
+      const slotPos = slotPositions[slotIdx] || slotPositions[Math.floor(totalSlots / 2)];
+      return {
+        bailX: slotPos.x,
+        bailY: slotPos.y,
+        charmX: slotPos.x,
+        charmY: slotPos.y + beadRadius + 18,
+        slotName: `Bead #${slotIdx + 1} Accent Charm`,
+      };
+    };
+
+    const layouts: Array<{
+      charm: CustomerCharmSelection;
+      slotId: string;
+      slotName: string;
+      bailX: number;
+      bailY: number;
+      charmX: number;
+      charmY: number;
+      isTiered: boolean;
+    }> = [];
 
     if (isDouble) {
-      // Double chain: charm 0 at left chain end, charm 1 at right chain end, charm 2 optional free
-      const layouts: Array<{
-        charm: CustomerCharmSelection;
-        slotId: string;
-        slotName: string;
-        bailX: number;
-        bailY: number;
-        charmX: number;
-        charmY: number;
-        isTiered: boolean;
-      }> = [];
-
+      // 1. Primary Left Chain Charm
       if (count >= 1) {
         layouts.push({
           charm: charms[0],
@@ -311,6 +328,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
           isTiered: false,
         });
       }
+      // 2. Primary Right Chain Charm
       if (count >= 2) {
         layouts.push({
           charm: charms[1],
@@ -323,32 +341,23 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
           isTiered: false,
         });
       }
+      // 3. Optional 3rd Charm: Attached to customer's chosen bead position
       if (count >= 3) {
+        const opt = getOptionalCharmPos(charms[2], Math.floor(totalSlots / 2));
         layouts.push({
           charm: charms[2],
-          slotId: "node-charm-free",
-          slotName: "Optional Free Charm",
-          bailX: freePos.x,
-          bailY: freePos.y,
-          charmX: freePos.x,
-          charmY: freePos.y + 18,
+          slotId: "node-charm-optional-3",
+          slotName: opt.slotName,
+          bailX: opt.bailX,
+          bailY: opt.bailY,
+          charmX: opt.charmX,
+          charmY: opt.charmY,
           isTiered: true,
         });
       }
-      return layouts;
     } else {
-      // Single chain: charm 0 at left chain end, charm 1 & 2 optional free
-      const layouts: Array<{
-        charm: CustomerCharmSelection;
-        slotId: string;
-        slotName: string;
-        bailX: number;
-        bailY: number;
-        charmX: number;
-        charmY: number;
-        isTiered: boolean;
-      }> = [];
-
+      // Single Chain Configuration:
+      // 1. Primary Left Chain Charm
       if (count >= 1) {
         layouts.push({
           charm: charms[0],
@@ -361,33 +370,38 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
           isTiered: false,
         });
       }
+      // 2. Optional 2nd Charm: Attached to customer's chosen bead position
       if (count >= 2) {
+        const opt = getOptionalCharmPos(charms[1], Math.floor(totalSlots / 2));
         layouts.push({
           charm: charms[1],
-          slotId: "node-charm-free-1",
-          slotName: "Optional Free Charm",
-          bailX: freePos.x,
-          bailY: freePos.y,
-          charmX: freePos.x,
-          charmY: freePos.y + 18,
+          slotId: "node-charm-optional-2",
+          slotName: opt.slotName,
+          bailX: opt.bailX,
+          bailY: opt.bailY,
+          charmX: opt.charmX,
+          charmY: opt.charmY,
           isTiered: true,
         });
       }
+      // 3. Optional 3rd Charm: Attached to customer's chosen bead position
       if (count >= 3) {
+        const opt = getOptionalCharmPos(charms[2], Math.max(0, Math.floor(totalSlots * 0.25)));
         layouts.push({
           charm: charms[2],
-          slotId: "node-charm-free-2",
-          slotName: "Optional Free Charm",
-          bailX: freePos.x - 44,
-          bailY: freePos.y,
-          charmX: freePos.x - 44,
-          charmY: freePos.y + 18,
+          slotId: "node-charm-optional-3",
+          slotName: opt.slotName,
+          bailX: opt.bailX,
+          bailY: opt.bailY,
+          charmX: opt.charmX,
+          charmY: opt.charmY,
           isTiered: true,
         });
       }
-      return layouts;
     }
-  }, [charms, resolvedHardware, closureConfig, arcEndpointLeft, arcEndpointRight]);
+
+    return layouts;
+  }, [charms, resolvedHardware, closureConfig, arcEndpointLeft, arcEndpointRight, slotPositions, totalSlots, beadRadius]);
 
   return (
     <div className="relative w-full h-full flex flex-col items-center justify-center select-none">
@@ -474,16 +488,18 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
 
           {/* 2. REALISTIC MEMORY WIRE ENDPOINT LOOPS (Positioned at dynamic arc endpoints) */}
           <RealisticWireTerminalLoop
-            x={Math.round(arcEndpointLeft.x)}
-            y={Math.round(arcEndpointLeft.y)}
+            x={resolvedHardware.connectorA.x}
+            y={resolvedHardware.connectorA.y}
             finish={metalFinish}
             curlDirection="left"
+            rotation={resolvedHardware.connectorA.rotationDeg}
           />
           <RealisticWireTerminalLoop
-            x={Math.round(arcEndpointRight.x)}
-            y={Math.round(arcEndpointRight.y)}
+            x={resolvedHardware.connectorB.x}
+            y={resolvedHardware.connectorB.y}
             finish={metalFinish}
             curlDirection="right"
+            rotation={resolvedHardware.connectorB.rotationDeg}
           />
 
           {/* 3. REALISTIC CLOSURE HARDWARE (Driven by Admin Assembly Jump Rings, Chains & Clasp) */}
@@ -862,10 +878,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                     </>
                   )}
                   {charms.length === 1 && (
-                    <CharmSlotButton tx={rightEnd.x} ty={rightEnd.y} label={`+ Charm (Right Chain, 2/${maxCharmsAllowed})`} />
-                  )}
-                  {charms.length === 2 && maxCharmsAllowed > 2 && (
-                    <CharmSlotButton tx={CENTER_X} ty={freeY} label={`+ Optional Charm (3/${maxCharmsAllowed})`} />
+                    <CharmSlotButton tx={rightEnd.x} ty={rightEnd.y} label="+ Charm (Right Chain)" />
                   )}
                 </>
               );
@@ -874,12 +887,6 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                 <>
                   {charms.length === 0 && (
                     <CharmSlotButton tx={leftEnd.x} ty={leftEnd.y} label="+ Charm (Left Chain)" />
-                  )}
-                  {charms.length === 1 && maxCharmsAllowed > 1 && (
-                    <CharmSlotButton tx={CENTER_X} ty={freeY} label={`+ Optional Charm (2/${maxCharmsAllowed})`} />
-                  )}
-                  {charms.length === 2 && maxCharmsAllowed > 2 && (
-                    <CharmSlotButton tx={CENTER_X - 44} ty={freeY} label={`+ Optional Charm (3/${maxCharmsAllowed})`} />
                   )}
                 </>
               );
