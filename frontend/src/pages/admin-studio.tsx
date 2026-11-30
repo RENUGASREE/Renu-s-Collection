@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getAssetUrl } from "@/lib/queryClient";
 import { BaseDesignCanvasEditor } from "@/components/studio/admin/BaseDesignCanvasEditor";
-import { fetchBaseDesigns, createBaseDesign, deleteBaseDesign } from "@/lib/studio/baseDesignApi";
+import { fetchBaseDesigns, fetchBaseDesign, createBaseDesign, deleteBaseDesign } from "@/lib/studio/baseDesignApi";
 import type { IBaseDesign, IBaseDesignComplete } from "@/types/baseDesign.types";
 import {
   fetchJewelleryTypesReadiness,
