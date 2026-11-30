@@ -382,7 +382,7 @@ const memoryWireAssemblies = [
   {
     name: 'Memory Wire - No Hanging (Direct Clasp)',
     closure_config: 'no_hanging',
-    description: 'Memory wire with end loops, connectors, jump rings, direct lobster clasp, no extension chains. Charm attached to connector.',
+    description: 'Memory wire with end loops, connectors. Left side: connector + jump ring + lobster clasp. Right side: connector + charm. No extension chains.',
     nodes: [
       {
         id: 'node-mw-base',
@@ -399,7 +399,7 @@ const memoryWireAssemblies = [
       {
         id: 'node-connector-a',
         role: 'connector',
-        displayName: 'Connector Loop A (Left End)',
+        displayName: 'Connector Loop A (Left End - with Clasp)',
         x: 185,
         y: 395,
         width: 16,
@@ -411,7 +411,7 @@ const memoryWireAssemblies = [
       {
         id: 'node-connector-b',
         role: 'connector',
-        displayName: 'Connector Loop B (Right End)',
+        displayName: 'Connector Loop B (Right End - with Charm)',
         x: 315,
         y: 395,
         width: 16,
@@ -423,20 +423,8 @@ const memoryWireAssemblies = [
       {
         id: 'node-jr-a',
         role: 'jump_ring',
-        displayName: 'Jump Ring A (Catch Ring)',
+        displayName: 'Jump Ring A (Left - for Clasp)',
         x: 185,
-        y: 405,
-        width: 14,
-        height: 14,
-        rotationDeg: 0,
-        zIndex: 10,
-        visible: true,
-      },
-      {
-        id: 'node-jr-b',
-        role: 'jump_ring',
-        displayName: 'Jump Ring B (Catch Ring)',
-        x: 315,
         y: 405,
         width: 14,
         height: 14,
@@ -447,9 +435,9 @@ const memoryWireAssemblies = [
       {
         id: 'node-clasp',
         role: 'lobster_clasp',
-        displayName: 'Lobster Clasp (Direct)',
-        x: 250,
-        y: 412,
+        displayName: 'Lobster Clasp (Left Side)',
+        x: 185,
+        y: 425,
         width: 24,
         height: 36,
         rotationDeg: 0,
@@ -459,8 +447,8 @@ const memoryWireAssemblies = [
       {
         id: 'node-charm-slot',
         role: 'charm',
-        displayName: 'Charm Slot (Attached to Connector)',
-        x: 185,
+        displayName: 'Charm Slot (Right Side - Attached to Connector)',
+        x: 315,
         y: 475,
         width: 32,
         height: 32,
@@ -495,20 +483,8 @@ const memoryWireAssemblies = [
         connectionType: 'endpoint_to_connector',
       },
       {
-        id: 'conn-conn-b-to-jr-b',
+        id: 'conn-connector-b-to-charm',
         fromNodeId: 'node-connector-b',
-        toNodeId: 'node-jr-b',
-        connectionType: 'connector_to_jumpring',
-      },
-      {
-        id: 'conn-jr-b-to-clasp',
-        fromNodeId: 'node-jr-b',
-        toNodeId: 'node-clasp',
-        connectionType: 'jumpring_to_clasp',
-      },
-      {
-        id: 'conn-connector-to-charm',
-        fromNodeId: 'node-connector-a',
         toNodeId: 'node-charm-slot',
         connectionType: 'interlocking',
       },

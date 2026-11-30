@@ -355,13 +355,22 @@ export function resolveCustomerAssemblyHardware(
     ];
   } else {
     // No hanging connections
-    connections = [
-      { id: "conn-mw-to-conn-a", fromNodeId: "node-mx0nv47u-k75e", toNodeId: connectorA.id, type: "endpoint_to_connector" },
-      ...(directClasp ? [{ id: "conn-conn-a-to-jr-a", fromNodeId: connectorA.id, toNodeId: jumpRingA.id, type: "connector_to_jumpring" }] : []),
-      { id: "conn-mw-to-conn-b", fromNodeId: "node-mx0nv47u-k75e", toNodeId: connectorB.id, type: "endpoint_to_connector" },
-      ...(directClasp ? [{ id: "conn-conn-b-to-jr-b", fromNodeId: connectorB.id, toNodeId: jumpRingB.id, type: "connector_to_jumpring" }] : []),
-      ...(directClasp ? [{ id: "conn-jr-b-to-clasp-b", fromNodeId: jumpRingB.id, toNodeId: directClasp.id, type: "jumpring_to_clasp" }] : []),
-    ];
+    // Memory Wire: Left side has clasp, Right side has charm
+    // Elastic Thread: Bottom connector with charm, no clasp
+    if (isElasticThread) {
+      connections = [
+        { id: "conn-base-to-connector", fromNodeId: "node-elastic-base", toNodeId: connectorA.id, type: "endpoint_to_connector" },
+        { id: "conn-connector-to-charm", fromNodeId: connectorA.id, toNodeId: charmSlotA.id, type: "interlocking" },
+      ];
+    } else {
+      connections = [
+        { id: "conn-mw-to-conn-a", fromNodeId: "node-mx0nv47u-k75e", toNodeId: connectorA.id, type: "endpoint_to_connector" },
+        ...(directClasp ? [{ id: "conn-conn-a-to-jr-a", fromNodeId: connectorA.id, toNodeId: jumpRingA.id, type: "connector_to_jumpring" }] : []),
+        ...(directClasp ? [{ id: "conn-jr-a-to-clasp", fromNodeId: jumpRingA.id, toNodeId: directClasp.id, type: "jumpring_to_clasp" }] : []),
+        { id: "conn-mw-to-conn-b", fromNodeId: "node-mx0nv47u-k75e", toNodeId: connectorB.id, type: "endpoint_to_connector" },
+        { id: "conn-conn-b-to-charm", fromNodeId: connectorB.id, toNodeId: charmSlotB.id, type: "interlocking" },
+      ];
+    }
   }
 
   return {
