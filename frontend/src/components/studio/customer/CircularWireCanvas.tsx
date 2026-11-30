@@ -677,24 +677,29 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
           )}
 
           {/* 3. REALISTIC CLOSURE HARDWARE (Driven by Admin Assembly Jump Rings, Chains & Clasp) */}
-          <RealisticJumpRing
-            x={resolvedHardware.jumpRingA.x}
-            y={resolvedHardware.jumpRingA.y}
-            finish={metalFinish}
-            outerRadius={5.8}
-            innerRadius={3.6}
-            rotation={resolvedHardware.jumpRingA.rotationDeg}
-            hasSeam={true}
-          />
-          <RealisticJumpRing
-            x={resolvedHardware.jumpRingB.x}
-            y={resolvedHardware.jumpRingB.y}
-            finish={metalFinish}
-            outerRadius={5.8}
-            innerRadius={3.6}
-            rotation={resolvedHardware.jumpRingB.rotationDeg}
-            hasSeam={true}
-          />
+          {/* Only render jump rings for Memory Wire - Elastic Thread has no jump rings */}
+          {!isElasticThread && (
+            <>
+              <RealisticJumpRing
+                x={resolvedHardware.jumpRingA.x}
+                y={resolvedHardware.jumpRingA.y}
+                finish={metalFinish}
+                outerRadius={5.8}
+                innerRadius={3.6}
+                rotation={resolvedHardware.jumpRingA.rotationDeg}
+                hasSeam={true}
+              />
+              <RealisticJumpRing
+                x={resolvedHardware.jumpRingB.x}
+                y={resolvedHardware.jumpRingB.y}
+                finish={metalFinish}
+                outerRadius={5.8}
+                innerRadius={3.6}
+                rotation={resolvedHardware.jumpRingB.rotationDeg}
+                hasSeam={true}
+              />
+            </>
+          )}
 
           {/* Extension Chains derived from Assembly Structure */}
           {resolvedHardware.extensionChains.map((chain, chainIdx) => (

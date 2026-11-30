@@ -98,8 +98,16 @@ export function resolveCustomerAssemblyHardware(
   });
 
   // 3. Connectors (Loops on the wire tips)
-  const rawConnA = assembly?.nodes.find((n) => n.id === "node-mx0nw2ig-2qjp" || (n.role === "connector" && n.x < 250));
-  const rawConnB = assembly?.nodes.find((n) => n.id === "node-mx0nx0og-0or0" || (n.role === "connector" && n.x >= 250));
+  // For Elastic Thread: use bottom connector
+  // For Memory Wire: use left/right connectors
+  let rawConnA, rawConnB;
+  if (isElasticThread) {
+    rawConnA = assembly?.nodes.find((n) => n.role === "connector");
+    rawConnB = rawConnA; // Elastic Thread has single bottom connector
+  } else {
+    rawConnA = assembly?.nodes.find((n) => n.id === "node-mx0nw2ig-2qjp" || (n.role === "connector" && n.x < 250));
+    rawConnB = assembly?.nodes.find((n) => n.id === "node-mx0nx0og-0or0" || (n.role === "connector" && n.x >= 250));
+  }
 
   const connAPos = rawConnA ? mapLeft(rawConnA.x, rawConnA.y) : { x: epA.x, y: epA.y };
   const connBPos = rawConnB ? mapRight(rawConnB.x, rawConnB.y) : { x: epB.x, y: epB.y };
@@ -125,14 +133,19 @@ export function resolveCustomerAssemblyHardware(
   };
 
   // 4. Jump Rings (Attached to the connector loops)
-  const rawJrA = assembly?.nodes.find((n) => n.id === "node-jr-a" || (n.role === "jump_ring" && n.x < 250));
-  const rawJrB = assembly?.nodes.find((n) => n.id === "node-jr-b" || (n.role === "jump_ring" && n.x >= 250));
+  // Elastic Thread has no jump rings
+  // Memory Wire has jump rings on both sides
+  let rawJrA, rawJrB;
+  if (!isElasticThread) {
+    rawJrA = assembly?.nodes.find((n) => n.id === "node-jr-a" || (n.role === "jump_ring" && n.x < 250));
+    rawJrB = assembly?.nodes.find((n) => n.id === "node-jr-b" || (n.role === "jump_ring" && n.x >= 250));
+  }
 
   const jrAPos = rawJrA ? mapLeft(rawJrA.x, rawJrA.y) : { x: epA.x, y: epA.y + 10 };
   const jrBPos = rawJrB ? mapRight(rawJrB.x, rawJrB.y) : { x: epB.x, y: epB.y + 10 };
 
   const jumpRingA: ResolvedHardwareNode = {
-    id: rawJrA?.id || "node-jr-a",
+    id: rawJrA?.id || (isElasticThread ? "node-jr-elastic" : "node-jr-a"),
     role: "jump_ring",
     displayName: rawJrA?.displayName || "Jump Ring A",
     x: jrAPos.x,
@@ -142,7 +155,7 @@ export function resolveCustomerAssemblyHardware(
   };
 
   const jumpRingB: ResolvedHardwareNode = {
-    id: rawJrB?.id || "node-jr-b",
+    id: rawJrB?.id || (isElasticThread ? "node-jr-elastic" : "node-jr-b"),
     role: "jump_ring",
     displayName: rawJrB?.displayName || "Jump Ring B",
     x: jrBPos.x,
