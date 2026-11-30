@@ -1013,6 +1013,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
 
           {/* 6. MULTI-CHARM BALANCED HANGING ARRANGEMENT (UP TO 3 CHARMS) */}
           {charmLayouts.map((layout, cIdx) => {
+            if (!layout.charm?.id) return null;
             const isCharmFocused = focusedCharmId === layout.charm.id;
             return (
               <g
