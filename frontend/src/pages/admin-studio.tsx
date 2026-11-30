@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getAssetUrl } from "@/lib/queryClient";
+import { BaseDesignCanvasEditor } from "@/components/studio/admin/BaseDesignCanvasEditor";
 import {
   fetchJewelleryTypesReadiness,
   type JewelleryTypeReadiness,
@@ -185,7 +186,7 @@ interface MakingCharge {
 export default function AdminStudio() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<
-    "categories" | "methods" | "rules" | "designer" | "materials" | "inventory" | "links" | "types" | "pricing" | "reservations" | "templates"
+    "categories" | "methods" | "rules" | "designer" | "materials" | "inventory" | "links" | "types" | "pricing" | "reservations" | "templates" | "base-designs"
   >("categories");
 
   // State: Independent Studio Hierarchy & Methods
@@ -1593,6 +1594,19 @@ export default function AdminStudio() {
             <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-stone-100 dark:bg-muted text-stone-600">
               {templates.length}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("base-designs")}
+            className={`px-4 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-2 shrink-0 ${
+              activeTab === "base-designs"
+                ? "bg-[#B66F72] text-white shadow-xs"
+                : "bg-white dark:bg-card border border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:bg-[#F1E6DF]/50"
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Base Designs</span>
           </button>
         </div>
 
@@ -3152,6 +3166,11 @@ export default function AdminStudio() {
               </div>
             )}
           </div>
+        )}
+
+        {/* TAB 7: BASE DESIGNS (NEW SYSTEM) */}
+        {activeTab === "base-designs" && (
+          <BaseDesignCanvasEditor />
         )}
 
         {/* MODAL: ADD / EDIT MATERIAL */}
