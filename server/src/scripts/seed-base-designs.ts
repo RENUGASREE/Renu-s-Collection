@@ -1,4 +1,4 @@
-import { PostgresDatabase } from "../db/postgres.js";
+import { PostgresDatabase } from "../db/postgres";
 
 async function seedBaseDesigns() {
   await PostgresDatabase.initialize();

@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getAssetUrl } from "@/lib/queryClient";
 import { BaseDesignCanvasEditor } from "@/components/studio/admin/BaseDesignCanvasEditor";
+import { fetchBaseDesigns, createBaseDesign, deleteBaseDesign } from "@/lib/studio/baseDesignApi";
+import type { IBaseDesign, IBaseDesignComplete } from "@/types/baseDesign.types";
 import {
   fetchJewelleryTypesReadiness,
   type JewelleryTypeReadiness,
@@ -230,6 +232,12 @@ export default function AdminStudio() {
   const [selectedBeadSkuForTemplate, setSelectedBeadSkuForTemplate] = useState<string>("");
   const [beadAddCount, setBeadAddCount] = useState<number>(1);
 
+  // State: Base Designs
+  const [baseDesigns, setBaseDesigns] = useState<IBaseDesign[]>([]);
+  const [loadingBaseDesigns, setLoadingBaseDesigns] = useState(false);
+  const [editingBaseDesign, setEditingBaseDesign] = useState<IBaseDesignComplete | null>(null);
+  const [showBaseDesignEditor, setShowBaseDesignEditor] = useState(false);
+
   // State: Jewellery Types
   const [jewelleryTypes, setJewelleryTypes] = useState<JewelleryType[]>([]);
   const [loadingTypes, setLoadingTypes] = useState(false);
@@ -380,6 +388,8 @@ export default function AdminStudio() {
     } else if (activeTab === "templates") {
       fetchTemplates();
       fetchStudioCategoriesTree(false).then(setStudioCategoriesTree).catch(() => {});
+    } else if (activeTab === "base-designs") {
+      fetchBaseDesignsList();
     }
   }, [activeTab, filterReservationStatus]);
 
@@ -431,6 +441,64 @@ export default function AdminStudio() {
       toast({ title: "Failed to load jewellery types", description: err.message, variant: "destructive" });
     } finally {
       setLoadingTypes(false);
+    }
+  };
+
+  const fetchBaseDesignsList = async () => {
+    try {
+      setLoadingBaseDesigns(true);
+      const designs = await fetchBaseDesigns();
+      setBaseDesigns(designs);
+    } catch (err: any) {
+      console.error("Failed to load base designs:", err);
+      toast({ title: "Failed to load base designs", description: err.message, variant: "destructive" });
+    } finally {
+      setLoadingBaseDesigns(false);
+    }
+  };
+
+  const handleCreateBaseDesign = async () => {
+    try {
+      const newDesign = await createBaseDesign({
+        name: "New Base Design",
+        description: "",
+        canvas_width: 500,
+        canvas_height: 500,
+        view_box: "0 0 500 500",
+        base_type: "circular_360",
+        base_shape_data: {},
+        is_published: false,
+        is_active: true,
+        display_order: 0,
+      });
+      setBaseDesigns([...baseDesigns, newDesign]);
+      setEditingBaseDesign(null);
+      setShowBaseDesignEditor(true);
+    } catch (err: any) {
+      toast({ title: "Failed to create base design", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const handleEditBaseDesign = async (design: IBaseDesign) => {
+    try {
+      const completeDesign = await fetchBaseDesign(design.id);
+      if (completeDesign) {
+        setEditingBaseDesign(completeDesign);
+        setShowBaseDesignEditor(true);
+      }
+    } catch (err: any) {
+      toast({ title: "Failed to load base design", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const handleDeleteBaseDesign = async (id: string) => {
+    if (!confirm("Are you sure you want to delete this base design?")) return;
+    try {
+      await deleteBaseDesign(id);
+      setBaseDesigns(baseDesigns.filter((d) => d.id !== id));
+      toast({ title: "Base design deleted" });
+    } catch (err: any) {
+      toast({ title: "Failed to delete base design", description: err.message, variant: "destructive" });
     }
   };
 
@@ -3170,7 +3238,128 @@ export default function AdminStudio() {
 
         {/* TAB 7: BASE DESIGNS (NEW SYSTEM) */}
         {activeTab === "base-designs" && (
-          <BaseDesignCanvasEditor />
+          <div className="space-y-6">
+            {showBaseDesignEditor ? (
+              <div>
+                <Button
+                  onClick={() => {
+                    setShowBaseDesignEditor(false);
+                    setEditingBaseDesign(null);
+                    fetchBaseDesignsList();
+                  }}
+                  variant="outline"
+                  className="mb-4"
+                >
+                  ← Back to Base Designs
+                </Button>
+                <BaseDesignCanvasEditor
+                  baseDesign={editingBaseDesign}
+                  onSave={(design) => {
+                    setShowBaseDesignEditor(false);
+                    setEditingBaseDesign(null);
+                    fetchBaseDesignsList();
+                  }}
+                  onCancel={() => {
+                    setShowBaseDesignEditor(false);
+                    setEditingBaseDesign(null);
+                  }}
+                />
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white dark:bg-card p-4 rounded-2xl border border-[#E6D8D0] dark:border-border">
+                  <div>
+                    <h3 className="font-playfair text-lg font-semibold text-[#342824] dark:text-foreground">
+                      Base Designs
+                    </h3>
+                    <p className="text-xs text-[#756861] dark:text-muted-foreground mt-0.5">
+                      Visual bracelet layouts with nodes, connections, and variants
+                    </p>
+                  </div>
+                  <Button
+                    onClick={handleCreateBaseDesign}
+                    className="bg-[#B66F72] hover:bg-[#95565A] text-white text-xs rounded-xl flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Create Base Design
+                  </Button>
+                </div>
+
+                {loadingBaseDesigns ? (
+                  <div className="py-20 text-center">
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto text-[#B66F72] mb-2" />
+                    <p className="text-xs text-[#756861]">Loading base designs...</p>
+                  </div>
+                ) : baseDesigns.length === 0 ? (
+                  <Card className="p-12 text-center rounded-2xl border border-dashed border-[#E6D8D0] dark:border-border">
+                    <Layers className="w-10 h-10 mx-auto text-[#B66F72]/40 mb-3" />
+                    <h4 className="font-playfair text-lg font-semibold text-[#342824] dark:text-foreground">
+                      No Base Designs Created Yet
+                    </h4>
+                    <p className="text-xs text-[#756861] dark:text-muted-foreground max-w-md mx-auto mt-1 mb-4">
+                      Create visual bracelet layouts that define the canvas shape, hardware positions, and variants for different closures and finishes.
+                    </p>
+                    <Button
+                      onClick={handleCreateBaseDesign}
+                      className="bg-[#B66F72] hover:bg-[#95565A] text-white text-xs rounded-xl"
+                    >
+                      <Plus className="w-3.5 h-3.5 mr-1.5" />
+                      Create First Base Design
+                    </Button>
+                  </Card>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {baseDesigns.map((design) => (
+                      <Card key={design.id} className="p-4 rounded-2xl border border-[#E6D8D0] dark:border-border">
+                        <div className="flex items-start justify-between mb-3">
+                          <div className="flex-1">
+                            <h4 className="font-semibold text-sm text-[#342824] dark:text-foreground">
+                              {design.name}
+                            </h4>
+                            <p className="text-xs text-[#756861] dark:text-muted-foreground mt-0.5 line-clamp-2">
+                              {design.description || "No description"}
+                            </p>
+                          </div>
+                          <div className="flex gap-1 ml-2">
+                            <Badge variant={design.is_published ? "default" : "secondary"} className="text-xs">
+                              {design.is_published ? "Published" : "Draft"}
+                            </Badge>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 text-xs text-[#756861] dark:text-muted-foreground mb-3">
+                          <span className="px-2 py-0.5 bg-[#F1E6DF] dark:bg-muted rounded-full">
+                            {design.base_type}
+                          </span>
+                          <span>
+                            {design.canvas_width}×{design.canvas_height}
+                          </span>
+                        </div>
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleEditBaseDesign(design)}
+                            className="flex-1 text-xs h-8"
+                          >
+                            <Pencil className="w-3 h-3 mr-1" />
+                            Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleDeleteBaseDesign(design.id)}
+                            className="text-xs h-8 px-2 text-red-600 hover:text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </Button>
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         )}
 
         {/* MODAL: ADD / EDIT MATERIAL */}
