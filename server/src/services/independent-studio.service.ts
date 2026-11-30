@@ -1,13 +1,13 @@
 import { postgresStudioCategoryRepository } from "../repositories/postgres-studio-category.repository.js";
 import { postgresConstructionMethodRepository } from "../repositories/postgres-construction-method.repository.js";
 import { postgresStudioDesignRuleRepository } from "../repositories/postgres-studio-design-rule.repository.js";
-import { postgresStudioAssemblyRepository } from "../repositories/postgres-studio-assembly.repository.js";
+// import { postgresStudioAssemblyRepository } from "../repositories/postgres-studio-assembly.repository.js"; // REMOVED - using new base design system
 import { postgresMaterialLinkRepository } from "../repositories/postgres-material-link.repository.js";
 import {
   IStudioCategory,
   IStudioConstructionMethod,
   IStudioDesignRule,
-  IStudioAssemblyStructure,
+  // IStudioAssemblyStructure, // REMOVED - using new base design system
   IStudioMaterialLink,
   PhysicalSpecsConfig,
 } from "../types/studio.types.js";
@@ -138,38 +138,40 @@ export class IndependentStudioService {
   // ==========================================================================
   // VISUAL ASSEMBLY STRUCTURES
   // ==========================================================================
-  async getAssemblyStructure(
-    constructionMethodId: string,
-    subcategoryId?: string | null,
-    closureConfig?: string | null
-  ): Promise<IStudioAssemblyStructure | null> {
-    return postgresStudioAssemblyRepository.findByMethodAndSubcategory(constructionMethodId, subcategoryId, closureConfig);
-  }
+  // ASSEMBLY STRUCTURES - REMOVED - Using new base design system instead
+  // ==========================================================================
+  // async getAssemblyStructure(
+  //   constructionMethodId: string,
+  //   subcategoryId?: string | null,
+  //   closureConfig?: string | null
+  // ): Promise<IStudioAssemblyStructure | null> {
+  //   return postgresStudioAssemblyRepository.findByMethodAndSubcategory(constructionMethodId, subcategoryId, closureConfig);
+  // }
 
-  async getAssemblyStructures(
-    constructionMethodId: string,
-    subcategoryId?: string | null
-  ): Promise<IStudioAssemblyStructure[]> {
-    return postgresStudioAssemblyRepository.findAllByMethodAndSubcategory(constructionMethodId, subcategoryId);
-  }
+  // async getAssemblyStructures(
+  //   constructionMethodId: string,
+  //   subcategoryId?: string | null
+  // ): Promise<IStudioAssemblyStructure[]> {
+  //   return postgresStudioAssemblyRepository.findAllByMethodAndSubcategory(constructionMethodId, subcategoryId);
+  // }
 
-  async getAssemblyStructureById(id: string): Promise<IStudioAssemblyStructure | null> {
-    return postgresStudioAssemblyRepository.findById(id);
-  }
+  // async getAssemblyStructureById(id: string): Promise<IStudioAssemblyStructure | null> {
+  //   return postgresStudioAssemblyRepository.findById(id);
+  // }
 
-  async saveAssemblyStructure(data: Partial<IStudioAssemblyStructure>): Promise<IStudioAssemblyStructure> {
-    if (data.id) {
-      const existing = await postgresStudioAssemblyRepository.findById(data.id);
-      if (existing) {
-        return postgresStudioAssemblyRepository.update(data.id, data);
-      }
-    }
-    return postgresStudioAssemblyRepository.create(data);
-  }
+  // async saveAssemblyStructure(data: Partial<IStudioAssemblyStructure>): Promise<IStudioAssemblyStructure> {
+  //   if (data.id) {
+  //     const existing = await postgresStudioAssemblyRepository.findById(data.id);
+  //     if (existing) {
+  //       return postgresStudioAssemblyRepository.update(data.id, data);
+  //     }
+  //   }
+  //   return postgresStudioAssemblyRepository.create(data);
+  // }
 
-  async deleteAssemblyStructure(id: string): Promise<boolean> {
-    return postgresStudioAssemblyRepository.delete(id);
-  }
+  // async deleteAssemblyStructure(id: string): Promise<boolean> {
+  //   return postgresStudioAssemblyRepository.delete(id);
+  // }
 
   // ==========================================================================
   // EXPLICIT MATERIAL LINKING
@@ -275,7 +277,7 @@ export class IndependentStudioService {
     subcategory: IStudioCategory | null;
     method: IStudioConstructionMethod;
     rule: IStudioDesignRule | null;
-    assemblyStructure: IStudioAssemblyStructure | null;
+    // assemblyStructure: IStudioAssemblyStructure | null; // REMOVED - using new base design system
     baseMaterialSku?: string | null;
     selectedSizeLabel?: string | null;
     physicalMeasurements?: Record<string, any>;
@@ -307,14 +309,7 @@ export class IndependentStudioService {
       endpointASelection: params.endpointASelection || {},
       endpointBSelection: params.endpointBSelection || {},
       components: params.components,
-      visualStructureSnapshot: params.assemblyStructure ? {
-        id: params.assemblyStructure.id,
-        name: params.assemblyStructure.name,
-        canvasConfig: params.assemblyStructure.canvasConfig,
-        nodes: params.assemblyStructure.nodes,
-        connections: params.assemblyStructure.connections,
-        attachmentPoints: params.assemblyStructure.attachmentPoints,
-      } : null,
+      visualStructureSnapshot: null, // REMOVED - using new base design system
       pricingSnapshot: params.pricing,
     };
   }
