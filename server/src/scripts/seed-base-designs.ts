@@ -52,11 +52,10 @@ async function seedBaseDesigns() {
   console.log("✓ Created Memory Wire Base Design:", memoryWireBaseId);
 
   // Create Memory Wire nodes (connectors at ends)
-  const connectorA = await PostgresDatabase.query(
+  await PostgresDatabase.query(
     `INSERT INTO studio_base_design_nodes 
      (base_design_id, node_key, role, display_name, x, y, width, height, rotation_deg, z_index, visible, is_customer_selectable, is_required, config_data, closure_applicability, finish_applicability)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-     RETURNING id`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
     [
       memoryWireBaseId,
       "connector-a",
@@ -77,11 +76,10 @@ async function seedBaseDesigns() {
     ]
   );
 
-  const connectorB = await PostgresDatabase.query(
+  await PostgresDatabase.query(
     `INSERT INTO studio_base_design_nodes 
      (base_design_id, node_key, role, display_name, x, y, width, height, rotation_deg, z_index, visible, is_customer_selectable, is_required, config_data, closure_applicability, finish_applicability)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-     RETURNING id`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
     [
       memoryWireBaseId,
       "connector-b",
@@ -134,11 +132,10 @@ async function seedBaseDesigns() {
   console.log("✓ Created Elastic Thread Base Design:", elasticThreadBaseId);
 
   // Create Elastic Thread nodes (bottom connector)
-  const bottomConnector = await PostgresDatabase.query(
+  await PostgresDatabase.query(
     `INSERT INTO studio_base_design_nodes 
      (base_design_id, node_key, role, display_name, x, y, width, height, rotation_deg, z_index, visible, is_customer_selectable, is_required, config_data, closure_applicability, finish_applicability)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-     RETURNING id`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
     [
       elasticThreadBaseId,
       "bottom-connector",
