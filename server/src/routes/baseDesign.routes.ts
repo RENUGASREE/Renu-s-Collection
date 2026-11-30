@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { BaseDesignController } from "../controllers/baseDesignController";
+import * as baseDesignAIController from "../controllers/baseDesignAIController.js";
 
 const router = Router();
 
@@ -30,5 +31,9 @@ router.delete("/connections/:connectionId", BaseDesignController.deleteConnectio
 router.post("/:id/variants", BaseDesignController.createVariant);
 router.put("/variants/:variantId", BaseDesignController.updateVariant);
 router.delete("/variants/:variantId", BaseDesignController.deleteVariant);
+
+// AI-powered design suggestions
+router.post("/ai/suggestions", baseDesignAIController.generateAIBaseDesignSuggestions);
+router.post("/ai/template", baseDesignAIController.generateTemplateBaseDesignEndpoint);
 
 export default router;
