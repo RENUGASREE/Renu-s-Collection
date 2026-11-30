@@ -1,9 +1,7 @@
 import React, { useMemo, useState, useRef, useCallback } from "react";
 import type { PublicVariant, PublicMaterial } from "@/lib/studio/studioApi";
-import type { IStudioAssemblyStructure } from "@/types/studio.types";
 import { getAssetUrl } from "@/lib/queryClient";
 import { getVariantColorHex } from "@/lib/studio/customerMaterials";
-import { resolveCustomerAssemblyHardware } from "@/lib/studio/assemblyResolution";
 import { ZoomIn, ZoomOut, Maximize2, Sparkles, Trash2, MoveHorizontal, X } from "lucide-react";
 import {
   RealisticHardwareDefs,
@@ -56,7 +54,7 @@ export interface CircularWireCanvasProps {
   onMoveCharmToBetweenIndex?: (charmId: string, betweenIndex: number) => void;
   zoomLevel: number;
   setZoomLevel: React.Dispatch<React.SetStateAction<number>>;
-  assemblyStructure?: IStudioAssemblyStructure | null;
+  // assemblyStructure?: IStudioAssemblyStructure | null; // Removed - using new base design system
   isElasticThread?: boolean;
 }
 
@@ -80,7 +78,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
   onMoveCharmToBetweenIndex,
   zoomLevel,
   setZoomLevel,
-  assemblyStructure,
+  // assemblyStructure, // Removed - using new base design system
   isElasticThread = false,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -383,37 +381,36 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
   };
 
   // Resolve physical jewelry hardware nodes & connections from Admin Assembly Structure
-  const resolvedHardware = useMemo(() => {
-    return resolveCustomerAssemblyHardware(
-      assemblyStructure || null,
-      closureConfig,
-      metalFinish,
-      { left: arcEndpointLeft, right: arcEndpointRight },
-      isElasticThread
-    );
-  }, [assemblyStructure, closureConfig, metalFinish, arcEndpointLeft, arcEndpointRight, isElasticThread]);
+  // REMOVED - Using new base design system instead
+  // const resolvedHardware = useMemo(() => {
+  //   return resolveCustomerAssemblyHardware(
+  //     assemblyStructure || null,
+  //     closureConfig,
+  //     metalFinish,
+  //     { left: arcEndpointLeft, right: arcEndpointRight },
+  //     isElasticThread
+  //   );
+  // }, [assemblyStructure, closureConfig, metalFinish, arcEndpointLeft, arcEndpointRight, isElasticThread]);
+  const resolvedHardware = null;
 
   // Multi-charm layout positions:
   // - Double chain: Charm 0 at Left Chain End, Charm 1 at Right Chain End, Charm 2 (optional) between beads
   // - Single chain: Charm 0 at Left Chain End, Charm 1 & 2 (optional) between beads
   // - No hanging: All charms (up to 3) between beads
+  // REMOVED - Using new base design system instead
   const charmLayouts = useMemo(() => {
     const count = charms.length;
     if (count === 0) return [];
 
-    if (!resolvedHardware) return [];
+    // if (!resolvedHardware) return [];
 
-    const chains = resolvedHardware.extensionChains;
-    const isDouble = closureConfig === "double_hanging" && chains.length >= 2;
-    const isSingle = closureConfig === "single_hanging" && chains.length >= 1;
+    // const chains = resolvedHardware.extensionChains;
+    // const isDouble = closureConfig === "double_hanging" && chains.length >= 2;
+    // const isSingle = closureConfig === "single_hanging" && chains.length >= 1;
 
     // Chain end positions (where chain charms attach)
-    const leftChainEnd = chains.length > 0
-      ? { x: chains[0].endX, y: chains[0].endY }
-      : { x: Math.round(arcEndpointLeft.x) - 16, y: Math.round(arcEndpointLeft.y) + 85 };
-    const rightChainEnd = chains.length > 1
-      ? { x: chains[1].endX, y: chains[1].endY }
-      : { x: Math.round(arcEndpointRight.x) + 16, y: Math.round(arcEndpointRight.y) + 85 };
+    const leftChainEnd = { x: Math.round(arcEndpointLeft.x) - 16, y: Math.round(arcEndpointLeft.y) + 85 };
+    const rightChainEnd = { x: Math.round(arcEndpointRight.x) + 16, y: Math.round(arcEndpointRight.y) + 85 };
 
     const getOptionalCharmPos = (charm: CustomerCharmSelection, fallbackSpaceIdx: number) => {
       const spaceIdx =
@@ -451,122 +448,10 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
       isOptional: boolean;
     }> = [];
 
-    if (isDouble) {
-      // 1. Primary Left Chain Charm
-      if (count >= 1 && resolvedHardware.charmSlotA?.id) {
-        layouts.push({
-          charm: charms[0],
-          slotId: resolvedHardware.charmSlotA.id,
-          slotName: "Left Chain Charm",
-          bailX: leftChainEnd.x,
-          bailY: leftChainEnd.y + 4,
-          charmX: leftChainEnd.x,
-          charmY: leftChainEnd.y + 22,
-          isTiered: false,
-          isOptional: false,
-        });
-      }
-      // 2. Primary Right Chain Charm
-      if (count >= 2 && resolvedHardware.charmSlotB?.id) {
-        layouts.push({
-          charm: charms[1],
-          slotId: resolvedHardware.charmSlotB.id,
-          slotName: "Right Chain Charm",
-          bailX: rightChainEnd.x,
-          bailY: rightChainEnd.y + 4,
-          charmX: rightChainEnd.x,
-          charmY: rightChainEnd.y + 22,
-          isTiered: false,
-          isOptional: false,
-        });
-      }
-      // 3. Optional 3rd Charm: Between beads (default center space)
-      if (count >= 3) {
-        const opt = getOptionalCharmPos(charms[2], Math.floor(betweenBeadSpaces.length / 2));
-        layouts.push({
-          charm: charms[2],
-          slotId: "node-charm-optional-3",
-          slotName: opt.slotName,
-          bailX: opt.bailX,
-          bailY: opt.bailY,
-          charmX: opt.charmX,
-          charmY: opt.charmY,
-          isTiered: false,
-          isOptional: true,
-        });
-      }
-    } else if (isSingle) {
-      // Single Chain Configuration:
-      // 1. Primary Left Chain Charm
-      if (count >= 1 && resolvedHardware.charmSlotA?.id) {
-        layouts.push({
-          charm: charms[0],
-          slotId: resolvedHardware.charmSlotA.id,
-          slotName: "Left Chain Charm",
-          bailX: leftChainEnd.x,
-          bailY: leftChainEnd.y + 4,
-          charmX: leftChainEnd.x,
-          charmY: leftChainEnd.y + 22,
-          isTiered: false,
-          isOptional: false,
-        });
-      }
-      // 2. Optional 2nd Charm: Between beads
-      if (count >= 2) {
-        const opt = getOptionalCharmPos(charms[1], Math.floor(betweenBeadSpaces.length * 0.4));
-        layouts.push({
-          charm: charms[1],
-          slotId: "node-charm-optional-2",
-          slotName: opt.slotName,
-          bailX: opt.bailX,
-          bailY: opt.bailY,
-          charmX: opt.charmX,
-          charmY: opt.charmY,
-          isTiered: false,
-          isOptional: true,
-        });
-      }
-      // 3. Optional 3rd Charm: Between beads
-      if (count >= 3) {
-        const opt = getOptionalCharmPos(charms[2], Math.floor(betweenBeadSpaces.length * 0.6));
-        layouts.push({
-          charm: charms[2],
-          slotId: "node-charm-optional-3",
-          slotName: opt.slotName,
-          bailX: opt.bailX,
-          bailY: opt.bailY,
-          charmX: opt.charmX,
-          charmY: opt.charmY,
-          isTiered: false,
-          isOptional: true,
-        });
-      }
-    } else {
-      // Direct Clasp / No Hanging: All charms (up to 3) hang between beads!
-      charms.slice(0, 3).forEach((ch, idx) => {
-        const defaultSpace =
-          idx === 0
-            ? Math.floor(betweenBeadSpaces.length / 2)
-            : idx === 1
-            ? Math.floor(betweenBeadSpaces.length * 0.35)
-            : Math.floor(betweenBeadSpaces.length * 0.65);
-        const opt = getOptionalCharmPos(ch, defaultSpace);
-        layouts.push({
-          charm: ch,
-          slotId: `node-charm-optional-${idx + 1}`,
-          slotName: opt.slotName,
-          bailX: opt.bailX,
-          bailY: opt.bailY,
-          charmX: opt.charmX,
-          charmY: opt.charmY,
-          isTiered: false,
-          isOptional: true,
-        });
-      });
-    }
-
-    return layouts;
-  }, [charms, resolvedHardware, closureConfig, arcEndpointLeft, arcEndpointRight, betweenBeadSpaces, WIRE_RADIUS]);
+    // REMOVED - Using new base design system instead
+    // TODO: This entire component needs to be rewritten to use BaseDesignRenderer
+    return [];
+  }, [charms, closureConfig, arcEndpointLeft, arcEndpointRight, betweenBeadSpaces, WIRE_RADIUS]);
 
   return (
     <div className="relative w-full h-full flex flex-col items-center justify-center select-none">

@@ -63,7 +63,6 @@ import { StudioConstructionMethodsSection } from "@/components/studio/admin/Stud
 import { StudioDesignRulesSection } from "@/components/studio/admin/StudioDesignRulesSection";
 import { StudioMaterialLinksSection } from "@/components/studio/admin/StudioMaterialLinksSection";
 import { StudioInventorySection } from "@/components/studio/admin/StudioInventorySection";
-import { ManualAssemblyDesigner } from "@/components/studio/ManualAssemblyDesigner";
 import {
   fetchStudioCategories,
   fetchStudioCategoriesTree,
@@ -1514,19 +1513,6 @@ export default function AdminStudio() {
 
           <button
             type="button"
-            onClick={() => setActiveTab("designer")}
-            className={`px-4 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-2 shrink-0 ${
-              activeTab === "designer"
-                ? "bg-[#B66F72] text-white shadow-xs"
-                : "bg-white dark:bg-card border border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:bg-[#F1E6DF]/50"
-            }`}
-          >
-            <Sliders className="w-3.5 h-3.5" />
-            <span>Manual Assembly Designer</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setActiveTab("materials")}
             className={`px-4 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-2 shrink-0 ${
               activeTab === "materials"
@@ -1618,15 +1604,6 @@ export default function AdminStudio() {
         {/* TAB: CONSTRUCTION METHODS */}
         {activeTab === "methods" && (
           <StudioConstructionMethodsSection />
-        )}
-
-        {/* TAB: MANUAL ASSEMBLY DESIGNER */}
-        {activeTab === "designer" && (
-          <ManualAssemblyDesigner
-            categories={studioCategoriesTree.length > 0 ? studioCategoriesTree : studioCategories}
-            methods={studioMethods}
-            materials={materials}
-          />
         )}
 
         {/* TAB: STUDIO INVENTORY */}
