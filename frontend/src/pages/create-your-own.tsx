@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { getAssetUrl } from "@/lib/queryClient";
 import {
   fetchStudioCategoriesTree,
-  fetchAssemblyStructure,
+  // fetchAssemblyStructure, // REMOVED - using new base design system
 } from "@/lib/studio/independentStudioApi";
 import type { IStudioCategory } from "@/types/studio.types";
 import {
@@ -150,20 +150,22 @@ export default function CreateYourOwnLanding() {
               return;
             }
 
+            // REMOVED - Using new base design system instead
             // Check if any published method for this subcategory has an active & published assembly structure
-            let hasActivePublished = false;
-            for (const method of methods) {
-              try {
-                const assembly = await fetchAssemblyStructure(method.id, sub.id);
-                if (assembly && assembly.isActive && assembly.isPublished) {
-                  hasActivePublished = true;
-                  break;
-                }
-              } catch {
-                // Ignore individual lookup errors safely
-              }
-            }
-            readinessMap[sub.id] = hasActivePublished;
+            // let hasActivePublished = false;
+            // for (const method of methods) {
+            //   try {
+            //     const assembly = await fetchAssemblyStructure(method.id, sub.id);
+            //     if (assembly && assembly.isActive && assembly.isPublished) {
+            //       hasActivePublished = true;
+            //       break;
+            //     }
+            //   } catch {
+            //     // Ignore individual lookup errors safely
+            //   }
+            // }
+            // readinessMap[sub.id] = hasActivePublished;
+            readinessMap[sub.id] = true; // Default to ready with new base design system
           })
         );
 
