@@ -453,7 +453,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
 
     if (isDouble) {
       // 1. Primary Left Chain Charm
-      if (count >= 1 && resolvedHardware.charmSlotA) {
+      if (count >= 1 && resolvedHardware.charmSlotA?.id) {
         layouts.push({
           charm: charms[0],
           slotId: resolvedHardware.charmSlotA.id,
@@ -467,7 +467,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
         });
       }
       // 2. Primary Right Chain Charm
-      if (count >= 2 && resolvedHardware.charmSlotB) {
+      if (count >= 2 && resolvedHardware.charmSlotB?.id) {
         layouts.push({
           charm: charms[1],
           slotId: resolvedHardware.charmSlotB.id,
@@ -498,7 +498,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     } else if (isSingle) {
       // Single Chain Configuration:
       // 1. Primary Left Chain Charm
-      if (count >= 1 && resolvedHardware.charmSlotA) {
+      if (count >= 1 && resolvedHardware.charmSlotA?.id) {
         layouts.push({
           charm: charms[0],
           slotId: resolvedHardware.charmSlotA.id,
