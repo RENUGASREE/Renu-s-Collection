@@ -3,7 +3,7 @@ import type {
   IStudioCategory,
   IStudioConstructionMethod,
   IStudioDesignRule,
-  IStudioAssemblyStructure,
+  // IStudioAssemblyStructure, // REMOVED - using new base design system
   IStudioMaterialLink,
   PhysicalSpecsConfig,
   IStudioInventoryResponse,
@@ -164,46 +164,48 @@ export async function deleteStudioDesignRule(id: string): Promise<void> {
 // VISUAL ASSEMBLY STRUCTURES
 // ============================================================================
 
-export async function fetchAssemblyStructure(
-  methodId: string,
-  subcategoryId?: string,
-  closureConfig?: string
-): Promise<IStudioAssemblyStructure | null> {
-  const q = new URLSearchParams();
-  if (subcategoryId) q.set("subcategoryId", subcategoryId);
-  if (closureConfig) q.set("closureConfig", closureConfig);
-  const qs = q.toString();
-  const url = `/api/v1/studio/methods/${methodId}/assembly${qs ? `?${qs}` : ""}`;
-  const res = await apiRequest("GET", url);
-  const json = await res.json();
-  return json.data || null;
-}
+// REMOVED - Using new base design system
+// export async function fetchAssemblyStructure(
+//   methodId: string,
+//   subcategoryId?: string,
+//   closureConfig?: string
+// ): Promise<IStudioAssemblyStructure | null> {
+//   const q = new URLSearchParams();
+//   if (subcategoryId) q.set("subcategoryId", subcategoryId);
+//   if (closureConfig) q.set("closureConfig", closureConfig);
+//   const qs = q.toString();
+//   const url = `/api/v1/studio/methods/${methodId}/assembly${qs ? `?${qs}` : ""}`;
+//   const res = await apiRequest("GET", url);
+//   const json = await res.json();
+//   return json.data || null;
+// }
 
-export async function fetchAssemblyStructures(
-  methodId: string,
-  subcategoryId?: string
-): Promise<IStudioAssemblyStructure[]> {
-  const q = new URLSearchParams();
-  if (subcategoryId) q.set("subcategoryId", subcategoryId);
-  const qs = q.toString();
-  const url = `/api/v1/studio/methods/${methodId}/assemblies${qs ? `?${qs}` : ""}`;
-  const res = await apiRequest("GET", url);
-  const json = await res.json();
-  return json.data || [];
-}
+// export async function fetchAssemblyStructures(
+//   methodId: string,
+//   subcategoryId?: string
+// ): Promise<IStudioAssemblyStructure[]> {
+//   const q = new URLSearchParams();
+//   if (subcategoryId) q.set("subcategoryId", subcategoryId);
+//   const qs = q.toString();
+//   const url = `/api/v1/studio/methods/${methodId}/assemblies${qs ? `?${qs}` : ""}`;
+//   const res = await apiRequest("GET", url);
+//   const json = await res.json();
+//   return json.data || [];
+// }
 
-export async function saveAssemblyStructure(data: Partial<IStudioAssemblyStructure>): Promise<IStudioAssemblyStructure> {
-  const res = await apiRequest("POST", "/api/v1/studio/admin/assembly", data);
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.message || "Failed to save visual assembly structure");
-  return json.data;
-}
+// REMOVED - Using new base design system
+// export async function saveAssemblyStructure(data: Partial<IStudioAssemblyStructure>): Promise<IStudioAssemblyStructure> {
+//   const res = await apiRequest("POST", "/api/v1/studio/admin/assembly", data);
+//   const json = await res.json();
+//   if (!res.ok) throw new Error(json.message || "Failed to save visual assembly structure");
+//   return json.data;
+// }
 
-export async function deleteAssemblyStructure(id: string): Promise<void> {
-  const res = await apiRequest("DELETE", `/api/v1/studio/admin/assembly/${id}`);
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.message || "Failed to delete assembly structure");
-}
+// export async function deleteAssemblyStructure(id: string): Promise<void> {
+//   const res = await apiRequest("DELETE", `/api/v1/studio/admin/assembly/${id}`);
+//   const json = await res.json();
+//   if (!res.ok) throw new Error(json.message || "Failed to delete assembly structure");
+// }
 
 // ============================================================================
 // MATERIAL LINKS

@@ -269,50 +269,50 @@ export const deleteDesignRule = async (req: Request, res: Response, next: NextFu
 };
 
 // ============================================================================
-// VISUAL ASSEMBLY STRUCTURES
+// VISUAL ASSEMBLY STRUCTURES - REMOVED - Using new base design system
 // ============================================================================
 
-export const getAssemblyStructure = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    const { methodId } = req.params;
-    const subcategoryId = req.query.subcategoryId as string | undefined;
-    const closureConfig = req.query.closureConfig as string | undefined;
-    const structure = await independentStudioService.getAssemblyStructure(methodId, subcategoryId, closureConfig);
-    res.json({ success: true, data: structure });
-  } catch (err) {
-    next(err);
-  }
-};
+// export const getAssemblyStructure = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+//   try {
+//     const { methodId } = req.params;
+//     const subcategoryId = req.query.subcategoryId as string | undefined;
+//     const closureConfig = req.query.closureConfig as string | undefined;
+//     const structure = await independentStudioService.getAssemblyStructure(methodId, subcategoryId, closureConfig);
+//     res.json({ success: true, data: structure });
+//   } catch (err) {
+//     next(err);
+//   }
+// };
 
-export const getAssemblyStructures = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    const { methodId } = req.params;
-    const subcategoryId = req.query.subcategoryId as string | undefined;
-    const structures = await independentStudioService.getAssemblyStructures(methodId, subcategoryId);
-    res.json({ success: true, data: structures });
-  } catch (err) {
-    next(err);
-  }
-};
+// export const getAssemblyStructures = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+//   try {
+//     const { methodId } = req.params;
+//     const subcategoryId = req.query.subcategoryId as string | undefined;
+//     const structures = await independentStudioService.getAssemblyStructures(methodId, subcategoryId);
+//     res.json({ success: true, data: structures });
+//   } catch (err) {
+//     next(err);
+//   }
+// };
 
-export const saveAssemblyStructure = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    const structure = await independentStudioService.saveAssemblyStructure(req.body);
-    res.json({ success: true, data: structure, message: "Visual assembly structure saved successfully" });
-  } catch (err) {
-    next(err);
-  }
-};
+// export const saveAssemblyStructure = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+//   try {
+//     const structure = await independentStudioService.saveAssemblyStructure(req.body);
+//     res.json({ success: true, data: structure, message: "Visual assembly structure saved successfully" });
+//   } catch (err) {
+//     next(err);
+//   }
+// };
 
-export const deleteAssemblyStructure = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    const { id } = req.params;
-    await independentStudioService.deleteAssemblyStructure(id);
-    res.json({ success: true, message: "Visual assembly structure deleted successfully" });
-  } catch (err) {
-    next(err);
-  }
-};
+// export const deleteAssemblyStructure = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+//   try {
+//     const { id } = req.params;
+//     await independentStudioService.deleteAssemblyStructure(id);
+//     res.json({ success: true, message: "Visual assembly structure deleted successfully" });
+//   } catch (err) {
+//     next(err);
+//   }
+// };
 
 // ============================================================================
 // MATERIAL LINKS

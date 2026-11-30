@@ -375,9 +375,9 @@ router.get("/subcategories/:subcategoryId/methods", optionalAuth, independentStu
 router.get("/design-rules", optionalAuth, independentStudioController.getDesignRules);
 router.get("/design-rules/:id", optionalAuth, independentStudioController.getDesignRule);
 
-// Visual Assembly Structures (Public & Customer view)
-router.get("/methods/:methodId/assembly", optionalAuth, independentStudioController.getAssemblyStructure);
-router.get("/methods/:methodId/assemblies", optionalAuth, independentStudioController.getAssemblyStructures);
+// Visual Assembly Structures - REMOVED - Using new base design system
+// router.get("/methods/:methodId/assembly", optionalAuth, independentStudioController.getAssemblyStructure);
+// router.get("/methods/:methodId/assemblies", optionalAuth, independentStudioController.getAssemblyStructures);
 
 // Physical Fit Calculation
 router.post("/physical-fit", optionalAuth, independentStudioController.checkPhysicalFit);
@@ -402,9 +402,9 @@ router.patch("/admin/design-rules/:id", requireAuth, requireAdmin, independentSt
 router.post("/admin/design-rules/:id/duplicate", requireAuth, requireAdmin, independentStudioController.duplicateDesignRule);
 router.delete("/admin/design-rules/:id", requireAuth, requireAdmin, independentStudioController.deleteDesignRule);
 
-// ADMIN: Visual Assembly Structures Management
-router.post("/admin/assembly", requireAuth, requireAdmin, independentStudioController.saveAssemblyStructure);
-router.delete("/admin/assembly/:id", requireAuth, requireAdmin, independentStudioController.deleteAssemblyStructure);
+// ADMIN: Visual Assembly Structures Management - REMOVED - Using new base design system
+// router.post("/admin/assembly", requireAuth, requireAdmin, independentStudioController.saveAssemblyStructure);
+// router.delete("/admin/assembly/:id", requireAuth, requireAdmin, independentStudioController.deleteAssemblyStructure);
 
 // ADMIN: Material Linking Management
 router.get("/admin/material-links", requireAuth, requireAdmin, independentStudioController.getMaterialLinks);
