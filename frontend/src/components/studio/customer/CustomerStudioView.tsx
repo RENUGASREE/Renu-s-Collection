@@ -4,11 +4,11 @@ import type { PublicMaterial, PublicVariant, MakingChargeConfig } from "@/lib/st
 import type {
   IStudioCategory,
   IStudioConstructionMethod,
-  IStudioAssemblyStructure,
+  // IStudioAssemblyStructure, // REMOVED - using new base design system
   IStudioDesignRule,
 } from "@/types/studio.types";
 import {
-  fetchAssemblyStructure,
+  // fetchAssemblyStructure, // REMOVED - using new base design system
   fetchStudioDesignRules,
 } from "@/lib/studio/independentStudioApi";
 import { fetchMakingChargeForType } from "@/lib/studio/studioApi";
@@ -72,10 +72,10 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
   const methodDisplayName = activeMethod?.name || (isMemoryWire ? "Memory Wire" : isElasticThread ? "Elastic Thread" : "Bracelet");
 
   // Loaded database entities
-  const [assemblyStructure, setAssemblyStructure] = useState<IStudioAssemblyStructure | null>(null);
+  // const [assemblyStructure, setAssemblyStructure] = useState<IStudioAssemblyStructure | null>(null); // REMOVED - using new base design system
   const [designRules, setDesignRules] = useState<IStudioDesignRule[]>([]);
   const [makingChargeConfig, setMakingChargeConfig] = useState<MakingChargeConfig | null>(null);
-  const [isLoadingAssembly, setIsLoadingAssembly] = useState(true);
+  // const [isLoadingAssembly, setIsLoadingAssembly] = useState(true); // REMOVED - using new base design system
 
   // Customer Configuration State (with localStorage persistence)
   const [metalFinish, setMetalFinish] = useState<"silver" | "gold">(() => {
@@ -167,54 +167,6 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     }
     return 30;
   }, [designRules]);
-
-  // Load Assembly Structure for currently selected closure configuration
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadAssemblyForClosure() {
-      if (!selectedMethodId) return;
-      setIsLoadingAssembly(true);
-      try {
-        let asmData: IStudioAssemblyStructure | null = null;
-        if (isMemoryWire || isElasticThread) {
-          // Memory Wire & Elastic Thread: match by closureConfig
-          asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId, closureConfig);
-          if (!asmData) {
-            asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId);
-          }
-        } else {
-          // Other methods: just get the first published assembly
-          asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId);
-        }
-        if (!cancelled) {
-          if (asmData) {
-            setAssemblyStructure(asmData);
-          } else {
-            console.warn(`No Admin Assembly found for method ${selectedMethodId}`);
-            toast({
-              title: "Assembly Configuration Notice",
-              description: "Artisanal assembly layout is being calibrated by the Admin.",
-              variant: "default",
-            });
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load closure assembly:", err);
-      } finally {
-        if (!cancelled) {
-          setIsLoadingAssembly(false);
-        }
-      }
-    }
-
-    loadAssemblyForClosure();
-    localStorage.setItem("renu_studio_closure_config", closureConfig);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedMethodId, selectedSubcategoryId, closureConfig, isMemoryWire, isElasticThread]);
 
   // Persist finish preference
   useEffect(() => {
@@ -797,7 +749,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
           <div className="flex items-center gap-1.5 bg-[#FAF8F5] dark:bg-muted/40 px-3 py-1.5 rounded-2xl border border-[#E8DFD8] text-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span className="font-medium text-[#342824] dark:text-foreground">
-              {assemblyStructure ? `${activeMethod?.name || "Assembly"} Active` : "Artisan Atelier Active"}
+              {activeMethod?.name || "Assembly"} Active
             </span>
           </div>
         </div>
@@ -843,7 +795,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
             onMoveCharmToBetweenIndex={handleMoveCharmToBetweenIndex}
             zoomLevel={zoomLevel}
             setZoomLevel={setZoomLevel}
-            assemblyStructure={assemblyStructure}
+            // assemblyStructure={assemblyStructure} // REMOVED - using new base design system
             isElasticThread={isElasticThread}
           />
         </div>
