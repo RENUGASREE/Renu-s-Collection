@@ -401,6 +401,8 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     const count = charms.length;
     if (count === 0) return [];
 
+    if (!resolvedHardware) return [];
+
     const chains = resolvedHardware.extensionChains;
     const isDouble = closureConfig === "double_hanging" && chains.length >= 2;
     const isSingle = closureConfig === "single_hanging" && chains.length >= 1;
