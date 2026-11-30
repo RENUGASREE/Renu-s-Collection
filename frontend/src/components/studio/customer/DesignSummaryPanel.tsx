@@ -48,6 +48,8 @@ export interface DesignSummaryPanelProps {
   onSaveDesign: () => void;
   onAddToCart: () => void;
   isSaving?: boolean;
+  isMemoryWire?: boolean;
+  methodDisplayName?: string;
 }
 
 const WRIST_SIZES = [
@@ -84,6 +86,8 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
   onSaveDesign,
   onAddToCart,
   isSaving = false,
+  isMemoryWire = true,
+  methodDisplayName = "Memory Wire",
 }) => {
   const [showItemized, setShowItemized] = useState(false);
   const [isFavorited, setIsFavorited] = useState(false);
@@ -132,7 +136,7 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
             Your Design
           </h2>
           <p className="text-[11px] text-[#756861] dark:text-muted-foreground">
-            Bespoke Memory Wire Bracelet
+            Bespoke {methodDisplayName} Bracelet
           </p>
         </div>
         <button
@@ -386,7 +390,8 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
             </select>
           </div>
 
-          {/* Unified Metal Finish Toggle */}
+          {/* Unified Metal Finish Toggle — only for methods with hardware finish options */}
+          {isMemoryWire && (
           <div className="bg-white dark:bg-card p-2.5 rounded-2xl border border-[#E8DFD8] dark:border-border text-xs flex items-center justify-between">
             <span className="font-semibold text-[#342824] dark:text-foreground">
               Hardware Finish
@@ -416,8 +421,10 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
               </button>
             </div>
           </div>
+          )}
 
-          {/* Closure Configuration Toggle */}
+          {/* Closure Configuration Toggle — only for Memory Wire */}
+          {isMemoryWire && (
           <div className="bg-white dark:bg-card p-2.5 rounded-2xl border border-[#E8DFD8] dark:border-border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <p className="font-semibold text-[#342824] dark:text-foreground">Closure Option</p>
@@ -465,6 +472,7 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
               </button>
             </div>
           </div>
+          )}
         </div>
 
         {/* 4. Live Transparent Itemized Pricing Card */}

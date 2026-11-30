@@ -461,28 +461,42 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           currentMethod?.baseMaterialType === "memory_wire" ||
           currentMethod?.name?.toLowerCase().includes("memory wire");
 
-        const loaded = list.find((a) => a.canvasConfig?.closureConfig === closureConfig) || list[0] || (await fetchAssemblyStructure(methodId, subcategoryId || undefined));
+        // For Memory Wire, match by closureConfig; for other methods, just use first assembly
+        const loaded = methodIsMW
+          ? (list.find((a) => a.canvasConfig?.closureConfig === closureConfig) || list[0] || (await fetchAssemblyStructure(methodId, subcategoryId || undefined)))
+          : (list[0] || (await fetchAssemblyStructure(methodId, subcategoryId || undefined)));
 
         if (loaded) {
           setStructure(loaded);
           setIsPublished(Boolean(loaded.isPublished));
-          if (loaded.canvasConfig?.closureConfig) {
-            setClosureConfig(loaded.canvasConfig.closureConfig);
-          }
-          if (loaded.canvasConfig?.metalFinish) {
-            setMetalFinish(loaded.canvasConfig.metalFinish);
+          if (methodIsMW) {
+            // Only set closure/finish state for Memory Wire
+            if (loaded.canvasConfig?.closureConfig) {
+              setClosureConfig(loaded.canvasConfig.closureConfig);
+            }
+            if (loaded.canvasConfig?.metalFinish) {
+              setMetalFinish(loaded.canvasConfig.metalFinish as "silver" | "gold");
+            }
+          } else {
+            // For non-MW, read whatever the assembly saved (but don't force MW defaults)
+            if (loaded.canvasConfig?.metalFinish) {
+              setMetalFinish(loaded.canvasConfig.metalFinish as "silver" | "gold");
+            }
           }
           setIsSaved(true);
         } else {
           setIsPublished(false);
           // Initialize a clean blank structure for this method
-          const defaultCanvasConfig = {
+          const defaultCanvasConfig: any = {
             width: 500,
             height: 500,
             viewBox: "0 0 500 500",
-            closureConfig: methodIsMW ? ("double_chain" as const) : undefined,
-            metalFinish: methodIsMW ? ("silver" as const) : undefined,
           };
+
+          if (methodIsMW) {
+            defaultCanvasConfig.closureConfig = "double_chain";
+            defaultCanvasConfig.metalFinish = "silver";
+          }
 
           const defaultEP_A = methodIsMW
             ? { x: 185, y: 404, hangDirectionDeg: 90, assembly: null }
@@ -505,8 +519,10 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
             connections: [],
             attachmentPoints: [],
           });
-          setClosureConfig("double_chain");
-          setMetalFinish("silver");
+          if (methodIsMW) {
+            setClosureConfig("double_chain");
+            setMetalFinish("silver");
+          }
           setIsSaved(true);
         }
       } catch (err: any) {
@@ -558,7 +574,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           height: 500,
           viewBox: "0 0 500 500",
           metalFinish,
-          closureConfig: isMemoryWire ? "no_hanging" : undefined,
+          ...(isMemoryWire ? { closureConfig: "no_hanging" } : {}),
         },
         nodes: isMemoryWire ? [
           {
@@ -593,8 +609,12 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
         ],
         connections: [],
         attachmentPoints: [],
-        endpointA: { x: 185, y: 404, hangDirectionDeg: 90, assembly: null },
-        endpointB: { x: 315, y: 404, hangDirectionDeg: 90, assembly: null },
+        endpointA: isMemoryWire
+          ? { x: 185, y: 404, hangDirectionDeg: 90, assembly: null }
+          : { x: 180, y: 80, hangDirectionDeg: 90, assembly: null },
+        endpointB: isMemoryWire
+          ? { x: 315, y: 404, hangDirectionDeg: 90, assembly: null }
+          : { x: 320, y: 80, hangDirectionDeg: 90, assembly: null },
         isPublished: true,
         isActive: true,
       });
@@ -744,28 +764,36 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
         return {
           ...n,
           materialId: resolvedWire?.materialId ?? n.materialId ?? null,
-          variantSku: resolvedWire?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[newFinish].bracelet_base,
+          variantSku: isMemoryWire
+            ? (resolvedWire?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[newFinish].bracelet_base)
+            : (resolvedWire?.variantSku || n.variantSku),
         };
       }
       if (n.role === "jump_ring") {
         return {
           ...n,
           materialId: resolvedJr?.materialId ?? n.materialId ?? null,
-          variantSku: resolvedJr?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[newFinish].jump_ring,
+          variantSku: isMemoryWire
+            ? (resolvedJr?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[newFinish].jump_ring)
+            : (resolvedJr?.variantSku || n.variantSku),
         };
       }
       if (n.role === "lobster_clasp") {
         return {
           ...n,
           materialId: resolvedClasp?.materialId ?? n.materialId ?? null,
-          variantSku: resolvedClasp?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[newFinish].lobster_clasp,
+          variantSku: isMemoryWire
+            ? (resolvedClasp?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[newFinish].lobster_clasp)
+            : (resolvedClasp?.variantSku || n.variantSku),
         };
       }
       if (n.role === "extension_chain") {
         return {
           ...n,
           materialId: resolvedChain?.materialId ?? n.materialId ?? null,
-          variantSku: resolvedChain?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[newFinish].extension_chain,
+          variantSku: isMemoryWire
+            ? (resolvedChain?.variantSku || MEMORY_WIRE_CANONICAL_SKUS[newFinish].extension_chain)
+            : (resolvedChain?.variantSku || n.variantSku),
           chainConfig: n.chainConfig
             ? { ...n.chainConfig, lengthMm: 30, color: finishColor }
             : { lengthMm: 30, curvature: 14, color: finishColor },

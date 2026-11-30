@@ -49,6 +49,18 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
   const { toast } = useToast();
   const navigate = useNavigate();
 
+  // Determine method type from props
+  const activeMethod = useMemo(() => methods.find((m) => m.id === selectedMethodId), [methods, selectedMethodId]);
+  const isMemoryWire = useMemo(() => {
+    if (!activeMethod) return subcatSlug?.includes("memory-wire") ?? true;
+    return (
+      activeMethod.slug === "memory-wire" ||
+      activeMethod.baseMaterialType === "memory_wire" ||
+      activeMethod.name?.toLowerCase().includes("memory wire")
+    );
+  }, [activeMethod, subcatSlug]);
+  const methodDisplayName = activeMethod?.name || (isMemoryWire ? "Memory Wire" : "Bracelet");
+
   // Loaded database entities
   const [assemblyStructure, setAssemblyStructure] = useState<IStudioAssemblyStructure | null>(null);
   const [designRules, setDesignRules] = useState<IStudioDesignRule[]>([]);
@@ -61,6 +73,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     return saved === "gold" || saved === "silver" ? saved : "silver";
   });
   const [closureConfig, setClosureConfig] = useState<"double_chain" | "single_chain" | "no_hanging">(() => {
+    if (!isMemoryWire) return "no_hanging"; // Non-MW methods don't use MW closure configs
     const saved = localStorage.getItem("renu_studio_closure_config");
     return saved === "single_chain" || saved === "double_chain" || saved === "no_hanging" ? saved : "double_chain";
   });
@@ -108,9 +121,15 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
       if (!selectedMethodId) return;
       setIsLoadingAssembly(true);
       try {
-        let asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId, closureConfig);
-        if (!asmData) {
-          // Fallback to primary published assembly for this method & subcategory
+        let asmData: IStudioAssemblyStructure | null = null;
+        if (isMemoryWire) {
+          // Memory Wire: match by closureConfig
+          asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId, closureConfig);
+          if (!asmData) {
+            asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId);
+          }
+        } else {
+          // Non-MW: just get the first published assembly
           asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId);
         }
         if (!cancelled) {
@@ -159,7 +178,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
             constructionMethodId: selectedMethodId,
             onlyPublished: true,
           }).catch(() => []),
-          fetchMakingChargeForType(subcatSlug, "memory-wire").catch(() => null),
+          fetchMakingChargeForType(subcatSlug, activeMethod?.slug || "memory-wire").catch(() => null),
         ]);
 
         if (!cancelled) {
@@ -453,7 +472,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     if (slots.length >= maxComponentsAllowed) {
       toast({
         title: "Maximum Bead Positions Reached",
-        description: `Memory wire bracelet allows up to ${maxComponentsAllowed} bead positions.`,
+        description: `This bracelet allows up to ${maxComponentsAllowed} bead positions.`,
       });
       return;
     }
@@ -469,7 +488,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     if (slots.length <= minComponentsAllowed) {
       toast({
         title: "Minimum Bead Positions Reached",
-        description: `Memory wire bracelet requires at least ${minComponentsAllowed} bead positions.`,
+        description: `This bracelet requires at least ${minComponentsAllowed} bead positions.`,
       });
       return;
     }
@@ -618,14 +637,14 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
 
     return calculateTransparentPricing({
       categorySlug: subcatSlug,
-      constructionMethodSlug: "memory-wire",
+      constructionMethodSlug: activeMethod?.slug || "memory-wire",
       materials,
       makingChargeConfig,
       metalFinish,
-      closureConfig,
+      closureConfig: isMemoryWire ? closureConfig : "no_hanging",
       nodes,
     });
-  }, [slots, charms, materials, makingChargeConfig, metalFinish, closureConfig, subcatSlug]);
+  }, [slots, charms, materials, makingChargeConfig, metalFinish, closureConfig, subcatSlug, activeMethod, isMemoryWire]);
 
   // Handle Save Design
   const handleSaveDesign = async () => {
@@ -642,7 +661,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     setIsSaving(true);
     try {
       const designPayload = {
-        name: "My Custom Memory Wire Bracelet",
+        name: `My Custom ${methodDisplayName} Bracelet`,
         subcatSlug,
         metalFinish,
         closureConfig,
@@ -713,7 +732,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
               Design your bracelet
             </h1>
             <p className="text-[11px] text-[#756861] dark:text-muted-foreground">
-              Interactive Memory Wire Atelier • Drag-and-drop bead placement • Multi-charm styling
+              Interactive {methodDisplayName} Atelier • Drag-and-drop bead placement • Multi-charm styling
             </p>
           </div>
         </div>
@@ -801,6 +820,8 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
             onSaveDesign={handleSaveDesign}
             onAddToCart={handleAddToCart}
             isSaving={isSaving}
+            isMemoryWire={isMemoryWire}
+            methodDisplayName={methodDisplayName}
           />
         </div>
       </div>
