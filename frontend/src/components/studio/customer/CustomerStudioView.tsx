@@ -59,7 +59,17 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
       activeMethod.name?.toLowerCase().includes("memory wire")
     );
   }, [activeMethod, subcatSlug]);
-  const methodDisplayName = activeMethod?.name || (isMemoryWire ? "Memory Wire" : "Bracelet");
+  const isElasticThread = useMemo(() => {
+    if (!activeMethod) return subcatSlug?.includes("elastic") ?? false;
+    return (
+      activeMethod.slug === "elastic-cord" ||
+      activeMethod.slug === "elastic-thread" ||
+      activeMethod.baseMaterialType === "elastic_cord" ||
+      activeMethod.baseMaterialType === "elastic_thread" ||
+      activeMethod.name?.toLowerCase().includes("elastic")
+    );
+  }, [activeMethod, subcatSlug]);
+  const methodDisplayName = activeMethod?.name || (isMemoryWire ? "Memory Wire" : isElasticThread ? "Elastic Thread" : "Bracelet");
 
   // Loaded database entities
   const [assemblyStructure, setAssemblyStructure] = useState<IStudioAssemblyStructure | null>(null);
@@ -72,10 +82,55 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     const saved = localStorage.getItem("renu_studio_metal_finish");
     return saved === "gold" || saved === "silver" ? saved : "silver";
   });
-  const [closureConfig, setClosureConfig] = useState<"double_chain" | "single_chain" | "no_hanging">(() => {
-    if (!isMemoryWire) return "no_hanging"; // Non-MW methods don't use MW closure configs
-    const saved = localStorage.getItem("renu_studio_closure_config");
-    return saved === "single_chain" || saved === "double_chain" || saved === "no_hanging" ? saved : "double_chain";
+
+  // Get finish options from construction method or use defaults
+  const availableFinishOptions = useMemo(() => {
+    if (!activeMethod) return ["silver", "gold"];
+    const methodFinishes = activeMethod.finishOptions;
+    if (methodFinishes && methodFinishes.length > 0) {
+      return methodFinishes;
+    }
+    // Fallback to defaults based on base material type
+    if (activeMethod.baseMaterialType === "memory_wire") return ["silver", "gold"];
+    if (activeMethod.baseMaterialType === "elastic_thread") return ["elastic_thread"];
+    return ["elastic_thread"];
+  }, [activeMethod, isMemoryWire]);
+
+  // Get closure options from construction method or use defaults
+  const availableClosureOptions = useMemo(() => {
+    if (!activeMethod) return isMemoryWire ? ["double_chain", "single_chain", "no_hanging"] : ["standard_loop", "adjustable_loop"];
+    const methodClosures = activeMethod.closureOptions;
+    if (methodClosures && methodClosures.length > 0) {
+      return methodClosures;
+    }
+    // Fallback to defaults based on base material type
+    if (activeMethod.baseMaterialType === "memory_wire") return ["double_chain", "single_chain", "no_hanging"];
+    if (activeMethod.baseMaterialType === "elastic_thread") return ["standard_loop", "adjustable_loop"];
+    return ["standard_loop", "adjustable_loop"];
+  }, [activeMethod, isMemoryWire]);
+
+  const [selectedFinish, setSelectedFinish] = useState<string>(() => {
+    const saved = localStorage.getItem("renu_studio_selected_finish");
+    // If saved finish is in available options, use it; otherwise use first available
+    if (saved && availableFinishOptions.includes(saved)) {
+      return saved;
+    }
+    return availableFinishOptions[0] || "silver";
+  });
+
+  // Sync metalFinish with selectedFinish when it's a valid metal finish
+  useEffect(() => {
+    if (selectedFinish === "silver" || selectedFinish === "gold") {
+      setMetalFinish(selectedFinish);
+    }
+  }, [selectedFinish]);
+
+  const [closureConfig, setClosureConfig] = useState<"double_hanging" | "single_hanging" | "no_hanging">(() => {
+    if (isMemoryWire) {
+      const saved = localStorage.getItem("renu_studio_closure_config");
+      return saved === "single_hanging" || saved === "double_hanging" || saved === "no_hanging" ? saved : "double_hanging";
+    }
+    return "no_hanging";
   });
   const [wristSizeCm, setWristSizeCm] = useState<number>(16.5);
   const [focusedSlotIndex, setFocusedSlotIndex] = useState<number | null>(null);
@@ -122,14 +177,14 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
       setIsLoadingAssembly(true);
       try {
         let asmData: IStudioAssemblyStructure | null = null;
-        if (isMemoryWire) {
-          // Memory Wire: match by closureConfig
+        if (isMemoryWire || isElasticThread) {
+          // Memory Wire & Elastic Thread: match by closureConfig
           asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId, closureConfig);
           if (!asmData) {
             asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId);
           }
         } else {
-          // Non-MW: just get the first published assembly
+          // Other methods: just get the first published assembly
           asmData = await fetchAssemblyStructure(selectedMethodId, selectedSubcategoryId);
         }
         if (!cancelled) {
@@ -159,12 +214,12 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [selectedMethodId, selectedSubcategoryId, closureConfig]);
+  }, [selectedMethodId, selectedSubcategoryId, closureConfig, isMemoryWire, isElasticThread]);
 
   // Persist finish preference
   useEffect(() => {
-    localStorage.setItem("renu_studio_metal_finish", metalFinish);
-  }, [metalFinish]);
+    localStorage.setItem("renu_studio_selected_finish", selectedFinish);
+  }, [selectedFinish]);
 
   // Load Design Rules & Making Charges
   useEffect(() => {
@@ -418,7 +473,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
 
     // If under limit, add new charm
     if (charms.length < maxCharmsAllowed) {
-      const minOptIndex = closureConfig === "double_chain" ? 2 : closureConfig === "single_chain" ? 1 : 0;
+      const minOptIndex = closureConfig === "double_hanging" ? 2 : closureConfig === "single_hanging" ? 1 : 0;
       const isOptional = charms.length >= minOptIndex;
       const totalBetweenSpaces = Math.max(1, slots.length - 1);
       const defaultBetweenIdx = Math.floor(totalBetweenSpaces / 2);
@@ -545,7 +600,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
   const handleSlotClick = (index: number) => {
     // If an optional charm is focused, clicking a bead slot moves that charm to the between-bead space
     if (focusedCharmId) {
-      const minOptIndex = closureConfig === "double_chain" ? 2 : closureConfig === "single_chain" ? 1 : 0;
+      const minOptIndex = closureConfig === "double_hanging" ? 2 : closureConfig === "single_hanging" ? 1 : 0;
       const charmIdx = charms.findIndex((c) => c.id === focusedCharmId);
       if (charmIdx >= minOptIndex) {
         const targetBetween = Math.min(index, Math.max(0, slots.length - 2));
@@ -640,11 +695,11 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
       constructionMethodSlug: activeMethod?.slug || "memory-wire",
       materials,
       makingChargeConfig,
-      metalFinish,
+      metalFinish: isMemoryWire ? metalFinish : (selectedFinish === "gold" || selectedFinish === "silver" ? selectedFinish : "silver"),
       closureConfig: isMemoryWire ? closureConfig : "no_hanging",
       nodes,
     });
-  }, [slots, charms, materials, makingChargeConfig, metalFinish, closureConfig, subcatSlug, activeMethod, isMemoryWire]);
+  }, [slots, charms, materials, makingChargeConfig, metalFinish, selectedFinish, closureConfig, subcatSlug, activeMethod, isMemoryWire]);
 
   // Handle Save Design
   const handleSaveDesign = async () => {
@@ -664,7 +719,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
         name: `My Custom ${methodDisplayName} Bracelet`,
         subcatSlug,
         metalFinish,
-        closureConfig,
+        closureConfig: isMemoryWire ? closureConfig : "no_hanging",
         wristSizeCm,
         beadsCount: slots.filter((s) => s.variantSku).length,
         slots,
@@ -742,7 +797,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
           <div className="flex items-center gap-1.5 bg-[#FAF8F5] dark:bg-muted/40 px-3 py-1.5 rounded-2xl border border-[#E8DFD8] text-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span className="font-medium text-[#342824] dark:text-foreground">
-              {assemblyStructure ? `${assemblyStructure.name} Active` : "Artisan Atelier Active"}
+              {assemblyStructure ? `${activeMethod?.name || "Assembly"} Active` : "Artisan Atelier Active"}
             </span>
           </div>
         </div>
@@ -789,6 +844,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
             zoomLevel={zoomLevel}
             setZoomLevel={setZoomLevel}
             assemblyStructure={assemblyStructure}
+            isElasticThread={isElasticThread}
           />
         </div>
 
@@ -804,8 +860,12 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
             onDecreaseBeadCount={handleDecreaseBeadCount}
             metalFinish={metalFinish}
             onMetalFinishChange={setMetalFinish}
+            availableFinishOptions={availableFinishOptions}
+            selectedFinish={selectedFinish}
+            onSelectedFinishChange={setSelectedFinish}
             closureConfig={closureConfig}
-            onClosureConfigChange={setClosureConfig}
+            onClosureConfigChange={(config) => setClosureConfig(config as "double_hanging" | "single_hanging" | "no_hanging")}
+            availableClosureOptions={availableClosureOptions}
             wristSizeCm={wristSizeCm}
             onWristSizeChange={setWristSizeCm}
             focusedSlotIndex={focusedSlotIndex}
@@ -821,6 +881,7 @@ export const CustomerStudioView: React.FC<CustomerStudioViewProps> = ({
             onAddToCart={handleAddToCart}
             isSaving={isSaving}
             isMemoryWire={isMemoryWire}
+            isElasticThread={isElasticThread}
             methodDisplayName={methodDisplayName}
           />
         </div>

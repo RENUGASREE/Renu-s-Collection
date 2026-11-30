@@ -38,7 +38,7 @@ export interface TransparentPricingBreakdown {
   finishingChargesTotal: number;
   finalTotal: number;
   currency: string;
-  closureConfig: "single_chain" | "double_chain" | "no_hanging";
+  closureConfig: "double_hanging" | "single_hanging" | "no_hanging";
   metalFinish: "silver" | "gold";
   calculatedAt: string;
 }
@@ -89,7 +89,7 @@ export interface CalculatePricingParams {
   materials: PublicMaterial[];
   makingChargeConfig?: MakingChargeConfig | null;
   metalFinish?: "silver" | "gold";
-  closureConfig?: "single_chain" | "double_chain" | "no_hanging";
+  closureConfig?: "double_hanging" | "single_hanging" | "no_hanging";
   nodes: NodeSelectionItem[];
   selectedServiceCharges?: string[];
 }
@@ -134,7 +134,7 @@ function resolveVariantData(
  */
 export function calculateTransparentPricing(params: CalculatePricingParams): TransparentPricingBreakdown {
   const metalFinish = params.metalFinish || "silver";
-  const closureConfig = params.closureConfig || "double_chain";
+  const closureConfig = params.closureConfig || "double_hanging";
   const materials = params.materials || [];
   const nodes = params.nodes || [];
   const hardwareSkus = MEMORY_WIRE_HARDWARE_SKUS[metalFinish];
@@ -174,8 +174,8 @@ export function calculateTransparentPricing(params: CalculatePricingParams): Tra
     isHardware: true,
   });
 
-  // Extension Chains: 2 for Double Chain, 1 for Single Chain, 0 for No Hanging
-  const chainQty = closureConfig === "double_chain" ? 2 : closureConfig === "single_chain" ? 1 : 0;
+  // Extension Chains: 2 for Double Hanging, 1 for Single Hanging, 0 for No Hanging
+  const chainQty = closureConfig === "double_hanging" ? 2 : closureConfig === "single_hanging" ? 1 : 0;
   if (chainQty > 0) {
     const chainData = resolveVariantData(hardwareSkus.extensionChain, materials);
     hardwareItems.push({

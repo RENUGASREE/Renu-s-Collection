@@ -64,6 +64,8 @@ export interface IStudioConstructionMethod {
   endpointAConfig: EndpointConfig;
   endpointBConfig: EndpointConfig;
   allowedComponentRoles: string[];
+  finishOptions?: string[];
+  closureOptions?: string[];
   isPublished: boolean;
   isActive: boolean;
   displayOrder: number;
@@ -137,7 +139,7 @@ export interface IStudioAssemblyStructure {
     width: number;
     height: number;
     viewBox: string;
-    closureConfig?: "double_chain" | "single_chain" | "no_hanging";
+    closureConfig?: "double_hanging" | "single_hanging" | "no_hanging";
     metalFinish?: "silver" | "gold";
     [key: string]: any;
   };
@@ -155,7 +157,7 @@ export interface IStudioAssemblyStructure {
     rotationDeg: number;
     zIndex: number;
     visible: boolean;
-    closureConfig?: "double_chain" | "single_chain" | "no_hanging";
+    closureConfig?: "double_hanging" | "single_hanging" | "no_hanging";
     chainConfig?: {
       lengthMm: number;
       curvature: number;

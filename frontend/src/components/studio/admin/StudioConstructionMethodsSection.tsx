@@ -27,6 +27,7 @@ import type {
   EndpointConfig,
 } from "@/types/studio.types";
 import {
+  Sparkles,
   Wrench,
   Plus,
   Pencil,
@@ -91,6 +92,10 @@ export const StudioConstructionMethodsSection: React.FC = () => {
     endpointBSelectable: false,
     endpointBRequired: false,
     endpointBLabel: "End B Finish",
+    // Finish Options
+    finishOptions: [] as string[],
+    // Closure Options
+    closureOptions: [] as string[],
   });
 
   const subcategories = categories.filter((c) => Boolean(c.parentId));
@@ -145,6 +150,7 @@ export const StudioConstructionMethodsSection: React.FC = () => {
       innerDiameterMm: null,
       turnsCount: null,
       beadableLengthMm: null,
+      // For Elastic Thread, endpoints should be disabled by default
       endpointAVisible: false,
       endpointASelectable: false,
       endpointARequired: false,
@@ -153,6 +159,10 @@ export const StudioConstructionMethodsSection: React.FC = () => {
       endpointBSelectable: false,
       endpointBRequired: false,
       endpointBLabel: "End B Finish",
+      // Default finish options based on base material type
+      finishOptions: ["elastic_thread"],
+      // Default closure options based on base material type
+      closureOptions: ["standard_loop", "adjustable_loop"],
     });
     setShowForm(true);
   };
@@ -189,6 +199,10 @@ export const StudioConstructionMethodsSection: React.FC = () => {
       endpointBSelectable: endB.isCustomerSelectable ?? false,
       endpointBRequired: endB.isSelectionRequired ?? false,
       endpointBLabel: endB.label || "End B Finish",
+      // Load finish options from method or default based on base material type
+      finishOptions: (method as any).finishOptions || (method.baseMaterialType === "memory_wire" ? ["silver", "gold"] : ["elastic_thread"]),
+      // Load closure options from method or default based on base material type
+      closureOptions: (method as any).closureOptions || (method.baseMaterialType === "memory_wire" ? ["double_chain", "single_chain", "no_hanging"] : ["standard_loop", "adjustable_loop"]),
     });
 
     // Also fetch the latest authoritative assignments from backend
@@ -268,6 +282,8 @@ export const StudioConstructionMethodsSection: React.FC = () => {
         label: formData.endpointBLabel,
         allowedRoles: ["charm", "end_cap", "bead"],
       },
+      finishOptions: formData.finishOptions,
+      closureOptions: formData.closureOptions,
     };
 
     try {
@@ -763,6 +779,204 @@ export const StudioConstructionMethodsSection: React.FC = () => {
                         </label>
                       </div>
                     </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Finish Options Configuration */}
+              <div className="p-4 rounded-xl border border-[#E6D8D0] bg-[#FBF7F3] dark:bg-muted/30 space-y-3">
+                <div className="font-semibold text-xs text-[#5C4D44] dark:text-foreground flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#B66F72]" />
+                  <span>Finish Options (Customer-Selectable)</span>
+                </div>
+                <p className="text-[11px] text-[#756861]">
+                  Select which finish options customers can choose for this construction method.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {formData.baseMaterialType === "memory_wire" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const hasSilver = formData.finishOptions.includes("silver");
+                          setFormData({
+                            ...formData,
+                            finishOptions: hasSilver
+                              ? formData.finishOptions.filter((f) => f !== "silver")
+                              : [...formData.finishOptions, "silver"],
+                          });
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                          formData.finishOptions.includes("silver")
+                            ? "bg-[#5A6372] text-white border-[#5A6372]"
+                            : "bg-stone-50 border-stone-200 text-stone-600 hover:border-stone-300"
+                        }`}
+                      >
+                        Silver
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const hasGold = formData.finishOptions.includes("gold");
+                          setFormData({
+                            ...formData,
+                            finishOptions: hasGold
+                              ? formData.finishOptions.filter((f) => f !== "gold")
+                              : [...formData.finishOptions, "gold"],
+                          });
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                          formData.finishOptions.includes("gold")
+                            ? "bg-[#C5A059] text-white border-[#C5A059]"
+                            : "bg-stone-50 border-stone-200 text-stone-600 hover:border-stone-300"
+                        }`}
+                      >
+                        Gold
+                      </button>
+                    </>
+                  ) : formData.baseMaterialType === "elastic_thread" ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const hasElastic = formData.finishOptions.includes("elastic_thread");
+                        setFormData({
+                          ...formData,
+                          finishOptions: hasElastic
+                            ? formData.finishOptions.filter((f) => f !== "elastic_thread")
+                            : [...formData.finishOptions, "elastic_thread"],
+                        });
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                        formData.finishOptions.includes("elastic_thread")
+                          ? "bg-[#D4BAA8] text-white border-[#D4BAA8]"
+                          : "bg-stone-50 border-stone-200 text-stone-600 hover:border-stone-300"
+                      }`}
+                    >
+                      Elastic Thread
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-[#756861] italic">
+                      No predefined finishes for this material type
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Closure Options Configuration */}
+              <div className="p-4 rounded-xl border border-[#E6D8D0] bg-[#FBF7F3] dark:bg-muted/30 space-y-3">
+                <div className="font-semibold text-xs text-[#5C4D44] dark:text-foreground flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#B66F72]" />
+                  <span>Closure Options (Customer-Selectable)</span>
+                </div>
+                <p className="text-[11px] text-[#756861]">
+                  Select which closure/loop options customers can choose for this construction method.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {formData.baseMaterialType === "memory_wire" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const hasDouble = formData.closureOptions.includes("double_chain");
+                          setFormData({
+                            ...formData,
+                            closureOptions: hasDouble
+                              ? formData.closureOptions.filter((c) => c !== "double_chain")
+                              : [...formData.closureOptions, "double_chain"],
+                          });
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                          formData.closureOptions.includes("double_chain")
+                            ? "bg-[#B66F72] text-white border-[#B66F72]"
+                            : "bg-stone-50 border-stone-200 text-stone-600 hover:border-stone-300"
+                        }`}
+                      >
+                        Double Chain
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const hasSingle = formData.closureOptions.includes("single_chain");
+                          setFormData({
+                            ...formData,
+                            closureOptions: hasSingle
+                              ? formData.closureOptions.filter((c) => c !== "single_chain")
+                              : [...formData.closureOptions, "single_chain"],
+                          });
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                          formData.closureOptions.includes("single_chain")
+                            ? "bg-[#B66F72] text-white border-[#B66F72]"
+                            : "bg-stone-50 border-stone-200 text-stone-600 hover:border-stone-300"
+                        }`}
+                      >
+                        Single Chain
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const hasNoHanging = formData.closureOptions.includes("no_hanging");
+                          setFormData({
+                            ...formData,
+                            closureOptions: hasNoHanging
+                              ? formData.closureOptions.filter((c) => c !== "no_hanging")
+                              : [...formData.closureOptions, "no_hanging"],
+                          });
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                          formData.closureOptions.includes("no_hanging")
+                            ? "bg-[#B66F72] text-white border-[#B66F72]"
+                            : "bg-stone-50 border-stone-200 text-stone-600 hover:border-stone-300"
+                        }`}
+                      >
+                        Direct Clasp
+                      </button>
+                    </>
+                  ) : formData.baseMaterialType === "elastic_thread" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const hasStandard = formData.closureOptions.includes("standard_loop");
+                          setFormData({
+                            ...formData,
+                            closureOptions: hasStandard
+                              ? formData.closureOptions.filter((c) => c !== "standard_loop")
+                              : [...formData.closureOptions, "standard_loop"],
+                          });
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                          formData.closureOptions.includes("standard_loop")
+                            ? "bg-[#B66F72] text-white border-[#B66F72]"
+                            : "bg-stone-50 border-stone-200 text-stone-600 hover:border-stone-300"
+                        }`}
+                      >
+                        Standard Loop
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const hasAdjustable = formData.closureOptions.includes("adjustable_loop");
+                          setFormData({
+                            ...formData,
+                            closureOptions: hasAdjustable
+                              ? formData.closureOptions.filter((c) => c !== "adjustable_loop")
+                              : [...formData.closureOptions, "adjustable_loop"],
+                          });
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                          formData.closureOptions.includes("adjustable_loop")
+                            ? "bg-[#B66F72] text-white border-[#B66F72]"
+                            : "bg-stone-50 border-stone-200 text-stone-600 hover:border-stone-300"
+                        }`}
+                      >
+                        Adjustable Loop
+                      </button>
+                    </>
+                  ) : (
+                    <span className="text-[11px] text-[#756861] italic">
+                      No predefined closures for this material type
+                    </span>
                   )}
                 </div>
               </div>

@@ -65,6 +65,8 @@ export interface IStudioConstructionMethod {
   endpointAConfig: EndpointConfig;
   endpointBConfig: EndpointConfig;
   allowedComponentRoles: string[];
+  finishOptions?: string[];
+  closureOptions?: string[];
   isPublished: boolean;
   isActive: boolean;
   displayOrder: number;

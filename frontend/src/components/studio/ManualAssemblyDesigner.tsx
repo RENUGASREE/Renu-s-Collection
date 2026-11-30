@@ -87,6 +87,14 @@ export const MEMORY_WIRE_CANONICAL_SKUS = {
   },
 } as const;
 
+/**
+ * Elastic Thread canonical SKU identifiers
+ * Elastic thread only has the base cord, no metal finishes or closures
+ */
+export const ELASTIC_THREAD_CANONICAL_SKUS = {
+  elastic_thread: "MAT-ELASTIC-THREAD-01",
+} as const;
+
 export type MemoryWireHardwareRole =
   | "bracelet_base"
   | "jump_ring"
@@ -158,13 +166,16 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
   const [isAddingBase, setIsAddingBase] = useState(false);
   const [newBaseTitle, setNewBaseTitle] = useState("");
 
-  // Closure configuration & metal finish
-  const [closureConfig, setClosureConfig] = useState<"double_chain" | "single_chain" | "no_hanging">(
-    structure.canvasConfig?.closureConfig || "double_chain"
+  // Closure configuration & metal finish (Memory Wire only)
+  const [closureConfig, setClosureConfig] = useState<"double_hanging" | "single_hanging" | "no_hanging">(
+    structure.canvasConfig?.closureConfig || "double_hanging"
   );
   const [metalFinish, setMetalFinish] = useState<"silver" | "gold">(
     structure.canvasConfig?.metalFinish || "silver"
   );
+
+  // Elastic Thread finish (single option only)
+  const [elasticThreadFinish, setElasticThreadFinish] = useState<"elastic_thread">("elastic_thread");
 
   // Fallback Shared Materials loading if not provided via props
   const [localMaterials, setLocalMaterials] = useState<any[]>([]);
@@ -255,7 +266,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
     [methods, methodId]
   );
 
-  // Method isolation: Memory Wire check
+  // Method isolation: Memory Wire and Elastic Thread checks
   const isMemoryWire = useMemo(
     () =>
       activeMethod?.slug === "memory-wire" ||
@@ -264,8 +275,31 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
     [activeMethod]
   );
 
-  // Unified metallic palette for wire, loops, rings, chain and clasp
+  const isElasticThread = useMemo(
+    () =>
+      activeMethod?.slug === "elastic-cord" ||
+      activeMethod?.slug === "elastic-thread" ||
+      activeMethod?.baseMaterialType === "elastic_cord" ||
+      activeMethod?.baseMaterialType === "elastic_thread" ||
+      activeMethod?.name?.toLowerCase().includes("elastic"),
+    [activeMethod]
+  );
+
+  // Unified metallic palette for wire, loops, rings, chain and clasp (Memory Wire only)
   const metalPalette = useMemo(() => {
+    if (!isMemoryWire) {
+      // Elastic thread uses a simple neutral palette
+      return {
+        wireStroke: "#D4BAA8",
+        wireHighlight: "#F5E7B8",
+        wireShadow: "#A0938D",
+        hardwareFill: "#E8E0D8",
+        hardwareStroke: "#B0A0A0",
+        ringStroke: "#D4BAA8",
+        chainLink: "#D4BAA8",
+        chainLine: "rgba(212, 186, 168, 0.3)",
+      };
+    }
     if (metalFinish === "gold") {
       return {
         wireStroke: "#C9A86A",
@@ -288,7 +322,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
       chainLink: "#A8B0BC",
       chainLine: "rgba(168, 176, 188, 0.3)",
     };
-  }, [metalFinish]);
+  }, [metalFinish, isMemoryWire]);
 
   // Robust Subcategory Extraction & Grouping (supports both category-tree and flat arrays)
   const subcategoryGroups = useMemo(() => {
@@ -389,25 +423,37 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
   const totalPrice = pricingBreakdown.finalTotal;
 
   // Effective Endpoints: Memory Wire downward loops at (185, 404) and (315, 404)
+  // Elastic Thread has NO endpoints - it's a continuous loop
+  // Respects admin endpointAConfig and endpointBConfig from construction method
   const endpointA = useMemo(() => {
-    if (isMemoryWire) {
-      if (structure.endpointA && structure.endpointA.y > 200) {
-        return structure.endpointA;
-      }
-      return { x: 185, y: 404, hangDirectionDeg: 90, assembly: null };
+    if (!isMemoryWire) {
+      // Elastic thread has no endpoints
+      return null;
     }
-    return structure.endpointA || { x: 180, y: 80, hangDirectionDeg: 90, assembly: null };
-  }, [isMemoryWire, structure.endpointA]);
+    // Check if admin has disabled endpoint A
+    if (activeMethod?.endpointAConfig?.visible === false) {
+      return null;
+    }
+    if (structure.endpointA && structure.endpointA.y > 200) {
+      return structure.endpointA;
+    }
+    return { x: 185, y: 404, hangDirectionDeg: 90, assembly: null };
+  }, [isMemoryWire, structure.endpointA, activeMethod?.endpointAConfig?.visible]);
 
   const endpointB = useMemo(() => {
-    if (isMemoryWire) {
-      if (structure.endpointB && structure.endpointB.y > 200) {
-        return structure.endpointB;
-      }
-      return { x: 315, y: 404, hangDirectionDeg: 90, assembly: null };
+    if (!isMemoryWire) {
+      // Elastic thread has no endpoints
+      return null;
     }
-    return structure.endpointB || { x: 320, y: 80, hangDirectionDeg: 90, assembly: null };
-  }, [isMemoryWire, structure.endpointB]);
+    // Check if admin has disabled endpoint B
+    if (activeMethod?.endpointBConfig?.visible === false) {
+      return null;
+    }
+    if (structure.endpointB && structure.endpointB.y > 200) {
+      return structure.endpointB;
+    }
+    return { x: 315, y: 404, hangDirectionDeg: 90, assembly: null };
+  }, [isMemoryWire, structure.endpointB, activeMethod?.endpointBConfig?.visible]);
 
   // Push state to history
   const pushState = useCallback((next: IStudioAssemblyStructure) => {
@@ -460,8 +506,14 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           currentMethod?.slug === "memory-wire" ||
           currentMethod?.baseMaterialType === "memory_wire" ||
           currentMethod?.name?.toLowerCase().includes("memory wire");
+        const methodIsElastic =
+          currentMethod?.slug === "elastic-cord" ||
+          currentMethod?.slug === "elastic-thread" ||
+          currentMethod?.baseMaterialType === "elastic_cord" ||
+          currentMethod?.baseMaterialType === "elastic_thread" ||
+          currentMethod?.name?.toLowerCase().includes("elastic");
 
-        // For Memory Wire, match by closureConfig; for other methods, just use first assembly
+        // For Memory Wire, match by closureConfig; for Elastic Thread, just use first assembly
         const loaded = methodIsMW
           ? (list.find((a) => a.canvasConfig?.closureConfig === closureConfig) || list[0] || (await fetchAssemblyStructure(methodId, subcategoryId || undefined)))
           : (list[0] || (await fetchAssemblyStructure(methodId, subcategoryId || undefined)));
@@ -477,12 +529,8 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
             if (loaded.canvasConfig?.metalFinish) {
               setMetalFinish(loaded.canvasConfig.metalFinish as "silver" | "gold");
             }
-          } else {
-            // For non-MW, read whatever the assembly saved (but don't force MW defaults)
-            if (loaded.canvasConfig?.metalFinish) {
-              setMetalFinish(loaded.canvasConfig.metalFinish as "silver" | "gold");
-            }
           }
+          // Elastic Thread has no closure config or metal finish
           setIsSaved(true);
         } else {
           setIsPublished(false);
@@ -494,16 +542,21 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           };
 
           if (methodIsMW) {
-            defaultCanvasConfig.closureConfig = "double_chain";
+            defaultCanvasConfig.closureConfig = "double_hanging";
             defaultCanvasConfig.metalFinish = "silver";
           }
+          // Elastic Thread has no closure config or metal finish
 
           const defaultEP_A = methodIsMW
             ? { x: 185, y: 404, hangDirectionDeg: 90, assembly: null }
+            : methodIsElastic
+            ? null // Elastic thread has no endpoints
             : { x: 180, y: 80, hangDirectionDeg: 90, assembly: null };
 
           const defaultEP_B = methodIsMW
             ? { x: 315, y: 404, hangDirectionDeg: 90, assembly: null }
+            : methodIsElastic
+            ? null // Elastic thread has no endpoints
             : { x: 320, y: 80, hangDirectionDeg: 90, assembly: null };
 
           setStructure({
@@ -520,9 +573,10 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
             attachmentPoints: [],
           });
           if (methodIsMW) {
-            setClosureConfig("double_chain");
+            setClosureConfig("double_hanging");
             setMetalFinish("silver");
           }
+          // Elastic thread has no closure/finish to set
           setIsSaved(true);
         }
       } catch (err: any) {
@@ -565,18 +619,21 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
     setNewBaseTitle("");
     setIsSaving(true);
     try {
-      const newAsm = await saveAssemblyStructure({
-        name,
-        constructionMethodId: methodId,
-        subcategoryId: subcategoryId || null,
-        canvasConfig: {
-          width: 500,
-          height: 500,
-          viewBox: "0 0 500 500",
-          metalFinish,
-          ...(isMemoryWire ? { closureConfig: "no_hanging" } : {}),
-        },
-        nodes: isMemoryWire ? [
+      const canvasConfig: any = {
+        width: 500,
+        height: 500,
+        viewBox: "0 0 500 500",
+      };
+
+      let baseNodes: any[] = [];
+      let endpointA: any = null;
+      let endpointB: any = null;
+
+      if (isMemoryWire) {
+        canvasConfig.metalFinish = metalFinish;
+        canvasConfig.closureConfig = "no_hanging";
+        
+        baseNodes = [
           {
             id: `node-base-${Date.now()}`,
             role: "bracelet_base",
@@ -591,11 +648,37 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
             zIndex: 1,
             visible: true,
           }
-        ] : [
+        ];
+        endpointA = { x: 185, y: 404, hangDirectionDeg: 90, assembly: null };
+        endpointB = { x: 315, y: 404, hangDirectionDeg: 90, assembly: null };
+      } else if (isElasticThread) {
+        // Elastic Thread has no metal finish or closure config
+        baseNodes = [
           {
             id: `node-base-${Date.now()}`,
             role: "bracelet_base",
-            displayName: "Continuous Loop Base",
+            displayName: "Elastic Thread Continuous Loop",
+            materialId: null,
+            variantSku: ELASTIC_THREAD_CANONICAL_SKUS.elastic_thread,
+            x: 250,
+            y: 250,
+            width: 360,
+            height: 360,
+            rotationDeg: 0,
+            zIndex: 1,
+            visible: true,
+          }
+        ];
+        // Elastic thread has no endpoints
+        endpointA = null;
+        endpointB = null;
+      } else {
+        // Other methods
+        baseNodes = [
+          {
+            id: `node-base-${Date.now()}`,
+            role: "bracelet_base",
+            displayName: "Base Wire / Cord Path",
             materialId: null,
             variantSku: null,
             x: 250,
@@ -606,15 +689,21 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
             zIndex: 1,
             visible: true,
           }
-        ],
+        ];
+        endpointA = { x: 180, y: 80, hangDirectionDeg: 90, assembly: null };
+        endpointB = { x: 320, y: 80, hangDirectionDeg: 90, assembly: null };
+      }
+
+      const newAsm = await saveAssemblyStructure({
+        name,
+        constructionMethodId: methodId,
+        subcategoryId: subcategoryId || null,
+        canvasConfig,
+        nodes: baseNodes,
         connections: [],
         attachmentPoints: [],
-        endpointA: isMemoryWire
-          ? { x: 185, y: 404, hangDirectionDeg: 90, assembly: null }
-          : { x: 180, y: 80, hangDirectionDeg: 90, assembly: null },
-        endpointB: isMemoryWire
-          ? { x: 315, y: 404, hangDirectionDeg: 90, assembly: null }
-          : { x: 320, y: 80, hangDirectionDeg: 90, assembly: null },
+        endpointA,
+        endpointB,
         isPublished: true,
         isActive: true,
       });
@@ -813,8 +902,19 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
     pushState(updatedStructure);
   };
 
-  // Apply Closure Configuration Preset Layout (Double Chain vs Single Chain vs No Hanging)
-  const applyClosureLayout = async (config: "double_chain" | "single_chain" | "no_hanging", finish = metalFinish) => {
+  // Apply Closure Configuration Preset Layout (Double Hanging vs Single Hanging vs No Hanging)
+  // Memory Wire ONLY - Elastic Thread has no closures
+  const applyClosureLayout = async (config: "double_hanging" | "single_hanging" | "no_hanging", finish = metalFinish) => {
+    // Only apply closure layout for Memory Wire
+    if (!isMemoryWire) {
+      toast({
+        title: "Closure options not available",
+        description: "Closure configurations are only available for Memory Wire construction.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     // 1. If an actual published or saved assembly exists for this closure config, load it directly
     if (methodId) {
       try {
@@ -823,8 +923,8 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           existingAsm &&
           (existingAsm.canvasConfig?.closureConfig === config ||
             (config === "no_hanging" && existingAsm.name?.toLowerCase().includes("no hanging")) ||
-            (config === "single_chain" && existingAsm.name?.toLowerCase().includes("single")) ||
-            (config === "double_chain" && existingAsm.name?.toLowerCase().includes("double")))
+            (config === "single_hanging" && existingAsm.name?.toLowerCase().includes("single")) ||
+            (config === "double_hanging" && existingAsm.name?.toLowerCase().includes("double")))
         ) {
           setStructure(existingAsm);
           setClosureConfig(config);
@@ -837,7 +937,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           setSelectedPointId(null);
           setSelectedEndpoint(null);
           toast({
-            title: `Loaded ${config === "double_chain" ? "Double Extension" : config === "single_chain" ? "Single Extension" : "Direct Clasp"} Assembly`,
+            title: `Loaded ${config === "double_hanging" ? "Double Hanging" : config === "single_hanging" ? "Single Hanging" : "No Hanging"} Assembly`,
             description: `Loaded persisted Admin assembly: "${existingAsm.name}"`,
           });
           return;
@@ -897,7 +997,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
 
     let closureNodes: typeof structure.nodes = [];
 
-    if (config === "double_chain") {
+    if (config === "double_hanging") {
       closureNodes = [
         {
           id: "node-jr-a",
@@ -912,7 +1012,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           rotationDeg: 0,
           zIndex: 10,
           visible: true,
-          closureConfig: "double_chain",
+          closureConfig: "double_hanging",
         },
         {
           id: "node-chain-a",
@@ -927,7 +1027,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           rotationDeg: 10,
           zIndex: 11,
           visible: true,
-          closureConfig: "double_chain",
+          closureConfig: "double_hanging",
           chainConfig: {
             lengthMm: 30,
             curvature: -14,
@@ -950,7 +1050,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           rotationDeg: 0,
           zIndex: 10,
           visible: true,
-          closureConfig: "double_chain",
+          closureConfig: "double_hanging",
         },
         {
           id: "node-chain-b",
@@ -965,7 +1065,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           rotationDeg: -10,
           zIndex: 11,
           visible: true,
-          closureConfig: "double_chain",
+          closureConfig: "double_hanging",
           chainConfig: {
             lengthMm: 30,
             curvature: 14,
@@ -988,10 +1088,10 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           rotationDeg: 130,
           zIndex: 12,
           visible: true,
-          closureConfig: "double_chain",
+          closureConfig: "double_hanging",
         },
       ];
-    } else if (config === "single_chain") {
+    } else if (config === "single_hanging") {
       closureNodes = [
         {
           id: "node-jr-a",
@@ -1006,7 +1106,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           rotationDeg: -12,
           zIndex: 10,
           visible: true,
-          closureConfig: "single_chain",
+          closureConfig: "single_hanging",
         },
         {
           id: "node-chain-a",
@@ -1021,7 +1121,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           rotationDeg: -10,
           zIndex: 11,
           visible: true,
-          closureConfig: "single_chain",
+          closureConfig: "single_hanging",
           chainConfig: {
             lengthMm: 30,
             curvature: -14,
@@ -1044,7 +1144,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           rotationDeg: 12,
           zIndex: 10,
           visible: true,
-          closureConfig: "single_chain",
+          closureConfig: "single_hanging",
         },
         {
           id: "node-clasp-b",
@@ -1059,7 +1159,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
           rotationDeg: 230,
           zIndex: 12,
           visible: true,
-          closureConfig: "single_chain",
+          closureConfig: "single_hanging",
         },
       ];
     } else {
@@ -1127,35 +1227,38 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
       connectionType?: string;
     }> = [];
 
-    if (config === "double_chain") {
+    if (config === "double_hanging") {
       closureConnections = [
-        ...(baseNode && connA ? [{ id: "conn-mw-to-conn-a", fromNodeId: baseNode.id, toNodeId: connA.id, connectionType: "endpoint_to_connector" }] : []),
+        // Only create endpoint connections if endpoints exist (Memory Wire only)
+        ...(baseNode && connA && endpointA ? [{ id: "conn-mw-to-conn-a", fromNodeId: baseNode.id, toNodeId: connA.id, connectionType: "endpoint_to_connector" }] : []),
         ...(connA ? [{ id: "conn-conn-a-to-jr-a", fromNodeId: connA.id, toNodeId: "node-jr-a", connectionType: "connector_to_jumpring" }] : []),
         { id: "conn-jr-a-to-clasp", fromNodeId: "node-jr-a", toNodeId: "node-clasp", connectionType: "jumpring_to_clasp" },
         { id: "conn-jr-a-to-chain-a", fromNodeId: "node-jr-a", toNodeId: "node-chain-a", connectionType: "jumpring_to_chain" },
         ...(charmA ? [{ id: "conn-chain-a-to-charm-a", fromNodeId: "node-chain-a", toNodeId: charmA.id, connectionType: "chain_to_charm" }] : []),
 
-        ...(baseNode && connB ? [{ id: "conn-mw-to-conn-b", fromNodeId: baseNode.id, toNodeId: connB.id, connectionType: "endpoint_to_connector" }] : []),
+        ...(baseNode && connB && endpointB ? [{ id: "conn-mw-to-conn-b", fromNodeId: baseNode.id, toNodeId: connB.id, connectionType: "endpoint_to_connector" }] : []),
         ...(connB ? [{ id: "conn-conn-b-to-jr-b", fromNodeId: connB.id, toNodeId: "node-jr-b", connectionType: "connector_to_jumpring" }] : []),
         { id: "conn-jr-b-to-chain-b", fromNodeId: "node-jr-b", toNodeId: "node-chain-b", connectionType: "jumpring_to_chain" },
         ...(charmB ? [{ id: "conn-chain-b-to-charm-b", fromNodeId: "node-chain-b", toNodeId: charmB.id, connectionType: "chain_to_charm" }] : []),
       ];
-    } else if (config === "single_chain") {
+    } else if (config === "single_hanging") {
       closureConnections = [
-        ...(baseNode && connA ? [{ id: "conn-mw-to-conn-a", fromNodeId: baseNode.id, toNodeId: connA.id, connectionType: "endpoint_to_connector" }] : []),
+        // Only create endpoint connections if endpoints exist (Memory Wire only)
+        ...(baseNode && connA && endpointA ? [{ id: "conn-mw-to-conn-a", fromNodeId: baseNode.id, toNodeId: connA.id, connectionType: "endpoint_to_connector" }] : []),
         ...(connA ? [{ id: "conn-conn-a-to-jr-a", fromNodeId: connA.id, toNodeId: "node-jr-a", connectionType: "connector_to_jumpring" }] : []),
         { id: "conn-jr-a-to-chain-a", fromNodeId: "node-jr-a", toNodeId: "node-chain-a", connectionType: "jumpring_to_chain" },
         ...(charmA ? [{ id: "conn-chain-a-to-charm-a", fromNodeId: "node-chain-a", toNodeId: charmA.id, connectionType: "chain_to_charm" }] : []),
 
-        ...(baseNode && connB ? [{ id: "conn-mw-to-conn-b", fromNodeId: baseNode.id, toNodeId: connB.id, connectionType: "endpoint_to_connector" }] : []),
+        ...(baseNode && connB && endpointB ? [{ id: "conn-mw-to-conn-b", fromNodeId: baseNode.id, toNodeId: connB.id, connectionType: "endpoint_to_connector" }] : []),
         ...(connB ? [{ id: "conn-conn-b-to-jr-b", fromNodeId: connB.id, toNodeId: "node-jr-b", connectionType: "connector_to_jumpring" }] : []),
         { id: "conn-jr-b-to-clasp-b", fromNodeId: "node-jr-b", toNodeId: "node-clasp-b", connectionType: "jumpring_to_clasp" },
       ];
     } else {
       closureConnections = [
-        ...(baseNode && connA ? [{ id: "conn-mw-to-conn-a", fromNodeId: baseNode.id, toNodeId: connA.id, connectionType: "endpoint_to_connector" }] : []),
+        // Only create endpoint connections if endpoints exist (Memory Wire only)
+        ...(baseNode && connA && endpointA ? [{ id: "conn-mw-to-conn-a", fromNodeId: baseNode.id, toNodeId: connA.id, connectionType: "endpoint_to_connector" }] : []),
         ...(connA ? [{ id: "conn-conn-a-to-jr-a", fromNodeId: connA.id, toNodeId: "node-jr-a", connectionType: "connector_to_jumpring" }] : []),
-        ...(baseNode && connB ? [{ id: "conn-mw-to-conn-b", fromNodeId: baseNode.id, toNodeId: connB.id, connectionType: "endpoint_to_connector" }] : []),
+        ...(baseNode && connB && endpointB ? [{ id: "conn-mw-to-conn-b", fromNodeId: baseNode.id, toNodeId: connB.id, connectionType: "endpoint_to_connector" }] : []),
         ...(connB ? [{ id: "conn-conn-b-to-jr-b", fromNodeId: connB.id, toNodeId: "node-jr-b", connectionType: "connector_to_jumpring" }] : []),
         { id: "conn-jr-b-to-clasp-b", fromNodeId: "node-jr-b", toNodeId: "node-clasp-b", connectionType: "jumpring_to_clasp" },
       ];
@@ -1168,8 +1271,9 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
         closureConfig: config,
         metalFinish: finish,
       },
-      endpointA: { x: 185, y: 404, hangDirectionDeg: 90, assembly: null },
-      endpointB: { x: 315, y: 404, hangDirectionDeg: 90, assembly: null },
+      // Only set endpoints for Memory Wire
+      endpointA: isMemoryWire ? { x: 185, y: 404, hangDirectionDeg: 90, assembly: null } : structure.endpointA,
+      endpointB: isMemoryWire ? { x: 315, y: 404, hangDirectionDeg: 90, assembly: null } : structure.endpointB,
       nodes: [...nodesToKeep, ...closureNodes],
       connections: closureConnections,
     };
@@ -1177,7 +1281,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
     setClosureConfig(config);
     pushState(updatedStructure);
     toast({
-      title: `Closure Layout: ${config === "double_chain" ? "Double Extension Chain" : "Single Extension Chain"}`,
+      title: `Closure Layout: ${config === "double_hanging" ? "Double Hanging" : config === "single_hanging" ? "Single Hanging" : "No Hanging"}`,
       description: `Applied hardware configuration in ${finish} finish.`,
     });
   };
@@ -1757,7 +1861,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
             {/* Hardware Items */}
             <div className="space-y-1.5">
               <div className="flex justify-between font-semibold text-[#756861] border-b border-[#E6D8D0]/40 pb-1">
-                <span>Hardware Components ({closureConfig === "double_chain" ? "Double Extension Closure" : "Single Extension Closure"})</span>
+                <span>Hardware Components ({closureConfig === "double_hanging" ? "Double Hanging Closure" : "Single Hanging Closure"})</span>
                 <span className="font-mono text-[#342824]">₹{pricingBreakdown.hardwareSubtotal.toFixed(2)}</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pl-2 text-[11px] text-[#756861]">
@@ -1921,30 +2025,44 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
               <span className="text-xs font-semibold text-[#756861] dark:text-muted-foreground uppercase tracking-wide">
                 Finish:
               </span>
-              <div className="inline-flex rounded-xl bg-[#FBF7F3] dark:bg-muted p-1 border border-[#E6D8D0] dark:border-border">
-                <button
-                  type="button"
-                  onClick={() => handleToggleMetalFinish("silver")}
-                  className={`px-2.5 py-0.5 text-xs rounded-lg font-medium transition-all ${
-                    metalFinish === "silver"
-                      ? "bg-[#5A6372] text-white shadow-xs"
-                      : "text-[#756861] hover:text-[#342824]"
-                  }`}
-                >
-                  Silver
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleToggleMetalFinish("gold")}
-                  className={`px-2.5 py-0.5 text-xs rounded-lg font-medium transition-all ${
-                    metalFinish === "gold"
-                      ? "bg-[#B8860B] text-white shadow-xs"
-                      : "text-[#756861] hover:text-[#342824]"
-                  }`}
-                >
-                  Gold
-                </button>
-              </div>
+              {isMemoryWire ? (
+                <div className="inline-flex rounded-xl bg-[#FBF7F3] dark:bg-muted p-1 border border-[#E6D8D0] dark:border-border">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleMetalFinish("silver")}
+                    className={`px-2.5 py-0.5 text-xs rounded-lg font-medium transition-all ${
+                      metalFinish === "silver"
+                        ? "bg-[#5A6372] text-white shadow-xs"
+                        : "text-[#756861] hover:text-[#342824]"
+                    }`}
+                  >
+                    Silver
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleMetalFinish("gold")}
+                    className={`px-2.5 py-0.5 text-xs rounded-lg font-medium transition-all ${
+                      metalFinish === "gold"
+                        ? "bg-[#B8860B] text-white shadow-xs"
+                        : "text-[#756861] hover:text-[#342824]"
+                    }`}
+                  >
+                    Gold
+                  </button>
+                </div>
+              ) : isElasticThread ? (
+                <div className="inline-flex rounded-xl bg-[#FBF7F3] dark:bg-muted p-1 border border-[#E6D8D0] dark:border-border">
+                  <button
+                    type="button"
+                    disabled
+                    className="px-2.5 py-0.5 text-xs rounded-lg font-medium bg-[#D4BAA8] text-white shadow-xs cursor-default"
+                  >
+                    Elastic Thread
+                  </button>
+                </div>
+              ) : (
+                <span className="text-[10px] text-[#756861] italic">No finish options for this method</span>
+              )}
             </div>
 
             {isMemoryWire && (
@@ -1971,9 +2089,9 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
             <div className="inline-flex rounded-xl bg-[#FBF7F3] dark:bg-muted p-0.5 border border-[#E6D8D0] dark:border-border text-[11px]">
               <button
                 type="button"
-                onClick={() => applyClosureLayout("double_chain")}
+                onClick={() => applyClosureLayout("double_hanging")}
                 className={`px-2.5 py-0.5 rounded-lg font-medium transition-all ${
-                  closureConfig === "double_chain"
+                  closureConfig === "double_hanging"
                     ? "bg-[#B66F72] text-white shadow-xs"
                     : "text-[#756861] hover:text-[#342824]"
                 }`}
@@ -1982,9 +2100,9 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => applyClosureLayout("single_chain")}
+                onClick={() => applyClosureLayout("single_hanging")}
                 className={`px-2.5 py-0.5 rounded-lg font-medium transition-all ${
-                  closureConfig === "single_chain"
+                  closureConfig === "single_hanging"
                     ? "bg-[#B66F72] text-white shadow-xs"
                     : "text-[#756861] hover:text-[#342824]"
                 }`}
@@ -2005,6 +2123,7 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
             </div>
           </div>
         )}
+
 
         {/* Editable Base Title */}
         <div className="flex items-center gap-2 pt-2 border-t border-[#E6D8D0]/60 dark:border-border/60">
@@ -3115,10 +3234,10 @@ export const ManualAssemblyDesigner: React.FC<ManualAssemblyDesignerProps> = ({
                       <span>Attached Closure:</span>
                       <span className="font-semibold text-[#B66F72]">
                         {selectedEndpoint === "A"
-                          ? closureConfig === "double_chain"
+                          ? closureConfig === "double_hanging"
                             ? "Jump Ring A + Extension Chain A"
                             : "Jump Ring A + Lobster Clasp"
-                          : closureConfig === "double_chain"
+                          : closureConfig === "double_hanging"
                           ? "Jump Ring B + Extension Chain B"
                           : "Jump Ring B + Extension Chain B"}
                       </span>

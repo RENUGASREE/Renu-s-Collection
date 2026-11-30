@@ -109,9 +109,9 @@ export class PostgresConstructionMethodRepository {
     }
 
     const res = await PostgresDatabase.query(
-      `INSERT INTO studio_construction_methods 
-       (name, slug, description, image_url, base_material_type, physical_specs_config, endpoint_a_config, endpoint_b_config, allowed_component_roles, is_published, is_active, display_order, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
+      `INSERT INTO studio_construction_methods
+       (name, slug, description, image_url, base_material_type, physical_specs_config, endpoint_a_config, endpoint_b_config, allowed_component_roles, finish_options, closure_options, is_published, is_active, display_order, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
        RETURNING *;`,
       [
         data.name.trim(),
@@ -123,6 +123,8 @@ export class PostgresConstructionMethodRepository {
         JSON.stringify(data.endpointAConfig || { visible: false, hasAssembly: false }),
         JSON.stringify(data.endpointBConfig || { visible: false, hasAssembly: false }),
         data.allowedComponentRoles || ["bead", "charm"],
+        data.finishOptions || [],
+        data.closureOptions || [],
         data.isPublished ?? false,
         data.isActive ?? true,
         data.displayOrder || 0,
@@ -155,11 +157,13 @@ export class PostgresConstructionMethodRepository {
            endpoint_a_config = COALESCE($7, endpoint_a_config),
            endpoint_b_config = COALESCE($8, endpoint_b_config),
            allowed_component_roles = COALESCE($9, allowed_component_roles),
-           is_published = COALESCE($10, is_published),
-           is_active = COALESCE($11, is_active),
-           display_order = COALESCE($12, display_order),
+           finish_options = COALESCE($10, finish_options),
+           closure_options = COALESCE($11, closure_options),
+           is_published = COALESCE($12, is_published),
+           is_active = COALESCE($13, is_active),
+           display_order = COALESCE($14, display_order),
            updated_at = NOW()
-       WHERE id = $13
+       WHERE id = $15
        RETURNING *;`,
       [
         data.name !== undefined ? data.name.trim() : null,
@@ -171,6 +175,8 @@ export class PostgresConstructionMethodRepository {
         data.endpointAConfig ? JSON.stringify(data.endpointAConfig) : null,
         data.endpointBConfig ? JSON.stringify(data.endpointBConfig) : null,
         data.allowedComponentRoles !== undefined ? data.allowedComponentRoles : null,
+        data.finishOptions !== undefined ? data.finishOptions : null,
+        data.closureOptions !== undefined ? data.closureOptions : null,
         data.isPublished !== undefined ? data.isPublished : null,
         data.isActive !== undefined ? data.isActive : null,
         data.displayOrder !== undefined ? data.displayOrder : null,
@@ -333,6 +339,8 @@ export class PostgresConstructionMethodRepository {
       endpointAConfig: typeof row.endpoint_a_config === "string" ? JSON.parse(row.endpoint_a_config) : (row.endpoint_a_config || {}),
       endpointBConfig: typeof row.endpoint_b_config === "string" ? JSON.parse(row.endpoint_b_config) : (row.endpoint_b_config || {}),
       allowedComponentRoles: row.allowed_component_roles || [],
+      finishOptions: row.finish_options || [],
+      closureOptions: row.closure_options || [],
       isPublished: row.is_published,
       isActive: row.is_active,
       displayOrder: row.display_order,

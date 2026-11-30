@@ -45,7 +45,7 @@ export interface CircularWireCanvasProps {
   charms: CustomerCharmSelection[];
   maxCharmsAllowed: number;
   metalFinish: "silver" | "gold";
-  closureConfig: "double_chain" | "single_chain" | "no_hanging";
+  closureConfig: "double_hanging" | "single_hanging" | "no_hanging";
   focusedSlotIndex: number | null;
   focusedCharmId: string | null;
   onSlotClick: (index: number) => void;
@@ -57,6 +57,7 @@ export interface CircularWireCanvasProps {
   zoomLevel: number;
   setZoomLevel: React.Dispatch<React.SetStateAction<number>>;
   assemblyStructure?: IStudioAssemblyStructure | null;
+  isElasticThread?: boolean;
 }
 
 const CENTER_X = 250;
@@ -80,6 +81,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
   zoomLevel,
   setZoomLevel,
   assemblyStructure,
+  isElasticThread = false,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -95,8 +97,10 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
 
   // Dynamic wire radius: grows with bead count so beads nearly touch without gaps
   const totalSlots = Math.max(1, slots.length);
+  // For Elastic Thread: full 360° circle, for Memory Wire: 288° arc
+  const totalSpan = isElasticThread ? 360 : 288;
   const halfStepRad = totalSlots > 1
-    ? (Math.PI * 288) / (360 * (totalSlots - 1))
+    ? (Math.PI * totalSpan) / (360 * (totalSlots - 1))
     : Math.PI / 6;
   const fittingWireRadius = totalSlots > 1
     ? BEAD_TARGET_RADIUS / Math.sin(halfStepRad)
@@ -108,10 +112,11 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     return WIRE_RADIUS * Math.sin(halfStepRad) * 0.97;
   }, [WIRE_RADIUS, halfStepRad]);
 
-  // Wire arc endpoints: 108° (left) and 72° (right) on the circle.
+  // Wire arc endpoints: 108° (left) and 72° (right) on the circle for Memory Wire.
   // The beads span from 126° clockwise to 54°.
   // The 18° gap between the end beads and wire terminal loops leaves a clean ~45px bare wire segment,
   // ensuring the wire loops and connector jump rings are completely unobstructed and 100% visible!
+  // For Elastic Thread: full 360° circle with no gaps.
   const arcEndpointLeft = useMemo(() => ({
     x: CENTER_X + WIRE_RADIUS * Math.cos((108 * Math.PI) / 180),
     y: CENTER_Y + WIRE_RADIUS * Math.sin((108 * Math.PI) / 180),
@@ -121,31 +126,51 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     y: CENTER_Y + WIRE_RADIUS * Math.sin((72 * Math.PI) / 180),
   }), [WIRE_RADIUS]);
 
-  // Wire arc SVG path (dynamic radius spanning 108° clockwise to 72°)
+  // Wire arc SVG path
+  // Memory Wire: spans 108° clockwise to 72° (with gap for closures)
+  // Elastic Thread: full 360° circle (continuous loop, no gaps, transparent)
   const wireArcPath = useMemo(() => {
-    const lx = Math.round(arcEndpointLeft.x);
-    const ly = Math.round(arcEndpointLeft.y);
-    const rx = Math.round(arcEndpointRight.x);
-    const ry = Math.round(arcEndpointRight.y);
     const r = Math.round(WIRE_RADIUS);
-    return `M ${lx} ${ly} A ${r} ${r} 0 1 1 ${rx} ${ry}`;
-  }, [WIRE_RADIUS, arcEndpointLeft, arcEndpointRight]);
+    if (isElasticThread) {
+      // Full circle for Elastic Thread - continuous loop with no gaps
+      return `M ${CENTER_X + r} ${CENTER_Y} A ${r} ${r} 0 1 1 ${CENTER_X - r} ${CENTER_Y} A ${r} ${r} 0 1 1 ${CENTER_X + r} ${CENTER_Y}`;
+    } else {
+      // Memory Wire with gap for closures
+      const lx = Math.round(arcEndpointLeft.x);
+      const ly = Math.round(arcEndpointLeft.y);
+      const rx = Math.round(arcEndpointRight.x);
+      const ry = Math.round(arcEndpointRight.y);
+      return `M ${lx} ${ly} A ${r} ${r} 0 1 1 ${rx} ${ry}`;
+    }
+  }, [WIRE_RADIUS, arcEndpointLeft, arcEndpointRight, isElasticThread]);
 
-  // Precompute polar positions dynamically for all bead slots along the Memory Wire circular arc
-  // Clockwise sweep from 126 deg (bottom-left) to 54 deg (bottom-right) leaving bottom opening
+  // Precompute polar positions dynamically for all bead slots
+  // Memory Wire: Clockwise sweep from 126 deg (bottom-left) to 54 deg (bottom-right) leaving bottom opening
+  // Elastic Thread: Full 360° circle - beads distributed evenly around entire circumference
   const slotPositions = useMemo(() => {
-    const startDeg = 126;
-    const totalSpan = 288;
-    const step = totalSlots > 1 ? totalSpan / (totalSlots - 1) : 0;
-
-    return Array.from({ length: totalSlots }, (_, i) => {
-      const angleDeg = (startDeg + i * step) % 360;
-      const angleRad = (angleDeg * Math.PI) / 180;
-      const x = CENTER_X + WIRE_RADIUS * Math.cos(angleRad);
-      const y = CENTER_Y + WIRE_RADIUS * Math.sin(angleRad);
-      return { index: i, angleDeg, x, y };
-    });
-  }, [totalSlots, WIRE_RADIUS]);
+    if (isElasticThread) {
+      // Full circle for Elastic Thread - beads distributed evenly around 360°
+      const step = totalSlots > 1 ? 360 / totalSlots : 0;
+      return Array.from({ length: totalSlots }, (_, i) => {
+        const angleDeg = (i * step) % 360;
+        const angleRad = (angleDeg * Math.PI) / 180;
+        const x = CENTER_X + WIRE_RADIUS * Math.cos(angleRad);
+        const y = CENTER_Y + WIRE_RADIUS * Math.sin(angleRad);
+        return { index: i, angleDeg, x, y };
+      });
+    } else {
+      // Memory Wire with gap for closures
+      const startDeg = 126;
+      const step = totalSlots > 1 ? totalSpan / (totalSlots - 1) : 0;
+      return Array.from({ length: totalSlots }, (_, i) => {
+        const angleDeg = (startDeg + i * step) % 360;
+        const angleRad = (angleDeg * Math.PI) / 180;
+        const x = CENTER_X + WIRE_RADIUS * Math.cos(angleRad);
+        const y = CENTER_Y + WIRE_RADIUS * Math.sin(angleRad);
+        return { index: i, angleDeg, x, y };
+      });
+    }
+  }, [totalSlots, WIRE_RADIUS, isElasticThread, totalSpan]);
 
   // Precompute between-bead midpoint spaces along the wire for optional charms
   const betweenBeadSpaces = useMemo(() => {
@@ -363,9 +388,10 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
       assemblyStructure || null,
       closureConfig,
       metalFinish,
-      { left: arcEndpointLeft, right: arcEndpointRight }
+      { left: arcEndpointLeft, right: arcEndpointRight },
+      isElasticThread
     );
-  }, [assemblyStructure, closureConfig, metalFinish, arcEndpointLeft, arcEndpointRight]);
+  }, [assemblyStructure, closureConfig, metalFinish, arcEndpointLeft, arcEndpointRight, isElasticThread]);
 
   // Multi-charm layout positions:
   // - Double chain: Charm 0 at Left Chain End, Charm 1 at Right Chain End, Charm 2 (optional) between beads
@@ -376,8 +402,8 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     if (count === 0) return [];
 
     const chains = resolvedHardware.extensionChains;
-    const isDouble = closureConfig === "double_chain" && chains.length >= 2;
-    const isSingle = closureConfig === "single_chain" && chains.length >= 1;
+    const isDouble = closureConfig === "double_hanging" && chains.length >= 2;
+    const isSingle = closureConfig === "single_hanging" && chains.length >= 1;
 
     // Chain end positions (where chain charms attach)
     const leftChainEnd = chains.length > 0
@@ -589,55 +615,66 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             <RealisticHardwareDefs />
           </defs>
 
-          {/* 1. BASE MEMORY WIRE STRAND (Dynamic radius driven by bead count) */}
+          {/* 1. BASE STRAND (Dynamic radius driven by bead count) */}
           <g>
-            <path
-              d={wireArcPath}
-              fill="none"
-              stroke="rgba(0, 0, 0, 0.15)"
-              strokeWidth="5"
-              strokeLinecap="round"
-              transform="translate(0, 3)"
-            />
-            <path
-              d={wireArcPath}
-              fill="none"
-              stroke={metalPalette.wireShadow}
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-            <path
-              d={wireArcPath}
-              fill="none"
-              stroke={`url(#wire-grad-${metalFinish})`}
-              strokeWidth="3.2"
-              strokeLinecap="round"
-            />
-            <path
-              d={wireArcPath}
-              fill="none"
-              stroke={metalPalette.highlight}
-              strokeWidth="1"
-              strokeLinecap="round"
-              opacity="0.8"
-            />
+            {/* Elastic Thread: Transparent/Invisible continuous loop */}
+            {/* Memory Wire: Visible metallic arc */}
+            {!isElasticThread && (
+              <>
+                <path
+                  d={wireArcPath}
+                  fill="none"
+                  stroke="rgba(0, 0, 0, 0.15)"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  transform="translate(0, 3)"
+                />
+                <path
+                  d={wireArcPath}
+                  fill="none"
+                  stroke={metalPalette.wireShadow}
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                />
+                <path
+                  d={wireArcPath}
+                  fill="none"
+                  stroke={`url(#wire-grad-${metalFinish})`}
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d={wireArcPath}
+                  fill="none"
+                  stroke={metalPalette.highlight}
+                  strokeWidth="1"
+                  strokeLinecap="round"
+                  opacity="0.8"
+                />
+              </>
+            )}
           </g>
 
           {/* 2. REALISTIC MEMORY WIRE ENDPOINT LOOPS (Positioned at dynamic arc endpoints) */}
-          <RealisticWireTerminalLoop
-            x={resolvedHardware.connectorA.x}
-            y={resolvedHardware.connectorA.y}
-            finish={metalFinish}
-            curlDirection="left"
-            rotation={resolvedHardware.connectorA.rotationDeg}
-          />
-          <RealisticWireTerminalLoop
-            x={resolvedHardware.connectorB.x}
-            y={resolvedHardware.connectorB.y}
-            finish={metalFinish}
-            curlDirection="right"
-            rotation={resolvedHardware.connectorB.rotationDeg}
-          />
+          {/* Only render for Memory Wire - Elastic Thread has no endpoints */}
+          {!isElasticThread && (
+            <>
+              <RealisticWireTerminalLoop
+                x={resolvedHardware.connectorA.x}
+                y={resolvedHardware.connectorA.y}
+                finish={metalFinish}
+                curlDirection="left"
+                rotation={resolvedHardware.connectorA.rotationDeg}
+              />
+              <RealisticWireTerminalLoop
+                x={resolvedHardware.connectorB.x}
+                y={resolvedHardware.connectorB.y}
+                finish={metalFinish}
+                curlDirection="right"
+                rotation={resolvedHardware.connectorB.rotationDeg}
+              />
+            </>
+          )}
 
           {/* 3. REALISTIC CLOSURE HARDWARE (Driven by Admin Assembly Jump Rings, Chains & Clasp) */}
           <RealisticJumpRing
@@ -670,7 +707,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
               lengthMm={chain.lengthMm}
               endWithClasp={chain.endWithClasp}
               hasEndCharm={
-                closureConfig === "double_chain"
+                closureConfig === "double_hanging"
                   ? chainIdx < 2  // Both chains have charm attachment points
                   : chainIdx === 0  // Only left chain has charm attachment
               }
@@ -927,7 +964,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
           )}
 
           {/* Between-Bead Spaces affordances (rendered when dragging or optional charm is focused) */}
-          {(draggingCharmId !== null || (focusedCharmId && charms.findIndex(c => c.id === focusedCharmId) >= (closureConfig === "double_chain" ? 2 : closureConfig === "single_chain" ? 1 : 0))) &&
+          {(draggingCharmId !== null || (focusedCharmId && charms.findIndex(c => c.id === focusedCharmId) >= (closureConfig === "double_hanging" ? 2 : closureConfig === "single_hanging" ? 1 : 0))) &&
             betweenBeadSpaces.map((space) => {
               const isTarget = targetBetweenIndex === space.index;
               return (
@@ -1133,7 +1170,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             }
 
             const chains = resolvedHardware.extensionChains;
-            const isDouble = closureConfig === "double_chain" && chains.length >= 2;
+            const isDouble = closureConfig === "double_hanging" && chains.length >= 2;
             const leftEnd = chains.length > 0
               ? { x: chains[0].endX, y: chains[0].endY + 10 }
               : null;

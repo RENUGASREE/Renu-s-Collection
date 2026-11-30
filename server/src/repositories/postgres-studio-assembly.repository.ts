@@ -15,7 +15,7 @@ export class PostgresStudioAssemblyRepository {
     }
     if (closureConfig) {
       params.push(closureConfig);
-      query += ` AND (canvas_config->>'closureConfig' = $${params.length})`;
+      query += ` AND (closure_config = $${params.length})`;
     }
     query += " ORDER BY subcategory_id NULLS LAST, is_published DESC, updated_at DESC LIMIT 1;";
     const res = await PostgresDatabase.query(query, params);
@@ -54,9 +54,11 @@ export class PostgresStudioAssemblyRepository {
       throw new Error("Structure name and constructionMethodId are required");
     }
 
+    const closureConfigValue = data.canvasConfig?.closureConfig || null;
+
     const res = await PostgresDatabase.query(
       `INSERT INTO studio_assembly_structures
-       (name, subcategory_id, construction_method_id, canvas_config, nodes, connections, attachment_points, endpoint_a, endpoint_b, is_published, is_active, created_at, updated_at)
+       (name, subcategory_id, construction_method_id, canvas_config, nodes, connections, attachment_points, endpoint_a, endpoint_b, closure_config, is_published, is_active, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
        RETURNING *;`,
       [
@@ -69,6 +71,7 @@ export class PostgresStudioAssemblyRepository {
         JSON.stringify(data.attachmentPoints || []),
         JSON.stringify(data.endpointA || { x: 180, y: 80, hangDirectionDeg: 90, assembly: null }),
         JSON.stringify(data.endpointB || { x: 320, y: 80, hangDirectionDeg: 90, assembly: null }),
+        closureConfigValue,
         data.isPublished ?? false,
         data.isActive ?? true,
       ]
@@ -82,6 +85,10 @@ export class PostgresStudioAssemblyRepository {
       throw new Error("Studio assembly structure not found");
     }
 
+    const closureConfigValue = data.canvasConfig?.closureConfig !== undefined
+      ? data.canvasConfig.closureConfig
+      : (existing.canvasConfig as any)?.closureConfig || null;
+
     const res = await PostgresDatabase.query(
       `UPDATE studio_assembly_structures
        SET name = COALESCE($1, name),
@@ -93,10 +100,11 @@ export class PostgresStudioAssemblyRepository {
            attachment_points = COALESCE($7, attachment_points),
            endpoint_a = COALESCE($8, endpoint_a),
            endpoint_b = COALESCE($9, endpoint_b),
-           is_published = COALESCE($10, is_published),
-           is_active = COALESCE($11, is_active),
+           closure_config = COALESCE($10, closure_config),
+           is_published = COALESCE($11, is_published),
+           is_active = COALESCE($12, is_active),
            updated_at = NOW()
-       WHERE id = $12
+       WHERE id = $13
        RETURNING *;`,
       [
         data.name !== undefined ? data.name.trim() : null,
@@ -108,6 +116,7 @@ export class PostgresStudioAssemblyRepository {
         data.attachmentPoints ? JSON.stringify(data.attachmentPoints) : null,
         data.endpointA ? JSON.stringify(data.endpointA) : null,
         data.endpointB ? JSON.stringify(data.endpointB) : null,
+        closureConfigValue,
         data.isPublished !== undefined ? data.isPublished : null,
         data.isActive !== undefined ? data.isActive : null,
         id,

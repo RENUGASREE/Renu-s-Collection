@@ -32,8 +32,12 @@ export interface DesignSummaryPanelProps {
   onDecreaseBeadCount?: () => void;
   metalFinish: "silver" | "gold";
   onMetalFinishChange: (finish: "silver" | "gold") => void;
-  closureConfig: "double_chain" | "single_chain" | "no_hanging";
-  onClosureConfigChange: (config: "double_chain" | "single_chain" | "no_hanging") => void;
+  availableFinishOptions?: string[];
+  selectedFinish?: string;
+  onSelectedFinishChange?: (finish: string) => void;
+  closureConfig: string;
+  onClosureConfigChange: (config: string) => void;
+  availableClosureOptions?: string[];
   wristSizeCm: number;
   onWristSizeChange: (sizeCm: number) => void;
   focusedSlotIndex: number | null;
@@ -49,6 +53,7 @@ export interface DesignSummaryPanelProps {
   onAddToCart: () => void;
   isSaving?: boolean;
   isMemoryWire?: boolean;
+  isElasticThread?: boolean;
   methodDisplayName?: string;
 }
 
@@ -70,8 +75,12 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
   onDecreaseBeadCount,
   metalFinish,
   onMetalFinishChange,
+  availableFinishOptions = [],
+  selectedFinish = "silver",
+  onSelectedFinishChange,
   closureConfig,
   onClosureConfigChange,
+  availableClosureOptions = [],
   wristSizeCm,
   onWristSizeChange,
   focusedSlotIndex,
@@ -87,6 +96,7 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
   onAddToCart,
   isSaving = false,
   isMemoryWire = true,
+  isElasticThread = false,
   methodDisplayName = "Memory Wire",
 }) => {
   const [showItemized, setShowItemized] = useState(false);
@@ -390,86 +400,97 @@ export const DesignSummaryPanel: React.FC<DesignSummaryPanelProps> = ({
             </select>
           </div>
 
-          {/* Unified Metal Finish Toggle — only for methods with hardware finish options */}
-          {isMemoryWire && (
+          {/* Unified Finish Toggle — based on admin-configured options */}
+          {availableFinishOptions.length > 0 && (
           <div className="bg-white dark:bg-card p-2.5 rounded-2xl border border-[#E8DFD8] dark:border-border text-xs flex items-center justify-between">
             <span className="font-semibold text-[#342824] dark:text-foreground">
-              Hardware Finish
+              {isMemoryWire ? "Hardware Finish" : isElasticThread ? "Thread Finish" : "Finish"}
             </span>
             <div className="inline-flex rounded-xl bg-[#F5EFEB] dark:bg-muted p-1 border border-[#E6D8D0]">
-              <button
-                type="button"
-                onClick={() => onMetalFinishChange("silver")}
-                className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
-                  metalFinish === "silver"
-                    ? "bg-[#5A6372] text-white shadow-xs"
-                    : "text-[#756861] hover:text-[#342824]"
-                }`}
-              >
-                Silver
-              </button>
-              <button
-                type="button"
-                onClick={() => onMetalFinishChange("gold")}
-                className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${
-                  metalFinish === "gold"
-                    ? "bg-[#C5A059] text-white shadow-xs"
-                    : "text-[#756861] hover:text-[#342824]"
-                }`}
-              >
-                Gold
-              </button>
+              {availableFinishOptions.map((finish) => {
+                const isSelected = selectedFinish === finish;
+                const getButtonClass = () => {
+                  if (finish === "silver") {
+                    return isSelected
+                      ? "bg-[#5A6372] text-white shadow-xs"
+                      : "text-[#756861] hover:text-[#342824]";
+                  }
+                  if (finish === "gold") {
+                    return isSelected
+                      ? "bg-[#C5A059] text-white shadow-xs"
+                      : "text-[#756861] hover:text-[#342824]";
+                  }
+                  if (finish === "elastic_thread") {
+                    return isSelected
+                      ? "bg-[#D4BAA8] text-white shadow-xs"
+                      : "text-[#756861] hover:text-[#342824]";
+                  }
+                  return isSelected
+                    ? "bg-[#B66F72] text-white shadow-xs"
+                    : "text-[#756861] hover:text-[#342824]";
+                };
+                const getLabel = () => {
+                  if (finish === "silver") return "Silver";
+                  if (finish === "gold") return "Gold";
+                  if (finish === "elastic_thread") return "Elastic Thread";
+                  return finish.charAt(0).toUpperCase() + finish.slice(1);
+                };
+                return (
+                  <button
+                    key={finish}
+                    type="button"
+                    onClick={() => onSelectedFinishChange?.(finish)}
+                    className={`px-3 py-1 text-xs rounded-lg font-medium transition-all ${getButtonClass()}`}
+                  >
+                    {getLabel()}
+                  </button>
+                );
+              })}
             </div>
           </div>
           )}
 
-          {/* Closure Configuration Toggle — only for Memory Wire */}
-          {isMemoryWire && (
-          <div className="bg-white dark:bg-card p-2.5 rounded-2xl border border-[#E8DFD8] dark:border-border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          {/* Closure Configuration Toggle — dynamic based on admin options */}
+          {availableClosureOptions.length > 0 && (
+          <div className="bg-white dark:bg-card p-2.5 rounded-2xl border border-[#E8DFD8] dark:border-border text-xs flex flex-col gap-2">
             <div>
-              <p className="font-semibold text-[#342824] dark:text-foreground">Closure Option</p>
+              <p className="font-semibold text-[#342824] dark:text-foreground">
+                {isMemoryWire ? "Closure Option" : isElasticThread ? "Loop Type" : "Configuration"}
+              </p>
               <p className="text-[10px] text-[#A0938D]">
-                {closureConfig === "double_chain"
-                  ? "Dual chain drape (₹15 hardware)"
-                  : closureConfig === "single_chain"
-                  ? "Single chain clasp (₹13 hardware)"
-                  : "Direct clasp / No hanging (₹8 hardware)"}
+                {closureConfig === "double_hanging"
+                  ? "Double Hanging (₹15 hardware)"
+                  : closureConfig === "single_hanging"
+                  ? "Single Hanging (₹13 hardware)"
+                  : closureConfig === "no_hanging"
+                  ? "Direct Clasp / No Hanging (₹8 hardware)"
+                  : "Selected configuration"}
               </p>
             </div>
-            <div className="inline-flex rounded-xl bg-[#F5EFEB] dark:bg-muted p-1 border border-[#E6D8D0]">
-              <button
-                type="button"
-                onClick={() => onClosureConfigChange("double_chain")}
-                className={`px-2.5 py-1 text-xs rounded-lg font-medium transition-all ${
-                  closureConfig === "double_chain"
-                    ? "bg-[#B66F72] text-white shadow-xs"
-                    : "text-[#756861] hover:text-[#342824]"
-                }`}
-              >
-                Double
-              </button>
-              <button
-                type="button"
-                onClick={() => onClosureConfigChange("single_chain")}
-                className={`px-2.5 py-1 text-xs rounded-lg font-medium transition-all ${
-                  closureConfig === "single_chain"
-                    ? "bg-[#B66F72] text-white shadow-xs"
-                    : "text-[#756861] hover:text-[#342824]"
-                }`}
-              >
-                Single
-              </button>
-              <button
-                type="button"
-                onClick={() => onClosureConfigChange("no_hanging")}
-                className={`px-2.5 py-1 text-xs rounded-lg font-medium transition-all ${
-                  closureConfig === "no_hanging"
-                    ? "bg-[#B66F72] text-white shadow-xs"
-                    : "text-[#756861] hover:text-[#342824]"
-                }`}
-              >
-                Direct
-              </button>
+            <div className="flex flex-col gap-1">
+              {availableClosureOptions.map((option) => {
+                const isSelected = closureConfig === option;
+                const getLabel = () => {
+                  if (option === "double_hanging") return "Double Hanging";
+                  if (option === "single_hanging") return "Single Hanging";
+                  if (option === "no_hanging") return "Direct Clasp / No Hanging";
+                  return option.charAt(0).toUpperCase() + option.slice(1);
+                };
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => onClosureConfigChange(option)}
+                    className={`px-2.5 py-1 text-xs rounded-lg font-medium transition-all ${
+                      isSelected
+                        ? "bg-[#B66F72] text-white shadow-xs"
+                        : "text-[#756861] hover:text-[#342824]"
+                    }`}
+                  >
+                    {getLabel()}
+                  </button>
+                );
+              })}
             </div>
           </div>
           )}
