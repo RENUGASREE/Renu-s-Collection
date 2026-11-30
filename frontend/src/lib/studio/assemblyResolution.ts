@@ -303,8 +303,8 @@ export function resolveCustomerAssemblyHardware(
     id: rawCharmA?.id || "node-charm-slot-a",
     role: "charm",
     displayName: rawCharmA?.displayName || "Charm Slot",
-    x: (closureConfig === "no_hanging" || isElasticThread) ? connectorA.x : (leftChain ? leftChain.endX : epA.x - 16),
-    y: (closureConfig === "no_hanging" || isElasticThread) ? connectorA.y + 80 : (leftChain ? leftChain.endY + 6 : epA.y + 88),
+    x: (closureConfig === "no_hanging" || isElasticThread) ? (connectorA?.x ?? epA.x) : (leftChain ? leftChain.endX : epA.x - 16),
+    y: (closureConfig === "no_hanging" || isElasticThread) ? (connectorA?.y ?? epA.y) + 80 : (leftChain ? leftChain.endY + 6 : epA.y + 88),
     rotationDeg: rawCharmA?.rotationDeg || 0,
     variantSku: rawCharmA?.variantSku,
   };
@@ -313,8 +313,8 @@ export function resolveCustomerAssemblyHardware(
     id: rawCharmB?.id || "node-mx0nxi2x-65ev",
     role: "charm",
     displayName: rawCharmB?.displayName || "Charm Slot",
-    x: (closureConfig === "no_hanging" && !isElasticThread) ? connectorB.x : (rightChain ? rightChain.endX : epB.x + 16),
-    y: (closureConfig === "no_hanging" && !isElasticThread) ? connectorB.y + 80 : (rightChain ? rightChain.endY + 6 : epB.y + 88),
+    x: (closureConfig === "no_hanging" && !isElasticThread) ? (connectorB?.x ?? epB.x) : (rightChain ? rightChain.endX : epB.x + 16),
+    y: (closureConfig === "no_hanging" && !isElasticThread) ? (connectorB?.y ?? epB.y) + 80 : (rightChain ? rightChain.endY + 6 : epB.y + 88),
     rotationDeg: rawCharmB?.rotationDeg || 0,
     variantSku: rawCharmB?.variantSku,
   };
