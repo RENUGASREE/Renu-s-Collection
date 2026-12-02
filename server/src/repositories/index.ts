@@ -8,8 +8,6 @@ export * from "./postgres-wishlist.repository.js";
 export * from "./postgres-order.repository.js";
 export * from "./postgres-coupon.repository.js";
 export * from "./postgres-review.repository.js";
-export * from "./postgres-studio.repository.js";
-export * from "./postgres-studio-reservation.repository.js";
 export * from "./postgres-image-mapping.repository.js";
 export * from "./postgres-contact.repository.js";
 

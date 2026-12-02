@@ -3,7 +3,6 @@ import crypto from "crypto";
 import { env } from "../config/env.js";
 import { PostgresOrderRepository } from "../repositories/postgres-order.repository.js";
 import { deductStockForOrder } from "../services/inventory.service.js";
-import { commitStudioReservation, releaseStudioReservation } from "../services/studio-inventory.service.js";
 import { clearCart } from "../services/cart.service.js";
 import { redeemCoupon } from "../services/coupon.service.js";
 
@@ -102,9 +101,6 @@ async function handlePaymentCaptured(payment: any) {
     );
   }
 
-  // Commit studio reservation for custom jewelry components
-  await commitStudioReservation(order.id);
-
   // Update coupon usage if applicable
   if (order.couponCode) {
     const wonCoupon = await orderRepo.claimCouponProcessed(order.id);
@@ -147,9 +143,6 @@ async function handlePaymentFailed(payment: any) {
     note: `Payment failed: ${errorDescription}`,
     changedAt: new Date(),
   });
-
-  // Release any reserved studio components back to catalogue
-  await releaseStudioReservation(order.id, `Webhook payment failure: ${errorDescription}`);
 
   console.log(`Payment failed for order ${order.orderNumber}: ${errorDescription}`);
 }

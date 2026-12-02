@@ -16,18 +16,11 @@
  */
 
 import crypto from "crypto";
-import { Types } from "mongoose";
 import { AppError } from "../middleware/errorHandler.js";
 import { generateOrderNumber, isValidEntityId } from "../utils/helpers.js";
 import { getCartItems, clearCart, toLegacyCartItem, getOrCreateCart } from "./cart.service.js";
 import { deductStockForOrder, adjustStock } from "./inventory.service.js";
-import {
-  validateCustomDesignStock,
-  reserveStudioStockForOrder,
-  restockStudioReservation,
-} from "./studio-inventory.service.js";
 import { customizationService } from "./customization.service.js";
-import { calculateDesignPrice } from "./studio.service.js";
 import { env } from "../config/env.js";
 import * as couponService from "./coupon.service.js";
 import {
@@ -37,7 +30,6 @@ import {
 import { PostgresOrderRepository } from "../repositories/postgres-order.repository.js";
 import { PostgresProductRepository } from "../repositories/postgres-product.repository.js";
 import { PostgresUserRepository } from "../repositories/postgres-user.repository.js";
-import { PostgresStudioRepository } from "../repositories/postgres-studio.repository.js";
 import { PostgresDatabase } from "../db/postgres.js";
 import type { IAddress } from "../models/User.js";
 import type { OrderStatus } from "../types/index.js";
@@ -52,7 +44,6 @@ const SHIPPING_FLAT = 50;
 let activeOrderRepo: PostgresOrderRepository | null = null;
 let activeProductRepo: PostgresProductRepository | null = null;
 let activeUserRepo: PostgresUserRepository | null = null;
-let activeStudioRepo: PostgresStudioRepository | null = null;
 let activePool: IDbPool | null = null;
 
 export function setOrderRepository(repo: PostgresOrderRepository): void {
@@ -70,10 +61,6 @@ export function setOrderProductRepository(repo: PostgresProductRepository): void
 
 export function setOrderUserRepository(repo: PostgresUserRepository): void {
   activeUserRepo = repo;
-}
-
-export function setOrderStudioRepository(repo: PostgresStudioRepository): void {
-  activeStudioRepo = repo;
 }
 
 function getOrderPool(): IDbPool {
@@ -102,13 +89,6 @@ function getUserRepo(): PostgresUserRepository {
     activeUserRepo = new PostgresUserRepository(getOrderPool());
   }
   return activeUserRepo;
-}
-
-function getStudioRepo(): PostgresStudioRepository {
-  if (!activeStudioRepo) {
-    activeStudioRepo = new PostgresStudioRepository(getOrderPool());
-  }
-  return activeStudioRepo;
 }
 
 // ---------------------------------------------------------------------------
@@ -387,8 +367,7 @@ export async function createOrderFromCart(
   const cartItems = cart.items.filter((i) => !i.savedForLater);
   if (cartItems.length === 0) throw new AppError("Cart is empty", 400);
 
-  // Validate custom design material stock before processing pricing or orders
-  await validateCustomDesignStock(cartItems);
+  // Studio validation removed - studio system deleted
 
   const orderItems: Array<{
     itemType: "product" | "custom_design";
@@ -406,83 +385,8 @@ export async function createOrderFromCart(
   let subtotal = 0;
 
   for (const item of cartItems) {
+    // Skip custom_design items - studio system deleted
     if (isCustomDesignItem(item)) {
-      if (!item.studioDesign) {
-        throw new AppError(`Custom design "${item.name}" is missing required design specification.`, 400);
-      }
-
-      const skuCounts: Record<string, number> = {};
-      for (const b of item.studioDesign.beadSequence || []) {
-        if (b.variantSku) {
-          skuCounts[b.variantSku] = (skuCounts[b.variantSku] || 0) + 1;
-        }
-      }
-      for (const c of item.studioDesign.charms || []) {
-        if (c.variantSku) {
-          skuCounts[c.variantSku] = (skuCounts[c.variantSku] || 0) + 1;
-        }
-      }
-
-      const components = Object.entries(skuCounts).map(([variantSku, quantity]) => ({
-        variantSku,
-        quantity,
-      }));
-
-      if (components.length === 0) {
-        throw new AppError(`Custom design "${item.name}" has no bead or charm components.`, 400);
-      }
-
-      const quote = await calculateDesignPrice({
-        jewelleryType: item.studioDesign.jewelleryType || "bracelet",
-        constructionType: item.studioDesign.constructionType || "elastic_bead",
-        components,
-      });
-
-      const authoritativeUnitPrice = quote.totalPrice;
-      const storedUnitPrice = Number(item.unitPrice);
-
-      if (Math.abs(authoritativeUnitPrice - storedUnitPrice) > 0.01) {
-        item.unitPrice = authoritativeUnitPrice;
-        item.studioDesign.breakdown = {
-          componentsTotal: quote.componentSubtotal,
-          baseMakingCharge: quote.makingCharge.baseFee,
-          customizationCharge: quote.makingCharge.totalMakingFee - quote.makingCharge.baseFee,
-          total: quote.totalPrice,
-        };
-        cart.markModified("items");
-        await cart.save();
-
-        if (!input.confirmPriceChanges) {
-          throw new AppError(
-            `Price for "${item.name}" has updated from ₹${storedUnitPrice.toLocaleString("en-IN")} to ₹${authoritativeUnitPrice.toLocaleString("en-IN")} based on current component rates. Please review and confirm the updated total to place your order.`,
-            409
-          );
-        }
-      }
-
-      const authoritativeStudioDesign = {
-        ...item.studioDesign,
-        breakdown: {
-          componentsTotal: quote.componentSubtotal,
-          baseMakingCharge: quote.makingCharge.baseFee,
-          customizationCharge: quote.makingCharge.totalMakingFee - quote.makingCharge.baseFee,
-          total: quote.totalPrice,
-        },
-      };
-
-      const lineSubtotal = authoritativeUnitPrice * item.quantity;
-      subtotal += lineSubtotal;
-
-      orderItems.push({
-        itemType: "custom_design",
-        sku: item.sku,
-        name: item.name,
-        imageUrl: item.imageUrl,
-        unitPrice: authoritativeUnitPrice,
-        quantity: item.quantity,
-        subtotal: lineSubtotal,
-        studioDesign: authoritativeStudioDesign,
-      });
       continue;
     }
 
@@ -698,30 +602,7 @@ export async function createOrderFromCart(
     throw err;
   }
 
-  // Atomically reserve custom design component stock (or commit immediately for COD)
-  try {
-    const rawOrderId = order.id;
-    const rawUserId = order.userId || userId;
-    const studioReservation = await reserveStudioStockForOrder({
-      orderId: (Types.ObjectId.isValid(rawOrderId) ? new Types.ObjectId(rawOrderId) : rawOrderId) as any,
-      orderNumber: order.orderNumber,
-      userId: (Types.ObjectId.isValid(rawUserId) ? new Types.ObjectId(rawUserId) : rawUserId) as any,
-      cartItems,
-      paymentMethod: input.payment_method,
-    });
-    if (studioReservation) {
-      const reservationId = studioReservation.id || String((studioReservation as any)._id || "");
-      await orderRepo.updateById(order.id, {
-        studioReservationId: reservationId,
-        studioReservationStatus: studioReservation.status,
-      });
-      order.studioReservationId = reservationId;
-      order.studioReservationStatus = studioReservation.status;
-    }
-  } catch (reservationErr) {
-    await orderRepo.deleteById(order.id);
-    throw reservationErr;
-  }
+  // Studio reservation removed - studio system deleted
 
   if (input.payment_method === "cod") {
     try {
@@ -781,9 +662,6 @@ export async function createOrderFromCart(
           }
         }
       }
-      if (order.studioReservationId) {
-        await restockStudioReservation(order.id, "COD placement failed rollback");
-      }
       await orderRepo.deleteById(order.id);
       throw codErr;
     }
@@ -830,39 +708,7 @@ export async function cancelOrder(userId: string, orderId: string): Promise<IOrd
     throw new AppError("Order cannot be cancelled", 400);
   }
 
-  // Idempotently restock custom design components if order has studio items/reservation
-  const hasStudioItems = order.studioReservationId || (order.items && order.items.some((i: any) => i.itemType === "custom_design"));
-  if (hasStudioItems) {
-    try {
-      await restockStudioReservation(order.id, "Customer cancelled order");
-    } catch (studioErr) {
-      console.error(`[cancelOrder] Failed to restock studio reservation for order ${order.id}:`, studioErr);
-    }
-  }
-
-  // Restock any physically allocated variants from order items
-  if (order.items && order.items.length > 0) {
-    const studioRepo = getStudioRepo();
-    for (const item of order.items) {
-      const cust = item.customization;
-      if (cust) {
-        const allocatedSku = cust.allocatedVariantSku;
-        const allocatedSkus = cust.allocatedVariantSkus || {};
-        const skusToRestock = new Set<string>();
-        if (allocatedSku) skusToRestock.add(allocatedSku);
-        for (const s of Object.values(allocatedSkus)) {
-          if (typeof s === "string" && s) skusToRestock.add(s);
-        }
-        for (const sku of skusToRestock) {
-          try {
-            await studioRepo.incrementVariantStock(sku, 1);
-          } catch (err) {
-            console.error(`[cancelOrder] Failed to restock allocated variant ${sku}:`, err);
-          }
-        }
-      }
-    }
-  }
+  // Studio restock removed - studio system deleted
 
   // Idempotently rollback coupon usage if previously processed
   if (order.couponCode && order.couponProcessed) {
@@ -928,38 +774,8 @@ export async function updateOrderStatus(
   const oldStatus = order.status;
 
   if (status === "cancelled" && oldStatus !== "cancelled") {
-    const hasStudioItems = order.studioReservationId || (order.items && order.items.some((i: any) => i.itemType === "custom_design"));
-    if (hasStudioItems) {
-      try {
-        await restockStudioReservation(order.id, "Admin cancelled order");
-      } catch (studioErr) {
-        console.error(`[updateOrderStatus] Failed to restock studio reservation for order ${order.id}:`, studioErr);
-      }
-    }
+    // Studio restock removed - studio system deleted
 
-    // Restock any physically allocated variants from order items
-    if (order.items && order.items.length > 0) {
-      const studioRepo = getStudioRepo();
-      for (const item of order.items) {
-        const cust = item.customization;
-        if (cust) {
-          const allocatedSku = cust.allocatedVariantSku;
-          const allocatedSkus = cust.allocatedVariantSkus || {};
-          const skusToRestock = new Set<string>();
-          if (allocatedSku) skusToRestock.add(allocatedSku);
-          for (const s of Object.values(allocatedSkus)) {
-            if (typeof s === "string" && s) skusToRestock.add(s);
-          }
-          for (const sku of skusToRestock) {
-            try {
-              await studioRepo.incrementVariantStock(sku, 1);
-            } catch (err) {
-              console.error(`[updateOrderStatus] Failed to restock allocated variant ${sku}:`, err);
-            }
-          }
-        }
-      }
-    }
     if (order.couponCode && order.couponProcessed) {
       try {
         await couponService.rollbackCouponUsage(order.couponCode);
@@ -1010,112 +826,13 @@ export async function updateOrderStatus(
 }
 
 export async function allocateOrderVariant(
-  orderId: string,
-  itemIndex: number,
-  materialCode: string,
-  variantSku: string,
-  adminId?: string
+  _orderId: string,
+  _itemIndex: number,
+  _materialCode: string,
+  _variantSku: string,
+  _adminId?: string
 ): Promise<IOrderRecord> {
-  const orderRepo = getOrderRepo();
-  const order = await orderRepo.findById(orderId);
-  if (!order) throw new AppError("Order not found", 404);
-
-  if (order.status === "cancelled") {
-    throw new AppError("Cannot allocate variants for a cancelled order", 400);
-  }
-
-  const items = order.items || [];
-  if (itemIndex < 0 || itemIndex >= items.length) {
-    throw new AppError(`Order item at index ${itemIndex} not found`, 404);
-  }
-
-  const targetItem = items[itemIndex];
-  const studioRepo = getStudioRepo();
-
-  // Validate variant
-  const found = await studioRepo.findVariantBySku(variantSku);
-  if (!found || !found.variant) {
-    throw new AppError(`Variant SKU "${variantSku}" not found in studio catalogue`, 404);
-  }
-  const variant = found.variant;
-  const material = found.material;
-
-  // Validate material reference matches
-  const targetCode = materialCode.trim().toUpperCase();
-  if (
-    material.code.toUpperCase() !== targetCode &&
-    material.id !== materialCode &&
-    material.name.toUpperCase() !== targetCode
-  ) {
-    throw new AppError(
-      `Variant SKU "${variantSku}" belongs to material "${material.name}" (${material.code}), not "${materialCode}".`,
-      400
-    );
-  }
-
-  // Validate eligible assortment if defined
-  if (material.eligibleAssortmentSkus && material.eligibleAssortmentSkus.length > 0) {
-    const isEligible = material.eligibleAssortmentSkus.some(
-      (s: string) => s.toUpperCase() === variantSku.toUpperCase()
-    );
-    if (!isEligible) {
-      throw new AppError(
-        `Variant SKU "${variantSku}" is not an eligible assortment variant for material "${material.name}". Eligible: ${material.eligibleAssortmentSkus.join(", ")}`,
-        400
-      );
-    }
-  }
-
-  // Check duplicate / repeated allocation
-  const currentCustomization = targetItem.customization || {};
-  const currentAllocated = currentCustomization.allocatedVariantSkus || {};
-  if (currentAllocated[materialCode] || currentCustomization.allocatedVariantSku) {
-    const existingSku = currentAllocated[materialCode] || currentCustomization.allocatedVariantSku;
-    throw new AppError(
-      `Variant for material "${materialCode}" on item #${itemIndex + 1} has already been allocated (${existingSku}). Repeated allocation is prevented.`,
-      400
-    );
-  }
-
-  // Insufficient variant stock check
-  if (typeof variant.stock === "number" && variant.stock < 1) {
-    throw new AppError(
-      `Insufficient stock for variant "${variantSku}" (${variant.sizeLabel || variantSku}). Available: ${variant.stock}, Required: 1.`,
-      400
-    );
-  }
-
-  // Atomic decrement for concurrency protection
-  const decremented = await studioRepo.atomicDecrementVariantStock(variantSku, 1);
-  if (!decremented) {
-    throw new AppError(
-      `Insufficient stock for variant "${variantSku}". Stock became unavailable concurrently.`,
-      400
-    );
-  }
-
-  // Update item customization snapshot with allocatedVariantSku
-  const updatedCustomization = {
-    ...currentCustomization,
-    allocatedVariantSku: variantSku,
-    allocatedVariantSkus: {
-      ...currentAllocated,
-      [materialCode]: variantSku,
-    },
-  };
-
-  await orderRepo.updateOrderItemCustomization(targetItem.id, updatedCustomization);
-
-  // Append audit note to order history
-  await orderRepo.appendStatusHistory(order.id, {
-    status: order.status,
-    note: `Allocated physical variant ${variantSku} for ${materialCode} on item #${itemIndex + 1}`,
-    changedAt: new Date(),
-    changedBy: adminId,
-  });
-
-  const refreshedOrder = await orderRepo.findById(order.id);
-  return refreshedOrder || order;
+  throw new AppError("Studio variant allocation is no longer available - studio system deleted", 400);
 }
 
 // ---------------------------------------------------------------------------

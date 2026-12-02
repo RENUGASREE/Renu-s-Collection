@@ -8,7 +8,7 @@
  * and cart integration for customizable items in Supabase PostgreSQL.
  *
  * Adheres strictly to:
- * - PostgreSQL repositories (`PostgresProductRepository`, `PostgresCategoryRepository`, `PostgresStudioRepository`).
+ * - PostgreSQL repositories (`PostgresProductRepository`, `PostgresCategoryRepository`).
  * - Zero direct Mongoose database queries.
  * - Dynamic option filtering: displays only active and in-stock variants.
  * - Compatibility with legacy contracts and templates.
@@ -16,7 +16,6 @@
 
 import { PostgresProductRepository } from "../repositories/postgres-product.repository.js";
 import { PostgresCategoryRepository } from "../repositories/postgres-category.repository.js";
-import { PostgresStudioRepository } from "../repositories/postgres-studio.repository.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { IDbClient } from "../types/database.types.js";
 
@@ -25,7 +24,6 @@ const PLACEHOLDER =
 
 let defaultProductRepo = new PostgresProductRepository();
 let defaultCategoryRepo = new PostgresCategoryRepository();
-let defaultStudioRepo = new PostgresStudioRepository();
 
 export function setCustomizationProductRepository(repo: PostgresProductRepository): void {
   defaultProductRepo = repo;
@@ -33,10 +31,6 @@ export function setCustomizationProductRepository(repo: PostgresProductRepositor
 
 export function setCustomizationCategoryRepository(repo: PostgresCategoryRepository): void {
   defaultCategoryRepo = repo;
-}
-
-export function setCustomizationStudioRepository(repo: PostgresStudioRepository): void {
-  defaultStudioRepo = repo;
 }
 
 export interface ICustomizationOption {
@@ -142,7 +136,6 @@ export async function resolveProductCustomization(
 ): Promise<ResolvedCustomizationConfig> {
   const productRepo = defaultProductRepo;
   const categoryRepo = defaultCategoryRepo;
-  const studioRepo = defaultStudioRepo;
 
   const product = await productRepo.findById(productId, client);
   if (!product) {
@@ -153,54 +146,20 @@ export async function resolveProductCustomization(
     ? await categoryRepo.findById(product.categoryId, client)
     : null;
 
-  // 1. Retrieve category-specific CustomizationConfig first
-  const categoryConfig = product.categoryId
-    ? await studioRepo.findCustomizationConfig({
-        categoryId: product.categoryId,
-        isActive: true,
-      }, client)
-    : null;
-
-  const categoryFields: ICustomizationField[] =
-    (categoryConfig?.fields && categoryConfig.fields.length > 0
-      ? categoryConfig.fields
-      : category?.customizationFields) || [];
-
-  // 2. Authoritative category-specific resolution
-  if (categoryFields.length > 0) {
-    return {
-      product,
-      category,
-      fields: categoryFields,
-      previewLayers: categoryConfig?.previewLayers || [],
-      config: categoryConfig,
-    };
-  }
-
-  // 3. Fallback: Base product-type configuration
-  let baseConfig = null;
-  if (category?.productType) {
-    baseConfig = await studioRepo.findCustomizationConfig(
-      {
-        productType: category.productType,
-        isActive: true,
-      },
-      client
-    );
-  }
+  // Use category customization fields directly
+  const categoryFields: ICustomizationField[] = category?.customizationFields || [];
 
   return {
     product,
     category,
-    fields: baseConfig?.fields || [],
-    previewLayers: baseConfig?.previewLayers || [],
-    config: baseConfig,
+    fields: categoryFields,
+    previewLayers: [],
+    config: null,
   };
 }
 
 export async function getProductCustomization(productId: string, client?: IDbClient) {
   const { product, fields, previewLayers } = await resolveProductCustomization(productId, client);
-  const studioRepo = defaultStudioRepo;
 
   // If product is not customizable, return empty customization config immediately
   if (!product.isCustomizable) {
@@ -214,79 +173,14 @@ export async function getProductCustomization(productId: string, client?: IDbCli
     };
   }
 
-  // Gather all linked variant SKUs across fields
-  const linkedSkus = new Set<string>();
-  for (const field of fields) {
-    for (const opt of (field.options || []) as any[]) {
-      if (opt.variantSku) {
-        linkedSkus.add(String(opt.variantSku).toUpperCase().trim());
-      }
-    }
-  }
-
-  // Fetch live stock and validity from StudioMaterial
-  const variantMap = new Map<string, { inStock: boolean; stock: number; imageUrl?: string; materialName: string }>();
-  if (linkedSkus.size > 0) {
-    const materials = await studioRepo.findMaterialsBySkus(Array.from(linkedSkus), client);
-
-    for (const mat of materials) {
-      // Must be active and have bracelet_customization scope
-      if (mat.isActive && (mat.visibilityScopes.includes("bracelet_customization") || mat.visibilityScopes.includes("studio"))) {
-        for (const v of mat.variants || []) {
-          const skuUpper = v.sku.toUpperCase();
-          if (linkedSkus.has(skuUpper) && v.isActive) {
-            variantMap.set(skuUpper, {
-              inStock: typeof v.stock === "number" && v.stock > 0,
-              stock: typeof v.stock === "number" ? v.stock : 0,
-              imageUrl: mat.imageUrl || undefined,
-              materialName: mat.name,
-            });
-          }
-        }
-      }
-    }
-  }
-
-  // Filter and enrich options: only active, in-stock variants are returned
-  const enrichedFields = fields.map((field: any) => {
-    if (!field.options || field.options.length === 0) return field;
-
-    const filteredOptions = field.options
-      .map((opt: any) => {
-        if (!opt.variantSku) {
-          return {
-            ...opt,
-            inStock: true,
-          };
-        }
-
-        const sku = String(opt.variantSku).toUpperCase().trim();
-        const vInfo = variantMap.get(sku);
-
-        if (!vInfo || !vInfo.inStock) {
-          return {
-            ...opt,
-            inStock: false,
-            stock: vInfo?.stock ?? 0,
-          };
-        }
-
-        return {
-          ...opt,
-          inStock: true,
-          stock: vInfo.stock,
-          imageUrl: opt.imageUrl || vInfo.imageUrl,
-          variantSku: sku,
-          materialId: opt.materialId,
-        };
-      })
-      .filter((opt: any) => opt.inStock);
-
-    return {
-      ...field,
-      options: filteredOptions,
-    };
-  });
+  // Return fields without studio material stock checking
+  const enrichedFields = fields.map((field: any) => ({
+    ...field,
+    options: field.options?.map((opt: any) => ({
+      ...opt,
+      inStock: true,
+    })) || [],
+  }));
 
   return {
     productId: product.id,
@@ -294,7 +188,6 @@ export async function getProductCustomization(productId: string, client?: IDbCli
     basePrice: product.salePrice ?? product.price ?? product.basePrice,
     fields: enrichedFields.sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)),
     previewLayers,
-    braceletStructure: product.braceletStructure || null,
     isCustomizable: product.isCustomizable,
   };
 }
@@ -372,7 +265,6 @@ export async function validateCustomization(
   client?: IDbClient
 ) {
   const { product, fields } = await resolveProductCustomization(productId, client);
-  const studioRepo = defaultStudioRepo;
 
   if (!product.isCustomizable) {
     throw new AppError("This product is not customizable", 400);
@@ -409,18 +301,6 @@ export async function validateCustomization(
             });
             if (!option) {
               errors.push(`Invalid option for ${field.label}: ${v}`);
-            } else if ((option as any).variantSku) {
-              const sku = String((option as any).variantSku).toUpperCase().trim();
-              const found = await studioRepo.findVariantBySku(sku, client);
-              if (
-                !found ||
-                !found.material.isActive ||
-                !found.variant.isActive ||
-                typeof found.variant.stock !== "number" ||
-                found.variant.stock < 1
-              ) {
-                errors.push(`${option.label || v} is currently out of stock`);
-              }
             }
           }
         }
@@ -458,14 +338,11 @@ export async function validateCustomization(
 
 export async function getCustomizationOptions(productType: string, client?: IDbClient) {
   const categoryRepo = defaultCategoryRepo;
-  const studioRepo = defaultStudioRepo;
 
   const categories = await categoryRepo.findAll({ productType, active: true }, client);
   const category = categories.length > 0 ? categories[0] : null;
 
-  const config = await studioRepo.findCustomizationConfig({ productType, isActive: true }, client);
-
-  const fields = config?.fields?.length ? config.fields : category?.customizationFields ?? [];
+  const fields = category?.customizationFields ?? [];
 
   const materials = fields
     .find((f: ICustomizationField) => f.key === "beadColor" || f.key === "stoneColor")
@@ -503,7 +380,7 @@ export async function getCustomizationOptions(productType: string, client?: IDbC
       image: o.imageUrl,
     })) ?? [];
 
-  return { materials, chainTypes, braceletSizes, charms, fields, config };
+  return { materials, chainTypes, braceletSizes, charms, fields };
 }
 
 export async function generatePreview(

@@ -24,7 +24,6 @@ import crypto from "crypto";
 import { env } from "../config/env.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { adjustStock } from "./inventory.service.js";
-import { commitStudioReservation, releaseStudioReservation } from "./studio-inventory.service.js";
 import { clearCart } from "./cart.service.js";
 import { redeemCoupon } from "./coupon.service.js";
 import { validateDeliveryEligibility } from "./order.service.js";
@@ -303,19 +302,7 @@ export async function runFulfillment(
     }
 
     // --- Step 1b: Commit Studio Reservation (Custom Jewelry Components) ---
-    const hasStudioItems = order.studioReservationId || (order.items && order.items.some((i: any) => i.itemType === "custom_design"));
-    if (hasStudioItems) {
-      try {
-        const commitRes = await commitStudioReservation(order.id);
-        if (!commitRes.success && commitRes.status === "reconciliation_required") {
-          errors.push(commitRes.message);
-        }
-      } catch (err: any) {
-        const msg = `Studio reservation commit error: ${err?.message}`;
-        console.error(`[fulfillment] order ${order.id} — ${msg}`);
-        errors.push(msg);
-      }
-    }
+    // Studio system removed - no longer needed
   }
 
   // --- Step 2: Coupon usage increment ---
@@ -515,14 +502,7 @@ export async function recordPaymentFailure(userId: string, orderId: string, reas
     notes,
   });
 
-  const hasStudio = order.studioReservationId || (order.items && order.items.some((i: any) => i.itemType === "custom_design"));
-  if (hasStudio) {
-    try {
-      await releaseStudioReservation(orderId, reason || "Payment failed / dismissed");
-    } catch (err) {
-      console.error(`[recordPaymentFailure] Studio release error:`, err);
-    }
-  }
+  // Studio reservation release removed - studio system deleted
 
   return { success: true };
 }
