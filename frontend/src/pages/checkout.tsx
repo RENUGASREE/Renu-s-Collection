@@ -24,18 +24,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { 
-  ShieldCheck, 
-  MapPin, 
-  CreditCard, 
-  Banknote, 
-  Sparkles, 
-  ShoppingBag, 
-  Truck, 
-  Lock, 
+import {
+  ShieldCheck,
+  MapPin,
+  CreditCard,
+  Banknote,
+  Sparkles,
+  ShoppingBag,
+  Truck,
+  Lock,
   ArrowLeft,
   Package,
-  Info
+  Info,
+  X
 } from "lucide-react";
 
 interface CartItem {
@@ -137,6 +138,28 @@ export default function Checkout() {
       });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleRemoveItem = async (itemId: string) => {
+    try {
+      const response = await apiRequest('DELETE', `/api/v1/cart/${itemId}`);
+      if (response.ok) {
+        toast({
+          title: 'Item Removed',
+          description: 'Item has been removed from your cart',
+        });
+        await fetchCartItems();
+      } else {
+        throw new Error('Failed to remove item');
+      }
+    } catch (error) {
+      console.error('Error removing cart item:', error);
+      toast({
+        title: 'Error',
+        description: 'Failed to remove item from cart',
+        variant: 'destructive',
+      });
     }
   };
 
@@ -692,8 +715,8 @@ export default function Checkout() {
                           {item.customization?.breakdown && item.customization.breakdown.length > 0 ? (
                             <div className="mt-1 flex flex-wrap gap-1">
                               {item.customization.breakdown.map((b, idx) => (
-                                <span 
-                                  key={idx} 
+                                <span
+                                  key={idx}
                                   className="text-[10px] bg-[#F1E6DF]/80 dark:bg-muted text-[#756861] dark:text-muted-foreground px-1.5 py-0.5 rounded border border-[#E6D8D0]/60 dark:border-border/40"
                                 >
                                   {b.field}: <strong className="text-[#342824] dark:text-foreground">{b.option}</strong>
@@ -703,8 +726,8 @@ export default function Checkout() {
                           ) : item.customization?.selections && Object.keys(item.customization.selections).length > 0 ? (
                             <div className="mt-1 flex flex-wrap gap-1">
                               {Object.entries(item.customization.selections).map(([key, val]) => (
-                                <span 
-                                  key={key} 
+                                <span
+                                  key={key}
                                   className="text-[10px] bg-[#F1E6DF]/80 dark:bg-muted text-[#756861] dark:text-muted-foreground px-1.5 py-0.5 rounded border border-[#E6D8D0]/60 dark:border-border/40"
                                 >
                                   <span className="capitalize">{key.replace(/_/g, ' ')}:</span> <strong className="text-[#342824] dark:text-foreground">{Array.isArray(val) ? val.join(', ') : String(val)}</strong>
@@ -715,9 +738,18 @@ export default function Checkout() {
                             <span className="text-[10px] text-[#756861] dark:text-muted-foreground italic">Standard Design</span>
                           )}
                         </div>
-                        <span className="font-semibold text-sm text-[#342824] dark:text-foreground shrink-0">
-                          ₹{itemTotal.toLocaleString('en-IN')}
-                        </span>
+                        <div className="flex flex-col items-end gap-2 shrink-0">
+                          <span className="font-semibold text-sm text-[#342824] dark:text-foreground">
+                            ₹{itemTotal.toLocaleString('en-IN')}
+                          </span>
+                          <button
+                            onClick={() => handleRemoveItem(item._id)}
+                            className="text-[#756861] dark:text-muted-foreground hover:text-red-600 dark:hover:text-red-400 transition-colors p-1 rounded hover:bg-red-50 dark:hover:bg-red-950/20"
+                            title="Remove item"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
