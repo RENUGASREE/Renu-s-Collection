@@ -48,7 +48,6 @@ export default function Navbar() {
   const baseNavItems = [
     { label: "Home", path: "/", icon: Home },
     { label: "Products", path: "/products", icon: ShoppingBag },
-    { label: "Create Your Own", path: "/create-your-own", icon: Sparkles },
     { label: "Wishlist", path: "/wishlist", icon: Heart },
     { label: "Orders", path: "/orders", icon: Package },
     { label: "About", path: "/about", icon: Info },
@@ -58,7 +57,6 @@ export default function Navbar() {
 
   const authNavItems = user
     ? [
-        { label: "My Designs", path: "/my-designs", icon: Sparkles },
         { label: `Account (${user.username})`, path: "/account", icon: User },
         { label: "Logout", onClick: logout, path: "#", icon: LogOut },
       ]
