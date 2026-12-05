@@ -180,7 +180,7 @@ async function ruleMaterialsMatch(
 // ---------------------------------------------------------------------------
 
 export async function listCompatibilityRules(
-  activeOnly = false,
+  activeOnly?: boolean,
   client?: IDbClient
 ): Promise<IStudioV2CompatibilityRuleRecord[]> {
   return getRepo().findAllCompatibilityRules({ activeOnly }, client);

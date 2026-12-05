@@ -721,7 +721,7 @@ export async function repriceDesignPayload(
 // Admin CRUD passthrough
 // ---------------------------------------------------------------------------
 
-export async function listPricingRules(activeOnly = false, client?: IDbClient) {
+export async function listPricingRules(activeOnly?: boolean, client?: IDbClient) {
   return getPricingRepo().findAllPricingRules({ activeOnly }, client);
 }
 
@@ -758,7 +758,7 @@ export async function updatePricingRule(
   return updated;
 }
 
-export async function listPricingCharges(activeOnly = false, client?: IDbClient) {
+export async function listPricingCharges(activeOnly?: boolean, client?: IDbClient) {
   return getPricingRepo().findAllPricingCharges({ activeOnly }, client);
 }
 

@@ -1101,8 +1101,10 @@ export default function StudioDesignCustomize() {
             </p>
           </div>
 
-          {/* Right: customization slots */}
-          <div className="lg:col-span-3 space-y-6">
+          {/* Right: customization slots — self-scrolling on large screens so
+              browsing materials doesn't scroll the whole page away from the
+              design preview. */}
+          <div className="lg:col-span-3 space-y-6 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto lg:pr-2 lg:pb-24">
             {options.slots.length === 0 ? (
               <Card className="border-[#E6D8D0] dark:border-border">
                 <CardContent className="p-6 text-center text-sm text-[#756861] dark:text-muted-foreground">

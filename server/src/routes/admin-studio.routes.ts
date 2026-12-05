@@ -431,7 +431,9 @@ router.delete("/base-design-components/:id", validateParams(uuidParam), async (r
 
 router.get("/pricing/rules", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const rules = await pricingService.listPricingRules(req.query.activeOnly === "true");
+    const rules = await pricingService.listPricingRules(
+      req.query.activeOnly === "true" ? true : req.query.activeOnly === "false" ? false : undefined
+    );
     res.json({ success: true, data: rules });
   } catch (error) {
     next(error);
@@ -458,7 +460,9 @@ router.patch("/pricing/rules/:id", validateParams(uuidParam), validateBody(studi
 
 router.get("/pricing/charges", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const charges = await pricingService.listPricingCharges(req.query.activeOnly === "true");
+    const charges = await pricingService.listPricingCharges(
+      req.query.activeOnly === "true" ? true : req.query.activeOnly === "false" ? false : undefined
+    );
     res.json({ success: true, data: charges });
   } catch (error) {
     next(error);
@@ -525,7 +529,9 @@ router.get("/pricing/rules/:id/charges", validateParams(uuidParam), async (req: 
 
 router.get("/compatibility/rules", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const rules = await compatibilityService.listCompatibilityRules(req.query.activeOnly === "true");
+    const rules = await compatibilityService.listCompatibilityRules(
+      req.query.activeOnly === "true" ? true : req.query.activeOnly === "false" ? false : undefined
+    );
     res.json({ success: true, data: rules });
   } catch (error) {
     next(error);
