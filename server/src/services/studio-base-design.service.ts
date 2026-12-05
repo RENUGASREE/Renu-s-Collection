@@ -1,0 +1,464 @@
+/**
+ * ============================================================================
+ * Studio Base Design Service (Phase 2C)
+ * ============================================================================
+ *
+ * Business logic for administrator-managed base designs and their fixed
+ * construction recipes.
+ *
+ * Publish/validation rules (approved architecture):
+ * - Exactly one primary construction method component per base design.
+ * - Every component references an explicit material variant (never
+ *   auto-selects the first active variant).
+ * - All referenced variants/materials/methods/units must exist and be active.
+ * - required_quantity must be positive.
+ */
+
+import { PostgresStudioBaseDesignsRepository } from "../repositories/postgres-studio-base-designs.repository.js";
+import { PostgresStudioConstructionRepository } from "../repositories/postgres-studio-construction.repository.js";
+import { PostgresStudioMaterialsRepository } from "../repositories/postgres-studio-materials.repository.js";
+import { PostgresStudioConfigRepository } from "../repositories/postgres-studio-config.repository.js";
+import { PostgresStudioMediaRepository } from "../repositories/postgres-studio-media.repository.js";
+import type {
+  IStudioV2BaseDesignRecord,
+  IStudioV2BaseDesignComponentRecord,
+  IStudioV2MediaRecord,
+  IDbClient,
+} from "../types/database.types.js";
+import { AppError } from "../middleware/errorHandler.js";
+import { isValidEntityId } from "../utils/helpers.js";
+import { resolveAssortmentPercentages } from "../utils/studio-assortment.js";
+import { PostgresDatabase } from "../db/postgres.js";
+import type { IDbPool } from "../types/database.types.js";
+
+let activePool: IDbPool | null = null;
+let activeRepo: PostgresStudioBaseDesignsRepository | null = null;
+let activeConstructionRepo: PostgresStudioConstructionRepository | null = null;
+let activeMaterialsRepo: PostgresStudioMaterialsRepository | null = null;
+let activeConfigRepo: PostgresStudioConfigRepository | null = null;
+let activeMediaRepo: PostgresStudioMediaRepository | null = null;
+
+function getPool(): IDbPool {
+  if (!activePool) activePool = PostgresDatabase.getPool();
+  return activePool;
+}
+
+function getRepo(): PostgresStudioBaseDesignsRepository {
+  if (!activeRepo) activeRepo = new PostgresStudioBaseDesignsRepository(getPool());
+  return activeRepo;
+}
+
+function getConstructionRepo(): PostgresStudioConstructionRepository {
+  if (!activeConstructionRepo) activeConstructionRepo = new PostgresStudioConstructionRepository(getPool());
+  return activeConstructionRepo;
+}
+
+function getMaterialsRepo(): PostgresStudioMaterialsRepository {
+  if (!activeMaterialsRepo) activeMaterialsRepo = new PostgresStudioMaterialsRepository(getPool());
+  return activeMaterialsRepo;
+}
+
+function getConfigRepo(): PostgresStudioConfigRepository {
+  if (!activeConfigRepo) activeConfigRepo = new PostgresStudioConfigRepository(getPool());
+  return activeConfigRepo;
+}
+
+function getMediaRepo(): PostgresStudioMediaRepository {
+  if (!activeMediaRepo) activeMediaRepo = new PostgresStudioMediaRepository(getPool());
+  return activeMediaRepo;
+}
+
+export function setStudioBaseDesignDatabasePool(pool: IDbPool): void {
+  activePool = pool;
+  activeRepo = new PostgresStudioBaseDesignsRepository(pool);
+  activeConstructionRepo = new PostgresStudioConstructionRepository(pool);
+  activeMaterialsRepo = new PostgresStudioMaterialsRepository(pool);
+  activeConfigRepo = new PostgresStudioConfigRepository(pool);
+  activeMediaRepo = new PostgresStudioMediaRepository(pool);
+}
+
+export function setStudioBaseDesignsRepository(repo: PostgresStudioBaseDesignsRepository): void {
+  activeRepo = repo;
+}
+
+// ---------------------------------------------------------------------------
+// Reads
+// ---------------------------------------------------------------------------
+
+export async function listBaseDesigns(
+  filters: { constructionMethodId?: string; activeOnly?: boolean } = {},
+  client?: IDbClient
+): Promise<IStudioV2BaseDesignRecord[]> {
+  return getRepo().findAllBaseDesigns(filters, client);
+}
+
+export async function getBaseDesignById(
+  id: string,
+  client?: IDbClient
+): Promise<IStudioV2BaseDesignRecord> {
+  if (!isValidEntityId(id)) throw new AppError("Invalid base design id", 400);
+  const design = await getRepo().findBaseDesignById(id, client);
+  if (!design) throw new AppError("Base design not found", 404);
+  return design;
+}
+
+export async function getBaseDesignWithRecipe(
+  id: string,
+  client?: IDbClient
+): Promise<{
+  design: IStudioV2BaseDesignRecord;
+  components: IStudioV2BaseDesignComponentRecord[];
+  primaryMethodComponent: IStudioV2BaseDesignComponentRecord | null;
+}> {
+  const design = await getBaseDesignById(id, client);
+  const components = await getRepo().findComponentsByBaseDesignId(design.id, undefined, client);
+  const primary = components.find((c) => c.isPrimaryMethod) ?? null;
+  return { design, components, primaryMethodComponent: primary };
+}
+
+export async function getBaseDesignMedia(baseDesignId: string, client?: IDbClient) {
+  if (!isValidEntityId(baseDesignId)) throw new AppError("Invalid base design id", 400);
+  const links = await getMediaRepo().findDesignMediaByBaseDesignId(baseDesignId, client);
+  const media = await Promise.all(
+    links.map(async (link) => {
+      const m = await getMediaRepo().findMediaById(link.mediaId, client);
+      return m ? { ...m, displayOrder: link.displayOrder } : null;
+    })
+  );
+  return media.filter(Boolean);
+}
+
+// ---------------------------------------------------------------------------
+// Customer-safe reads
+// ---------------------------------------------------------------------------
+
+/**
+ * Customer-facing base design list: active designs only, no internal fields.
+ * Base design records contain no purchase/labour costs, so the full record
+ * is safe to expose; recipe components are included for the designer UI.
+ */
+export async function listCustomerBaseDesigns(client?: IDbClient) {
+  const designs = await getRepo().findAllBaseDesigns({ activeOnly: true }, client);
+  if (designs.length === 0) return designs;
+
+  // Attach each design's primary preview image using two batch queries
+  // (links + media rows) — no per-design N+1.
+  const links = (await getMediaRepo().findDesignMediaByBaseDesignIds(
+    designs.map((d) => d.id),
+    client
+  )).filter((l): l is typeof l & { baseDesignId: string; mediaId: string } =>
+    Boolean(l.baseDesignId && l.mediaId)
+  );
+  const mediaById = new Map(
+    (await getMediaRepo().findMediaByIds(links.map((l) => l.mediaId), client)).map((m) => [m.id, m])
+  );
+
+  const previewByDesign = new Map<string, IStudioV2MediaRecord>();
+  const linksByDesign = new Map<string, typeof links>();
+  for (const link of links) {
+    const arr = linksByDesign.get(link.baseDesignId) ?? [];
+    arr.push(link);
+    linksByDesign.set(link.baseDesignId, arr);
+  }
+  for (const [designId, designLinks] of linksByDesign) {
+    // Prefer the media flagged is_primary; otherwise lowest display_order.
+    const sorted = [...designLinks].sort((a, b) => a.displayOrder - b.displayOrder);
+    const resolved = sorted.map((l) => mediaById.get(l.mediaId)).filter((m): m is IStudioV2MediaRecord => Boolean(m));
+    const chosen = resolved.find((m) => m.isPrimary) ?? resolved[0];
+    if (chosen) previewByDesign.set(designId, chosen);
+  }
+
+  return designs.map((d) => ({
+    ...d,
+    previewMedia: previewByDesign.get(d.id) ?? null,
+  }));
+}
+
+export async function getCustomerBaseDesign(id: string, client?: IDbClient) {
+  const { design, components, primaryMethodComponent } = await getBaseDesignWithRecipe(id, client);
+  if (!design.isActive) throw new AppError("Base design not found", 404);
+  const media = await getBaseDesignMedia(design.id, client);
+  return { design, components, primaryMethodComponent, media };
+}
+
+// ---------------------------------------------------------------------------
+// Customer customization options
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns the customer-permitted customization surface for a published base
+ * design: for every construction method used by the fixed recipe, the
+ * materials that method permits (studio_construction_materials) and each
+ * material's active variants.
+ *
+ * This mirrors the authoritative enforcement in studio-pricing.service —
+ * customers can only pair a recipe construction method with a material the
+ * method explicitly permits. Only active records are returned and no cost,
+ * labour or inventory fields are exposed.
+ */
+export async function getCustomerCustomizationOptions(id: string, client?: IDbClient) {
+  const { design, components } = await getBaseDesignWithRecipe(id, client);
+  if (!design.isActive) throw new AppError("Base design not found", 404);
+
+  // Unique construction methods in recipe order (matches pricing enforcement).
+  const methodOrder: string[] = [];
+  const primaryByMethod = new Map<string, boolean>();
+  for (const comp of components) {
+    if (!methodOrder.includes(comp.constructionMethodId)) {
+      methodOrder.push(comp.constructionMethodId);
+    }
+    if (comp.isPrimaryMethod) primaryByMethod.set(comp.constructionMethodId, true);
+  }
+
+  const slots = [];
+  for (const methodId of methodOrder) {
+    const method = await getConstructionRepo().findMethodById(methodId, client);
+    if (!method || !method.isActive) continue;
+    const role = await getConfigRepo().findComponentRoleById(method.componentRoleId, client);
+
+    const permitted = await getConstructionRepo().findMaterialsByMethodId(method.id, client);
+    const materials = [];
+    for (const pm of permitted) {
+      const material = await getMaterialsRepo().findMaterialCustomerSafeById(pm.materialId, client);
+      if (!material || !material.isActive) continue;
+      const variants = await getMaterialsRepo().findVariantsByMaterialId(material.id, true, client);
+      materials.push({
+        materialId: material.id,
+        materialCode: material.materialCode,
+        materialName: material.materialName,
+        description: material.description,
+        materialTypeId: material.materialTypeId,
+        baseSellingRate: material.baseSellingRate,
+        baseUnitId: material.baseUnitId,
+        isOptional: pm.isOptional,
+        requiredQuantity: pm.requiredQuantity,
+        unitId: pm.unitId,
+        positionOrder: pm.positionOrder,
+        variants: variants.map((v) => ({
+          id: v.id,
+          variantSku: v.variantSku,
+          variantName: v.variantName,
+          variantAttributes: v.variantAttributes,
+          sellingRateModifier: v.sellingRateModifier,
+        })),
+      });
+    }
+    if (materials.length === 0) continue;
+
+    slots.push({
+      constructionMethodId: method.id,
+      methodCode: method.methodCode,
+      methodName: method.methodName,
+      description: method.description,
+      componentRoleId: method.componentRoleId,
+      componentRoleCode: role?.roleCode ?? null,
+      componentRoleName: role?.roleName ?? null,
+      isPrimaryMethod: primaryByMethod.get(method.id) ?? false,
+      assemblyConfig: method.assemblyConfig ?? null,
+      materials,
+    });
+  }
+
+  return {
+    baseDesignId: design.id,
+    designCode: design.designCode,
+    designName: design.designName,
+    // Design-level assembly config (ten-configuration model) takes precedence
+    // over per-method config when present.
+    assemblyConfig: design.assemblyConfig ?? null,
+    slots,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Validation
+// ---------------------------------------------------------------------------
+
+/**
+ * Validates a complete base design recipe. Used before publishing and by
+ * admin write endpoints.
+ */
+export async function validateBaseDesignRecipe(
+  baseDesignId: string,
+  client?: IDbClient
+): Promise<{ valid: boolean; errors: string[] }> {
+  const errors: string[] = [];
+
+  const design = await getRepo().findBaseDesignById(baseDesignId, client);
+  if (!design) {
+    return { valid: false, errors: ["Base design not found"] };
+  }
+
+  const components = await getRepo().findComponentsByBaseDesignId(baseDesignId, undefined, client);
+  if (components.length === 0) {
+    errors.push("Base design must have at least one recipe component");
+    return { valid: false, errors };
+  }
+
+  const primaryCount = components.filter((c) => c.isPrimaryMethod).length;
+  if (primaryCount !== 1) {
+    errors.push(`Base design must have exactly one primary construction method (found ${primaryCount})`);
+  }
+
+  const seenMethods = new Set<string>();
+  for (const comp of components) {
+    if (comp.requiredQuantity <= 0) {
+      errors.push(`Component ${comp.id}: required_quantity must be positive`);
+    }
+    if (!isValidEntityId(comp.variantId)) {
+      errors.push(`Component ${comp.id}: invalid variant_id`);
+      continue;
+    }
+    const variant = await getMaterialsRepo().findVariantById(comp.variantId, client);
+    if (!variant) {
+      errors.push(`Component ${comp.id}: variant ${comp.variantId} not found`);
+    } else if (!variant.isActive) {
+      errors.push(`Component ${comp.id}: variant ${variant.variantSku ?? comp.variantId} is inactive`);
+    }
+
+    const method = await getConstructionRepo().findMethodById(comp.constructionMethodId, client);
+    if (!method) {
+      errors.push(`Component ${comp.id}: construction method ${comp.constructionMethodId} not found`);
+    } else if (!method.isActive) {
+      errors.push(`Component ${comp.id}: construction method ${method.methodCode} is inactive`);
+    }
+
+    const unit = await getConfigRepo().findMeasurementUnitById(comp.unitId, client);
+    if (!unit) {
+      errors.push(`Component ${comp.id}: measurement unit ${comp.unitId} not found`);
+    }
+
+    if (comp.isPrimaryMethod) {
+      seenMethods.add(comp.constructionMethodId);
+    }
+  }
+
+  // Every linked construction method must be validated against the recipe:
+  // each non-primary method's required materials must be covered by recipe
+  // components referencing explicit variants.
+  const methodIds = [...new Set(components.map((c) => c.constructionMethodId))];
+  for (const methodId of methodIds) {
+    const methodMaterials = await getConstructionRepo().findMaterialsByMethodId(methodId, client);
+    const required = methodMaterials.filter((m) => !m.isOptional);
+    for (const req of required) {
+      const covered = components.some(
+        (c) => c.constructionMethodId === methodId && c.variantId
+      );
+      if (!covered) {
+        errors.push(
+          `Construction method ${methodId} requires material ${req.materialId} but the base recipe has no component for it`
+        );
+      }
+    }
+
+    // Seller assortment: every active material permitted by this method can
+    // be chosen with "any variant", so its eligible variants must carry
+    // explicit assortmentWeight percentages totalling exactly 100.00%.
+    for (const pm of methodMaterials) {
+      const material = await getMaterialsRepo().findMaterialCustomerSafeById(pm.materialId, client);
+      if (!material || !material.isActive) continue;
+      const variants = await getMaterialsRepo().findVariantsByMaterialId(material.id, true, client);
+      if (variants.length === 0) continue;
+      try {
+        resolveAssortmentPercentages(variants);
+      } catch (err) {
+        if (err instanceof AppError) {
+          errors.push(`Material ${material.materialCode}: ${err.message}`);
+        } else {
+          throw err;
+        }
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// ---------------------------------------------------------------------------
+// Admin writes
+// ---------------------------------------------------------------------------
+
+export async function createBaseDesign(
+  data: Omit<IStudioV2BaseDesignRecord, "id" | "_id" | "createdAt" | "updatedAt">,
+  client?: IDbClient
+): Promise<IStudioV2BaseDesignRecord> {
+  return getRepo().createBaseDesign(
+    {
+      ...data,
+      description: data.description ?? null,
+      additionalBaseCharge: data.additionalBaseCharge ?? 0,
+      basePriceOverride: data.basePriceOverride ?? null,
+      isActive: data.isActive ?? true,
+    },
+    client
+  );
+}
+
+export async function updateBaseDesign(
+  id: string,
+  data: Partial<Omit<IStudioV2BaseDesignRecord, "id" | "_id" | "createdAt" | "updatedAt">>,
+  client?: IDbClient
+): Promise<IStudioV2BaseDesignRecord> {
+  if (!isValidEntityId(id)) throw new AppError("Invalid base design id", 400);
+  const updated = await getRepo().updateBaseDesign(id, data, client);
+  if (!updated) throw new AppError("Base design not found", 404);
+  return updated;
+}
+
+export async function createBaseDesignComponent(
+  data: Omit<IStudioV2BaseDesignComponentRecord, "id" | "_id" | "createdAt" | "updatedAt">,
+  client?: IDbClient
+): Promise<IStudioV2BaseDesignComponentRecord> {
+  if (!isValidEntityId(data.baseDesignId)) throw new AppError("Invalid base design id", 400);
+  if (!isValidEntityId(data.variantId)) throw new AppError("Invalid variant id", 400);
+  if (!(data.requiredQuantity > 0)) throw new AppError("required_quantity must be positive", 400);
+
+  const variant = await getMaterialsRepo().findVariantById(data.variantId, client);
+  if (!variant) throw new AppError("Variant not found", 404);
+
+  const method = await getConstructionRepo().findMethodById(data.constructionMethodId, client);
+  if (!method) throw new AppError("Construction method not found", 404);
+
+  const unit = await getConfigRepo().findMeasurementUnitById(data.unitId, client);
+  if (!unit) throw new AppError("Measurement unit not found", 404);
+
+  const created = await getRepo().createBaseDesignComponent(
+    {
+      ...data,
+      isPrimaryMethod: data.isPrimaryMethod ?? false,
+      positionOrder: data.positionOrder ?? 0,
+    },
+    client
+  );
+
+  // Enforce single primary method: if this component is primary, demote others.
+  if (data.isPrimaryMethod) {
+    const siblings = await getRepo().findComponentsByBaseDesignId(data.baseDesignId, undefined, client);
+    for (const sib of siblings) {
+      if (sib.id !== created.id && sib.isPrimaryMethod) {
+        await getRepo().updateBaseDesignComponent(sib.id, { isPrimaryMethod: false }, client);
+      }
+    }
+  }
+
+  return created;
+}
+
+export async function updateBaseDesignComponent(
+  id: string,
+  data: Partial<Omit<IStudioV2BaseDesignComponentRecord, "id" | "_id" | "createdAt" | "updatedAt">>,
+  client?: IDbClient
+): Promise<IStudioV2BaseDesignComponentRecord> {
+  if (!isValidEntityId(id)) throw new AppError("Invalid component id", 400);
+  const updated = await getRepo().updateBaseDesignComponent(id, data, client);
+  if (!updated) throw new AppError("Base design component not found", 404);
+  return updated;
+}
+
+export async function deleteBaseDesignComponent(
+  id: string,
+  client?: IDbClient
+): Promise<boolean> {
+  if (!isValidEntityId(id)) throw new AppError("Invalid component id", 400);
+  return getRepo().deleteBaseDesignComponent(id, client);
+}

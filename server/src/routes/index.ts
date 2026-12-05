@@ -14,6 +14,8 @@ import orderRoutes from "./order.routes.js";
 import reviewRoutes from "./review.routes.js";
 import contactRoutes from "./contact.routes.js";
 import productTypeRoutes from "./product-type.routes.js";
+import studioRoutes from "./studio.routes.js";
+import adminStudioRoutes from "./admin-studio.routes.js";
 import { sanitizeRequest } from "../middleware/validate.js";
 
 const router = Router();
@@ -36,5 +38,7 @@ router.use("/orders", orderRoutes);
 router.use("/reviews", reviewRoutes);
 router.use("/contact", contactRoutes);
 router.use("/product-types", productTypeRoutes);
+router.use("/studio", studioRoutes);
+router.use("/admin/studio", adminStudioRoutes);
 
 export default router;

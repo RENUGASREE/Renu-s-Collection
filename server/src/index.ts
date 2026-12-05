@@ -4,12 +4,13 @@ import { connectDatabase } from "./db/connection.js";
 import { env } from "./config/env.js";
 import { User } from "./models/User.js";
 import { hashPassword } from "./utils/password.js";
-import { PostgresDatabase } from "./db/postgres.js";
+import { PostgresDatabase, assertSupabaseEnvironmentTarget } from "./db/postgres.js";
 import { PostgresUserRepository } from "./repositories/postgres-user.repository.js";
 import { PostgresImageMappingRepository } from "./repositories/postgres-image-mapping.repository.js";
 import { SupabaseStorageAdapter } from "./db/supabase-storage.js";
 import { ImageDeletionReconciler } from "./controllers/upload.controller.js";
 import { reconcilePendingOrderFulfillments } from "./services/payment.service.js";
+import { startReservationExpiryScheduler } from "./services/studio-reservation.service.js";
 
 async function seedAdminUser() {
   try {
@@ -62,6 +63,10 @@ async function seedAdminUser() {
 }
 
 async function bootstrap() {
+  // Fail fast if the configured Supabase targets do not match the declared
+  // environment (e.g. staging env vars accidentally pointing at production).
+  assertSupabaseEnvironmentTarget();
+
   if (env.DATABASE_URL) {
     try {
       PostgresDatabase.initialize();
@@ -102,6 +107,14 @@ async function bootstrap() {
       }
     } catch (e: any) {
       console.warn(`[Startup Recovery] Order fulfillment recovery check warning: ${e.message}`);
+    }
+
+    // 3. Studio V2 reservation expiry: runs once at startup, then every 5 min
+    try {
+      startReservationExpiryScheduler();
+      console.log("[Startup] Studio reservation expiry scheduler started (5-minute interval).");
+    } catch (e: any) {
+      console.warn(`[Startup] Studio reservation expiry scheduler warning: ${e.message}`);
     }
   }
 

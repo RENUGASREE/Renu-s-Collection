@@ -1,0 +1,484 @@
+/**
+ * Studio V2 API module — typed wrappers over the existing apiRequest()
+ * utility. All endpoints return the standard { success, data } envelope.
+ *
+ * Customer base: /api/v1/studio
+ * Admin base:    /api/v1/admin/studio
+ */
+
+import { apiRequest, API_BASE_URL, refreshAccessToken } from "./queryClient";
+
+const CUSTOMER = "/api/v1/studio";
+const ADMIN = "/api/v1/admin/studio";
+
+async function get<T>(url: string): Promise<T> {
+  const res = await apiRequest("GET", url);
+  const json = await res.json();
+  return json.data as T;
+}
+
+async function post<T>(url: string, body?: unknown): Promise<T> {
+  const res = await apiRequest("POST", url, body);
+  const json = await res.json();
+  return json.data as T;
+}
+
+async function patch<T>(url: string, body?: unknown): Promise<T> {
+  const res = await apiRequest("PATCH", url, body);
+  const json = await res.json();
+  return json.data as T;
+}
+
+async function del<T = unknown>(url: string): Promise<T> {
+  const res = await apiRequest("DELETE", url);
+  const json = await res.json().catch(() => ({}));
+  return json.data as T;
+}
+
+// ---------------------------------------------------------------------------
+// Shared types (mirror backend records — customer-safe fields only)
+// ---------------------------------------------------------------------------
+
+export interface StudioMedia {
+  id: string;
+  mediaTypeId: string;
+  storagePath: string;
+  storageUrl: string | null;
+  altText: string | null;
+  isPrimary: boolean;
+  displayOrder?: number;
+}
+
+export interface StudioBaseDesign {
+  id: string;
+  designCode: string;
+  designName: string;
+  description: string | null;
+  additionalBaseCharge: number;
+  basePriceOverride: number | null;
+  isActive: boolean;
+  previewMedia?: StudioMedia | null;
+}
+
+export interface StudioBaseDesignComponent {
+  id: string;
+  baseDesignId: string;
+  constructionMethodId: string;
+  variantId: string;
+  requiredQuantity: number;
+  unitId: string;
+  isPrimaryMethod: boolean;
+  positionOrder: number;
+}
+
+export interface StudioBaseDesignDetail {
+  design: StudioBaseDesign;
+  components: StudioBaseDesignComponent[];
+  primaryMethodComponent: StudioBaseDesignComponent | null;
+  media: StudioMedia[];
+}
+
+export interface StudioVariantOption {
+  id: string;
+  variantSku: string | null;
+  variantName: string | null;
+  variantAttributes: Record<string, any>;
+  sellingRateModifier: number;
+}
+
+export interface StudioCustomizationMaterial {
+  materialId: string;
+  materialCode: string;
+  materialName: string;
+  description: string | null;
+  materialTypeId: string;
+  baseSellingRate: number;
+  baseUnitId: string;
+  isOptional: boolean;
+  requiredQuantity: number;
+  unitId: string;
+  positionOrder: number;
+  variants: StudioVariantOption[];
+}
+
+export interface StudioCustomizationSlot {
+  constructionMethodId: string;
+  methodCode: string;
+  methodName: string;
+  description: string | null;
+  componentRoleId: string;
+  componentRoleCode: string | null;
+  componentRoleName: string | null;
+  isPrimaryMethod: boolean;
+  /** Admin-defined assembly/visual config for this construction method */
+  assemblyConfig?: Record<string, any> | null;
+  materials: StudioCustomizationMaterial[];
+}
+
+export interface StudioCustomizationOptions {
+  baseDesignId: string;
+  designCode: string;
+  designName: string;
+  /** Design-level admin assembly config (saved assemblyStructure lives here) */
+  assemblyConfig?: Record<string, any> | null;
+  slots: StudioCustomizationSlot[];
+}
+
+export interface StudioComponentSelection {
+  constructionMethodId: string;
+  componentRoleId?: string | null;
+  materialId: string;
+  variantId?: string | null;
+  materialName?: string | null;
+  variantName?: string | null;
+  variantSku?: string | null;
+  eligibleVariantIds?: string[];
+  assortment?: boolean;
+  quantity: number;
+  unitId: string;
+  unitRate: number;
+  lineTotal: number;
+  isIncluded?: boolean;
+  source: "base_recipe" | "customization";
+  positionOrder?: number;
+}
+
+export interface StudioPriceBreakdown {
+  recipeSubtotal: number;
+  customizationSubtotal: number;
+  makingCharges: number;
+  additionalBaseCharge: number;
+  pricingRuleCharges: number;
+  basePriceOverride: number | null;
+  unitPrice: number;
+  lines: Array<{ label: string; amount: number; kind: string; detail?: string }>;
+}
+
+export interface StudioPriceQuote {
+  baseDesignId: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  priceBreakdown: StudioPriceBreakdown;
+  components: StudioComponentSelection[];
+}
+
+export interface StudioDesignPayload {
+  version: 2;
+  baseDesignId: string;
+  designCode?: string;
+  designName: string;
+  components: StudioComponentSelection[];
+  unitPrice: number;
+  priceBreakdown: StudioPriceBreakdown;
+  previewImageUrl?: string | null;
+  /** Ordered per-unit bead sequence — individual placements with stable IDs */
+  beadSequence?: Array<{
+    id?: string;
+    kind?: "recipe" | "placement";
+    materialId: string;
+    variantId?: string | null;
+    assortment?: boolean;
+  }>;
+}
+
+export interface StudioMaterial {
+  id: string;
+  materialTypeId: string;
+  materialCode: string;
+  materialName: string;
+  description: string | null;
+  baseSellingRate: number;
+  baseUnitId: string;
+  purchaseCost?: number | null;
+  purchaseCostModifier?: number | null;
+  internalLabourCost?: number | null;
+  isActive: boolean;
+  variants?: StudioVariantRecord[];
+}
+
+export interface StudioVariantRecord {
+  id: string;
+  materialId: string;
+  variantSku: string | null;
+  variantName: string | null;
+  variantAttributes: Record<string, any>;
+  sellingRateModifier: number;
+  isActive: boolean;
+}
+
+export interface StudioConstructionMethod {
+  id: string;
+  methodCode: string;
+  methodName: string;
+  componentRoleId?: string;
+  internalLabourCost?: number | null;
+  assemblyConfig?: Record<string, any> | null;
+  description: string | null;
+  isActive: boolean;
+  materials?: StudioConstructionMaterial[];
+}
+
+export interface StudioConstructionMaterial {
+  id: string;
+  constructionMethodId: string;
+  materialId: string;
+  componentRoleId?: string;
+  requiredQuantity: number;
+  unitId: string;
+  isOptional?: boolean;
+  positionOrder?: number;
+}
+
+export interface StudioLookups {
+  materialTypes: Array<{ id: string; typeCode?: string; typeName?: string; [k: string]: any }>;
+  units: Array<{ id: string; unitCode?: string; unitName?: string; unitType?: string; [k: string]: any }>;
+  componentRoles: Array<{ id: string; roleCode: string; roleName: string; [k: string]: any }>;
+  chargeBehaviors: Array<{ id: string; behaviorCode: string; [k: string]: any }>;
+  ruleBehaviors: Array<{ id: string; behaviorCode: string; [k: string]: any }>;
+  scopeTypes: Array<{ id: string; scopeType: string; [k: string]: any }>;
+  compatBehaviors: Array<{ id: string; behaviorCode?: string; behaviorName?: string; [k: string]: any }>;
+  uiBehaviors: Array<{ id: string; behaviorCode?: string; behaviorName?: string; [k: string]: any }>;
+  mediaTypes: Array<{ id: string; typeCode?: string; typeName?: string; [k: string]: any }>;
+}
+
+// ---------------------------------------------------------------------------
+// Customer endpoints
+// ---------------------------------------------------------------------------
+
+export const studioApi = {
+  // ---- Gallery / detail ----
+  listBaseDesigns: () => get<StudioBaseDesign[]>(`${CUSTOMER}/base-designs`),
+  getBaseDesign: (id: string) => get<StudioBaseDesignDetail>(`${CUSTOMER}/base-designs/${id}`),
+  getCustomizationOptions: (id: string) =>
+    get<StudioCustomizationOptions>(`${CUSTOMER}/base-designs/${id}/customization-options`),
+  listMaterialTypes: () =>
+    get<Array<{ id: string; typeCode?: string; typeName?: string; [k: string]: any }>>(
+      `${CUSTOMER}/config/material-types`
+    ),
+
+  // ---- Pricing / validation ----
+  priceQuote: (body: {
+    baseDesignId: string;
+    quantity?: number;
+    choices?: Array<{
+      constructionMethodId: string;
+      materialId: string;
+      variantId?: string;
+      quantity?: number;
+      unitId?: string;
+      included?: boolean;
+    }>;
+  }) => post<StudioPriceQuote>(`${CUSTOMER}/price-quote`, body),
+
+  validateDesign: (payload: StudioDesignPayload) =>
+    post<{ valid: boolean; serverUnitPrice: number; suppliedUnitPrice: number }>(
+      `${CUSTOMER}/validate-design`,
+      payload
+    ),
+
+  listMaterials: (filters?: { materialTypeId?: string; baseUnitId?: string }) => {
+    const q = new URLSearchParams();
+    if (filters?.materialTypeId) q.set("materialTypeId", filters.materialTypeId);
+    if (filters?.baseUnitId) q.set("baseUnitId", filters.baseUnitId);
+    const qs = q.toString();
+    return get<any[]>(`${CUSTOMER}/materials${qs ? `?${qs}` : ""}`);
+  },
+
+  getMaterialVariants: (materialId: string) =>
+    get<StudioVariantRecord[]>(`${CUSTOMER}/materials/${materialId}/variants`),
+
+  addDesignToCart: (studioDesign: StudioDesignPayload, quantity = 1) =>
+    post<unknown>(`/api/v1/cart/studio-design`, { studioDesign, quantity }),
+};
+
+// ---------------------------------------------------------------------------
+// Admin endpoints
+// ---------------------------------------------------------------------------
+
+export const adminStudioApi = {
+  getLookups: () => get<StudioLookups>(`${ADMIN}/config/lookups`),
+
+  // Materials & variants
+  listMaterials: (filters?: { materialTypeId?: string; baseUnitId?: string; activeOnly?: boolean }) => {
+    const q = new URLSearchParams();
+    if (filters?.materialTypeId) q.set("materialTypeId", filters.materialTypeId);
+    if (filters?.baseUnitId) q.set("baseUnitId", filters.baseUnitId);
+    if (filters?.activeOnly !== undefined) q.set("activeOnly", String(filters.activeOnly));
+    const qs = q.toString();
+    return get<StudioMaterial[]>(`${ADMIN}/materials${qs ? `?${qs}` : ""}`);
+  },
+  getMaterial: (id: string) => get<StudioMaterial>(`${ADMIN}/materials/${id}`),
+  createMaterial: (body: Record<string, unknown>) => post<StudioMaterial>(`${ADMIN}/materials`, body),
+  updateMaterial: (id: string, body: Record<string, unknown>) => patch<StudioMaterial>(`${ADMIN}/materials/${id}`, body),
+  createVariant: (body: Record<string, unknown>) => post<StudioVariantRecord>(`${ADMIN}/variants`, body),
+  updateVariant: (id: string, body: Record<string, unknown>) => patch<StudioVariantRecord>(`${ADMIN}/variants/${id}`, body),
+
+  // Inventory
+  getInventory: (variantId: string, unitId: string) =>
+    get<{ inventory: any; available: number }>(`${ADMIN}/inventory/${variantId}/${unitId}`),
+  restock: (body: { variantId: string; unitId: string; quantity: number; notes?: string }) =>
+    post<unknown>(`${ADMIN}/inventory/restock`, body),
+  adjustInventory: (body: { variantId: string; unitId: string; quantityDelta: number; notes?: string }) =>
+    post<unknown>(`${ADMIN}/inventory/adjust`, body),
+
+  // Construction methods
+  listConstructionMethods: (filters?: { componentRoleId?: string; activeOnly?: boolean }) => {
+    const q = new URLSearchParams();
+    if (filters?.componentRoleId) q.set("componentRoleId", filters.componentRoleId);
+    if (filters?.activeOnly !== undefined) q.set("activeOnly", String(filters.activeOnly));
+    const qs = q.toString();
+    return get<any[]>(`${ADMIN}/construction-methods${qs ? `?${qs}` : ""}`);
+  },
+  getConstructionMethod: (id: string) => get<{ method: any; materials: any[] }>(`${ADMIN}/construction-methods/${id}`),
+  createConstructionMethod: (body: Record<string, unknown>) => post<any>(`${ADMIN}/construction-methods`, body),
+  updateConstructionMethod: (id: string, body: Record<string, unknown>) => patch<any>(`${ADMIN}/construction-methods/${id}`, body),
+  createConstructionMaterial: (methodId: string, body: Omit<Record<string, unknown>, "constructionMethodId">) =>
+    post<any>(`${ADMIN}/construction-methods/${methodId}/materials`, body),
+  updateConstructionMaterial: (id: string, body: Record<string, unknown>) =>
+    patch<any>(`${ADMIN}/construction-materials/${id}`, body),
+  deleteConstructionMaterial: (id: string) => del(`${ADMIN}/construction-materials/${id}`),
+
+  // Base designs
+  listBaseDesigns: (filters?: { activeOnly?: boolean }) => {
+    const q = filters?.activeOnly !== undefined ? `?activeOnly=${filters.activeOnly}` : "";
+    return get<StudioBaseDesign[]>(`${ADMIN}/base-designs${q}`);
+  },
+  getBaseDesign: (id: string) =>
+    get<{ design: StudioBaseDesign; components: StudioBaseDesignComponent[]; primaryMethodComponent: any; media: StudioMedia[] }>(
+      `${ADMIN}/base-designs/${id}`
+    ),
+  createBaseDesign: (body: Record<string, unknown>) => post<StudioBaseDesign>(`${ADMIN}/base-designs`, body),
+  updateBaseDesign: (id: string, body: Record<string, unknown>) => patch<StudioBaseDesign>(`${ADMIN}/base-designs/${id}`, body),
+  validateBaseDesign: (id: string) => post<{ valid: boolean; errors: string[] }>(`${ADMIN}/base-designs/${id}/validate`),
+  createBaseDesignComponent: (body: Record<string, unknown>) => post<any>(`${ADMIN}/base-design-components`, body),
+  updateBaseDesignComponent: (id: string, body: Record<string, unknown>) =>
+    patch<any>(`${ADMIN}/base-design-components/${id}`, body),
+  deleteBaseDesignComponent: (id: string) => del(`${ADMIN}/base-design-components/${id}`),
+
+  // Pricing
+  listPricingRules: (activeOnly?: boolean) =>
+    get<any[]>(`${ADMIN}/pricing/rules${activeOnly ? "?activeOnly=true" : ""}`),
+  createPricingRule: (body: Record<string, unknown>) => post<any>(`${ADMIN}/pricing/rules`, body),
+  updatePricingRule: (id: string, body: Record<string, unknown>) => patch<any>(`${ADMIN}/pricing/rules/${id}`, body),
+  listPricingCharges: (activeOnly?: boolean) =>
+    get<any[]>(`${ADMIN}/pricing/charges${activeOnly ? "?activeOnly=true" : ""}`),
+  createPricingCharge: (body: Record<string, unknown>) => post<any>(`${ADMIN}/pricing/charges`, body),
+  updatePricingCharge: (id: string, body: Record<string, unknown>) => patch<any>(`${ADMIN}/pricing/charges/${id}`, body),
+  linkRuleCharge: (body: { pricingRuleId: string; chargeId: string }) =>
+    post<any>(`${ADMIN}/pricing/rule-charges`, body),
+  addRuleCondition: (body: { pricingRuleId: string; materialId?: string | null; conditionType: string; conditionValue?: any }) =>
+    post<any>(`${ADMIN}/pricing/rule-conditions`, body),
+
+  // Compatibility
+  listCompatibilityRules: (activeOnly?: boolean) =>
+    get<any[]>(`${ADMIN}/compatibility/rules${activeOnly ? "?activeOnly=true" : ""}`),
+  createCompatibilityRule: (body: Record<string, unknown>) => post<any>(`${ADMIN}/compatibility/rules`, body),
+  updateCompatibilityRule: (id: string, body: Record<string, unknown>) => patch<any>(`${ADMIN}/compatibility/rules/${id}`, body),
+  addCompatibilityRuleMaterial: (body: { compatibilityRuleId: string; materialId: string; materialGroup?: string | null }) =>
+    post<any>(`${ADMIN}/compatibility/rule-materials`, body),
+  deleteCompatibilityRuleMaterial: (id: string) => del(`${ADMIN}/compatibility/rule-materials/${id}`),
+
+  // Media
+  listMedia: (filters?: { mediaTypeId?: string; isPrimary?: boolean }) => {
+    const q = new URLSearchParams();
+    if (filters?.mediaTypeId) q.set("mediaTypeId", filters.mediaTypeId);
+    if (filters?.isPrimary !== undefined) q.set("isPrimary", String(filters.isPrimary));
+    const qs = q.toString();
+    return get<StudioMedia[]>(`${ADMIN}/media${qs ? `?${qs}` : ""}`);
+  },
+  updateMedia: (id: string, body: Record<string, unknown>) => patch<StudioMedia>(`${ADMIN}/media/${id}`, body),
+  deleteMedia: (id: string) => del(`${ADMIN}/media/${id}`),
+  linkMediaToMaterial: (mediaId: string, materialId: string, displayOrder = 0) =>
+    post<any>(`${ADMIN}/media/${mediaId}/link-material`, { materialId, displayOrder }),
+  unlinkMediaFromMaterial: (mediaId: string, materialId: string) =>
+    del(`${ADMIN}/media/${mediaId}/link-material/${materialId}`),
+  linkMediaToDesign: (mediaId: string, baseDesignId: string, displayOrder = 0) =>
+    post<any>(`${ADMIN}/media/${mediaId}/link-design`, { baseDesignId, displayOrder }),
+  unlinkMediaFromDesign: (mediaId: string, baseDesignId: string) =>
+    del(`${ADMIN}/media/${mediaId}/link-design/${baseDesignId}`),
+
+  // Reservations / orders
+  getReservation: (id: string) => get<{ reservation: any; items: any[] }>(`${ADMIN}/reservations/${id}`),
+  getOrderSnapshots: (orderId: string) => get<any[]>(`${ADMIN}/orders/${orderId}/snapshots`),
+  fulfillOrder: (body: {
+    orderId: string;
+    studioItems: Array<{
+      payload: StudioDesignPayload;
+      quantity: number;
+      reservationId?: string | null;
+      customerDesignId?: string | null;
+      assortmentChoices?: Record<string, string>;
+    }>;
+  }) => post<{ consumed: number; skipped: number; releasedAlternatives: number; results: any[] }>(
+    `${ADMIN}/orders/${body.orderId}/fulfill`,
+    { studioItems: body.studioItems }
+  ),
+};
+
+/**
+ * Uploads a Studio media file (multipart, field name "file") to
+ * POST /api/v1/admin/studio/media. Mirrors uploadImageFiles auth/refresh
+ * handling but targets the Studio endpoint.
+ */
+export async function uploadStudioMedia(
+  file: File,
+  fields: {
+    mediaTypeId?: string;
+    altText?: string;
+    isPrimary?: boolean;
+    materialId?: string;
+    baseDesignId?: string;
+    displayOrder?: number;
+  } = {}
+): Promise<StudioMedia> {
+  const doUpload = (token: string | null) =>
+    new Promise<any>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${API_BASE_URL}${ADMIN}/media`);
+      xhr.withCredentials = true;
+      if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+
+      xhr.onload = () => {
+        let json: any = null;
+        try { json = JSON.parse(xhr.responseText); } catch { /* ignore */ }
+        if (xhr.status >= 200 && xhr.status < 300 && json?.success) {
+          resolve(json.data);
+        } else {
+          const err: any = new Error(json?.message || json?.error || `Upload failed (${xhr.status})`);
+          err.status = xhr.status;
+          reject(err);
+        }
+      };
+      xhr.onerror = () => reject(new Error("Network error during upload"));
+
+      const fd = new FormData();
+      fd.append("file", file);
+      if (fields.mediaTypeId) fd.append("mediaTypeId", fields.mediaTypeId);
+      if (fields.altText) fd.append("altText", fields.altText);
+      if (fields.isPrimary !== undefined) fd.append("isPrimary", String(fields.isPrimary));
+      if (fields.materialId) fd.append("materialId", fields.materialId);
+      if (fields.baseDesignId) fd.append("baseDesignId", fields.baseDesignId);
+      if (fields.displayOrder !== undefined) fd.append("displayOrder", String(fields.displayOrder));
+      xhr.send(fd);
+    });
+
+  let token = localStorage.getItem("authToken");
+  try {
+    return await doUpload(token);
+  } catch (err: any) {
+    const isUnauthorized =
+      err?.status === 401 ||
+      String(err?.message || "").toLowerCase().includes("token") ||
+      String(err?.message || "").toLowerCase().includes("unauthorized");
+    if (isUnauthorized) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed) {
+        token = localStorage.getItem("authToken");
+        return await doUpload(token);
+      }
+      throw new Error("Your session has expired. Please log in again.");
+    }
+    throw err;
+  }
+}

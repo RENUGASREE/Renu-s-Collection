@@ -1,10 +1,38 @@
 import { Router, Request, Response, NextFunction } from "express";
+import { z } from "zod";
 import * as cartService from "../services/cart.service.js";
 import { requireAuth } from "../middleware/auth.js";
+import { validateBody } from "../middleware/validate.js";
+import { studioV2DesignPayloadSchema } from "../validators/studio.validators.js";
 
 const router = Router();
 
 router.use(requireAuth);
+
+const addStudioDesignSchema = z.object({
+  studioDesign: studioV2DesignPayloadSchema,
+  quantity: z.number().int().positive().max(100).optional(),
+});
+
+// Add a validated Studio V2 custom design to the cart.
+// No productId is required — the design payload is re-priced server-side.
+router.post("/studio-design", validateBody(addStudioDesignSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      return res.status(401).json({ success: false, error: "User not authenticated" });
+    }
+
+    const items = await cartService.addStudioDesignToCart(userId, {
+      studioDesign: req.body.studioDesign,
+      quantity: req.body.quantity,
+    });
+    return res.json({ success: true, data: items });
+  } catch (error) {
+    next(error);
+    return;
+  }
+});
 
 // Get cart items
 router.get("/", async (req: Request, res: Response, next: NextFunction) => {

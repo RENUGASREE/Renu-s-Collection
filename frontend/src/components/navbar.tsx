@@ -48,6 +48,7 @@ export default function Navbar() {
   const baseNavItems = [
     { label: "Home", path: "/", icon: Home },
     { label: "Products", path: "/products", icon: ShoppingBag },
+    { label: "Studio", path: "/studio", icon: Sparkles },
     { label: "Wishlist", path: "/wishlist", icon: Heart },
     { label: "Orders", path: "/orders", icon: Package },
     { label: "About", path: "/about", icon: Info },

@@ -43,8 +43,12 @@ interface CartItem {
   image: string; // normalized client-side from image_url/imageUrl
   itemType?: "product" | "custom_design";
   studioDesign?: {
-    jewelleryType: string;
-    wristMm: number;
+    version?: number;
+    baseDesignId?: string;
+    designName?: string;
+    components?: Array<{ materialName?: string | null; variantName?: string | null; variantSku?: string | null; quantity?: number }>;
+    jewelleryType?: string;
+    wristMm?: number;
     beadSequence?: any[];
     charms?: any[];
     breakdown?: any;
@@ -354,7 +358,7 @@ export default function Cart() {
                                   variant="outline" 
                                   className="mt-1 text-[10px] uppercase font-semibold border-[#B66F72]/30 text-[#B66F72] dark:text-primary bg-[#B66F72]/5"
                                 >
-                                  Custom Studio Creation · {item.studioDesign.wristMm / 10} cm
+                                  Custom Studio Creation{item.studioDesign.version === 2 ? ` · ${item.studioDesign.designName || 'Design'}` : item.studioDesign.wristMm ? ` · ${item.studioDesign.wristMm / 10} cm` : ''}
                                 </Badge>
                               )}
                             </div>
@@ -372,13 +376,24 @@ export default function Cart() {
                                 <Sparkles className="w-3 h-3 text-[#B66F72]" />
                                 <span>Bespoke Component Arrangement</span>
                               </div>
-                              <div className="flex justify-between items-center text-[#342824] dark:text-foreground">
-                                <span>Sequence Composition:</span>
-                                <span className="font-medium text-[#756861] dark:text-muted-foreground">
-                                  {item.studioDesign.beadSequence?.length || 0} beads
-                                  {item.studioDesign.charms?.length ? ` · ${item.studioDesign.charms.length} charm(s)` : ''}
-                                </span>
-                              </div>
+                              {item.studioDesign.version === 2 ? (
+                                <div className="flex justify-between items-center text-[#342824] dark:text-foreground">
+                                  <span>Design components:</span>
+                                  <span className="font-medium text-[#756861] dark:text-muted-foreground">
+                                    {item.studioDesign.components?.length ?? 0} component(s)
+                                  </span>
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="flex justify-between items-center text-[#342824] dark:text-foreground">
+                                    <span>Sequence Composition:</span>
+                                    <span className="font-medium text-[#756861] dark:text-muted-foreground">
+                                      {item.studioDesign.beadSequence?.length || 0} beads
+                                      {item.studioDesign.charms?.length ? ` · ${item.studioDesign.charms.length} charm(s)` : ''}
+                                    </span>
+                                  </div>
+                                </>
+                              )}
                             </div>
                           )}
 

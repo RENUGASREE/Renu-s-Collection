@@ -291,4 +291,406 @@ export const aiDesignPromptSchema = z.object({
   wristMm: z.number().min(0).max(500).optional(),
 });
 
+// ============================================================================
+// Studio V2 Configuration Validators (Phase 2A - Task 1.4)
+// ============================================================================
+// Read-only lookup parameter validation for Migration 010 configuration tables.
+// These schemas validate query parameters for configuration retrieval.
+// ============================================================================
 
+// UUID validation for ID parameters
+const uuidSchema = z.string().uuid();
+
+// Active-only filter from query string (accepts "true"/"false" strings)
+const activeOnlySchema = z
+  .preprocess((val) => {
+    if (typeof val === "string") {
+      return val.toLowerCase() === "true";
+    }
+    return val;
+  }, z.boolean().optional())
+  .optional();
+
+// ============================================================================
+// Material Types
+// ============================================================================
+
+export const studioV2MaterialTypeByIdSchema = z.object({
+  id: uuidSchema,
+});
+
+export const studioV2MaterialTypeByCodeSchema = z.object({
+  code: z.string().min(1).max(100).trim(),
+});
+
+export const studioV2MaterialTypeQuerySchema = z.object({
+  activeOnly: activeOnlySchema,
+});
+
+// ============================================================================
+// Measurement Units
+// ============================================================================
+
+export const studioV2MeasurementUnitByIdSchema = z.object({
+  id: uuidSchema,
+});
+
+export const studioV2MeasurementUnitByCodeSchema = z.object({
+  code: z.string().min(1).max(50).trim(),
+});
+
+export const studioV2MeasurementUnitByTypeSchema = z.object({
+  unitType: z.string().min(1).max(50).trim(),
+  activeOnly: activeOnlySchema,
+});
+
+export const studioV2MeasurementUnitQuerySchema = z.object({
+  activeOnly: activeOnlySchema,
+});
+
+// ============================================================================
+// Component Roles
+// ============================================================================
+
+export const studioV2ComponentRoleByIdSchema = z.object({
+  id: uuidSchema,
+});
+
+export const studioV2ComponentRoleByCodeSchema = z.object({
+  code: z.string().min(1).max(100).trim(),
+});
+
+export const studioV2ComponentRoleQuerySchema = z.object({
+  activeOnly: activeOnlySchema,
+});
+
+// ============================================================================
+// Pricing Charge Behaviors
+// ============================================================================
+
+export const studioV2PricingChargeBehaviorByIdSchema = z.object({
+  id: uuidSchema,
+});
+
+export const studioV2PricingChargeBehaviorByCodeSchema = z.object({
+  code: z.string().min(1).max(50).trim(),
+});
+
+export const studioV2PricingChargeBehaviorQuerySchema = z.object({
+  activeOnly: activeOnlySchema,
+});
+
+// ============================================================================
+// Pricing Rule Behaviors
+// ============================================================================
+
+export const studioV2PricingRuleBehaviorByIdSchema = z.object({
+  id: uuidSchema,
+});
+
+export const studioV2PricingRuleBehaviorByCodeSchema = z.object({
+  code: z.string().min(1).max(100).trim(),
+});
+
+export const studioV2PricingRuleBehaviorQuerySchema = z.object({
+  activeOnly: activeOnlySchema,
+});
+
+// ============================================================================
+// Pricing Scope Types
+// ============================================================================
+
+export const studioV2PricingScopeTypeByIdSchema = z.object({
+  id: uuidSchema,
+});
+
+export const studioV2PricingScopeTypeByTypeSchema = z.object({
+  scopeType: z.string().min(1).max(50).trim(),
+});
+
+export const studioV2PricingScopeTypeQuerySchema = z.object({
+  activeOnly: activeOnlySchema,
+});
+
+// ============================================================================
+// Compatibility Rule Behaviors
+// ============================================================================
+
+export const studioV2CompatibilityRuleBehaviorByIdSchema = z.object({
+  id: uuidSchema,
+});
+
+export const studioV2CompatibilityRuleBehaviorByCodeSchema = z.object({
+  code: z.string().min(1).max(100).trim(),
+});
+
+export const studioV2CompatibilityRuleBehaviorQuerySchema = z.object({
+  activeOnly: activeOnlySchema,
+});
+
+// ============================================================================
+// UI Behaviors
+// ============================================================================
+
+export const studioV2UiBehaviorByIdSchema = z.object({
+  id: uuidSchema,
+});
+
+export const studioV2UiBehaviorByCodeSchema = z.object({
+  code: z.string().min(1).max(100).trim(),
+});
+
+export const studioV2UiBehaviorByComponentSchema = z.object({
+  componentName: z.string().min(1).max(100).trim(),
+  activeOnly: activeOnlySchema,
+});
+
+export const studioV2UiBehaviorQuerySchema = z.object({
+  activeOnly: activeOnlySchema,
+});
+
+// ============================================================================
+// Media Types
+// ============================================================================
+
+export const studioV2MediaTypeByIdSchema = z.object({
+  id: uuidSchema,
+});
+
+export const studioV2MediaTypeByTypeSchema = z.object({
+  mediaType: z.string().min(1).max(50).trim(),
+});
+
+export const studioV2MediaTypeQuerySchema = z.object({
+  activeOnly: activeOnlySchema,
+});
+
+// ============================================================================
+// Aggregate Configuration Query
+// ============================================================================
+
+export const studioV2ConfigurationQuerySchema = z.object({
+  activeOnly: activeOnlySchema,
+});
+
+// ============================================================================
+// Studio V2 API Request Validators (Phase 2C)
+// ============================================================================
+
+export const studioV2CustomerChoiceSchema = z.object({
+  constructionMethodId: z.string().uuid(),
+  materialId: z.string().uuid(),
+  variantId: z.string().uuid().optional(),
+  quantity: z.number().positive().max(10000).optional(),
+  unitId: z.string().uuid().optional(),
+  included: z.boolean().optional(),
+});
+
+export const studioV2PriceQuoteSchema = z.object({
+  baseDesignId: z.string().uuid(),
+  quantity: z.number().int().positive().max(1000).optional(),
+  choices: z.array(studioV2CustomerChoiceSchema).max(100).optional(),
+});
+
+export const studioV2DesignPayloadSchema = z.object({
+  version: z.literal(2),
+  baseDesignId: z.string().uuid(),
+  designCode: z.string().max(100).optional(),
+  designName: z.string().min(1).max(200),
+  unitPrice: z.number().min(0),
+  previewImageUrl: z.string().max(2048).nullable().optional(),
+  components: z.array(z.object({
+    constructionMethodId: z.string().uuid(),
+    componentRoleId: z.string().uuid().nullable().optional(),
+    materialId: z.string().uuid(),
+    variantId: z.string().uuid().nullable().optional(),
+    eligibleVariantIds: z.array(z.string().uuid()).optional(),
+    assortment: z.boolean().optional(),
+    quantity: z.number().positive(),
+    unitId: z.string().uuid(),
+    unitRate: z.number().min(0),
+    lineTotal: z.number().min(0),
+    isIncluded: z.boolean().optional(),
+    source: z.enum(["base_recipe", "customization"]),
+    positionOrder: z.number().int().optional(),
+  })).min(1),
+  priceBreakdown: z.object({
+    recipeSubtotal: z.number(),
+    customizationSubtotal: z.number(),
+    makingCharges: z.number(),
+    additionalBaseCharge: z.number(),
+    pricingRuleCharges: z.number(),
+    basePriceOverride: z.number().nullable(),
+    unitPrice: z.number(),
+    lines: z.array(z.any()).optional(),
+  }).optional(),
+  // Ordered individual bead placements — preserved verbatim into cart,
+  // order items and the immutable order snapshot.
+  beadSequence: z.array(z.object({
+    id: z.string().max(100).optional(),
+    kind: z.enum(["recipe", "placement"]).optional(),
+    materialId: z.string().min(1).max(100),
+    variantId: z.string().max(100).nullable().optional(),
+    assortment: z.boolean().optional(),
+  })).max(500).optional(),
+});
+
+// ---- Admin: materials ----
+export const studioV2AdminMaterialSchema = z.object({
+  materialCode: z.string().min(1).max(100),
+  materialName: z.string().min(1).max(200),
+  materialTypeId: z.string().uuid(),
+  description: z.string().max(2000).optional().nullable(),
+  baseUnitId: z.string().uuid(),
+  baseSellingRate: z.number().min(0),
+  purchaseCost: z.number().min(0).optional().nullable(),
+  purchaseCostModifier: z.number().optional().nullable(),
+  internalLabourCost: z.number().min(0).optional().nullable(),
+  isActive: z.boolean().optional(),
+});
+export const studioV2AdminMaterialUpdateSchema = studioV2AdminMaterialSchema.partial();
+
+export const studioV2AdminVariantSchema = z.object({
+  materialId: z.string().uuid(),
+  variantSku: z.string().min(1).max(100),
+  variantName: z.string().min(1).max(200),
+  variantAttributes: z.record(z.any()).optional(),
+  sellingRateModifier: z.number().optional(),
+  isActive: z.boolean().optional(),
+});
+export const studioV2AdminVariantUpdateSchema = studioV2AdminVariantSchema.partial().omit({ materialId: true });
+
+export const studioV2AdminInventoryAdjustSchema = z.object({
+  variantId: z.string().uuid(),
+  unitId: z.string().uuid(),
+  quantity: z.number().positive(),
+  notes: z.string().max(500).optional(),
+});
+
+// ---- Admin: construction ----
+export const studioV2AdminConstructionMethodSchema = z.object({
+  methodCode: z.string().min(1).max(100),
+  methodName: z.string().min(1).max(200),
+  componentRoleId: z.string().uuid(),
+  internalLabourCost: z.number().min(0).optional().nullable(),
+  assemblyConfig: z.record(z.string(), z.any()).optional().nullable(),
+  description: z.string().max(2000).optional().nullable(),
+  isActive: z.boolean().optional(),
+});
+export const studioV2AdminConstructionMethodUpdateSchema = studioV2AdminConstructionMethodSchema.partial();
+
+export const studioV2AdminConstructionMaterialSchema = z.object({
+  constructionMethodId: z.string().uuid(),
+  materialId: z.string().uuid(),
+  requiredQuantity: z.number().positive(),
+  unitId: z.string().uuid(),
+  isOptional: z.boolean().optional(),
+  positionOrder: z.number().int().optional(),
+});
+export const studioV2AdminConstructionMaterialUpdateSchema = studioV2AdminConstructionMaterialSchema.partial().omit({ constructionMethodId: true });
+
+// ---- Admin: base designs ----
+export const studioV2AdminBaseDesignSchema = z.object({
+  designCode: z.string().min(1).max(100),
+  designName: z.string().min(1).max(200),
+  description: z.string().max(2000).optional().nullable(),
+  additionalBaseCharge: z.number().min(0).optional(),
+  basePriceOverride: z.number().min(0).optional().nullable(),
+  assemblyConfig: z.record(z.string(), z.any()).optional().nullable(),
+  isActive: z.boolean().optional(),
+});
+export const studioV2AdminBaseDesignUpdateSchema = studioV2AdminBaseDesignSchema.partial();
+
+export const studioV2AdminBaseDesignComponentSchema = z.object({
+  baseDesignId: z.string().uuid(),
+  constructionMethodId: z.string().uuid(),
+  variantId: z.string().uuid(),
+  requiredQuantity: z.number().positive(),
+  unitId: z.string().uuid(),
+  isPrimaryMethod: z.boolean().optional(),
+  positionOrder: z.number().int().optional(),
+});
+export const studioV2AdminBaseDesignComponentUpdateSchema = studioV2AdminBaseDesignComponentSchema.partial().omit({ baseDesignId: true });
+
+// ---- Admin: pricing ----
+export const studioV2AdminPricingRuleSchema = z.object({
+  ruleCode: z.string().min(1).max(100),
+  ruleName: z.string().min(1).max(200),
+  description: z.string().max(2000).optional().nullable(),
+  behaviorId: z.string().uuid(),
+  scopeTypeId: z.string().uuid(),
+  priority: z.number().int().optional(),
+  isActive: z.boolean().optional(),
+});
+export const studioV2AdminPricingRuleUpdateSchema = studioV2AdminPricingRuleSchema.partial();
+
+export const studioV2AdminPricingChargeSchema = z.object({
+  chargeCode: z.string().min(1).max(100),
+  chargeName: z.string().min(1).max(200),
+  description: z.string().max(2000).optional().nullable(),
+  behaviorId: z.string().uuid(),
+  chargeValue: z.number(),
+  isTaxable: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+});
+export const studioV2AdminPricingChargeUpdateSchema = studioV2AdminPricingChargeSchema.partial();
+
+export const studioV2AdminPricingRuleChargeSchema = z.object({
+  pricingRuleId: z.string().uuid(),
+  chargeId: z.string().uuid(),
+});
+
+export const studioV2AdminPricingRuleConditionSchema = z.object({
+  pricingRuleId: z.string().uuid(),
+  materialId: z.string().uuid().optional().nullable(),
+  conditionType: z.string().min(1).max(100),
+  conditionValue: z.any().optional().nullable(),
+});
+
+// ---- Admin: compatibility ----
+export const studioV2AdminCompatibilityRuleSchema = z.object({
+  ruleCode: z.string().min(1).max(100),
+  ruleName: z.string().min(1).max(200),
+  description: z.string().max(2000).optional().nullable(),
+  behaviorId: z.string().uuid(),
+  priority: z.number().int().optional(),
+  isActive: z.boolean().optional(),
+});
+export const studioV2AdminCompatibilityRuleUpdateSchema = studioV2AdminCompatibilityRuleSchema.partial();
+
+export const studioV2AdminCompatibilityRuleMaterialSchema = z.object({
+  compatibilityRuleId: z.string().uuid(),
+  materialId: z.string().uuid(),
+  materialGroup: z.string().max(100).optional().nullable(),
+});
+
+// ---- Admin: media ----
+export const studioV2AdminMediaUpdateSchema = z.object({
+  mediaTypeId: z.string().uuid().optional(),
+  altText: z.string().max(500).optional().nullable(),
+  isPrimary: z.boolean().optional(),
+});
+
+export const studioV2AdminMediaLinkSchema = z.object({
+  mediaId: z.string().uuid(),
+  displayOrder: z.number().int().min(0).optional(),
+});
+
+// ---- Admin: fulfillment ----
+export const studioV2FulfillOrderSchema = z.object({
+  orderId: z.string().min(1).max(64),
+  studioItems: z.array(z.object({
+    payload: studioV2DesignPayloadSchema,
+    quantity: z.number().int().positive(),
+    reservationId: z.string().uuid().optional().nullable(),
+    customerDesignId: z.string().uuid().optional().nullable(),
+    assortmentChoices: z.record(z.string(), z.string().uuid()).optional(),
+  })).min(1),
+});
+
+export const studioV2AdminInventoryAdjustDeltaSchema = z.object({
+  variantId: z.string().uuid(),
+  unitId: z.string().uuid(),
+  quantityDelta: z.number().refine((v) => v !== 0, { message: "quantityDelta cannot be zero" }),
+  notes: z.string().max(500).optional(),
+});

@@ -946,6 +946,29 @@ export class PostgresOrderRepository {
   }
 
   /**
+   * Updates the studio_design JSONB payload on an order item. Used to attach
+   * server-generated reservation/customer-design references after checkout.
+   */
+  public async updateOrderItemStudioDesign(
+    orderItemId: string,
+    studioDesign: any,
+    client?: IDbClient
+  ): Promise<boolean> {
+    if (!isValidEntityId(orderItemId)) return false;
+    const executor = this.getExecutor(client);
+
+    const result = await executor.query(
+      `UPDATE order_items
+       SET studio_design = $2::jsonb
+       WHERE id = $1
+       RETURNING id;`,
+      [orderItemId, studioDesign ? JSON.stringify(studioDesign) : null]
+    );
+
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  /**
    * Deletes an order by ID (cascades to order_items).
    */
   public async deleteById(id: string, client?: IDbClient): Promise<boolean> {

@@ -47,6 +47,81 @@ export function getPostgresConfig(): PostgresConfig {
 }
 
 /**
+ * Environment-target verification guard.
+ *
+ * Prevents staging/test workloads from silently running against the
+ * production Supabase project (and vice versa). Behaviour:
+ *
+ * - APP_ENV=staging REQUIRES EXPECTED_SUPABASE_PROJECT_REF and
+ *   COMMERCE_MODE!=live; the server refuses to boot otherwise.
+ * - When EXPECTED_SUPABASE_PROJECT_REF is set (any APP_ENV), every
+ *   configured Supabase target — SUPABASE_URL, DATABASE_URL and DIRECT_URL —
+ *   must reference that exact project ref, otherwise startup fails.
+ * - When neither is set the guard is a no-op, preserving existing
+ *   production behaviour.
+ *
+ * Throws on failure; callers should let startup abort (fail safe).
+ */
+export function assertSupabaseEnvironmentTarget(): void {
+  const appEnv = env.appEnvironment;
+  const expectedRef = env.expectedSupabaseProjectRef;
+
+  if (appEnv === "staging") {
+    if (!expectedRef) {
+      throw new Error(
+        "APP_ENV=staging requires EXPECTED_SUPABASE_PROJECT_REF to be set so the " +
+          "database target can be verified. Refusing to start against an unverified target."
+      );
+    }
+    if (env.COMMERCE_MODE === "live") {
+      throw new Error(
+        "APP_ENV=staging must not run with COMMERCE_MODE=live (live Razorpay " +
+          "credentials are forbidden in staging). Refusing to start."
+      );
+    }
+  }
+
+  if (!expectedRef) return;
+
+  const failures: string[] = [];
+
+  const supabaseUrl = env.SUPABASE_URL || process.env.SUPABASE_URL || "";
+  let supabaseHost = "";
+  try {
+    supabaseHost = supabaseUrl ? new URL(supabaseUrl).hostname : "";
+  } catch {
+    supabaseHost = "";
+  }
+  if (!supabaseHost) {
+    failures.push("SUPABASE_URL is not set or invalid");
+  } else if (supabaseHost !== `${expectedRef}.supabase.co`) {
+    failures.push(
+      `SUPABASE_URL host "${supabaseHost}" does not match expected project ref "${expectedRef}"`
+    );
+  }
+
+  const databaseUrl = env.DATABASE_URL || process.env.DATABASE_URL || "";
+  if (!databaseUrl) {
+    failures.push("DATABASE_URL is not set");
+  } else if (!databaseUrl.includes(expectedRef)) {
+    failures.push(`DATABASE_URL does not reference expected project ref "${expectedRef}"`);
+  }
+
+  const directUrl = env.DIRECT_URL || process.env.DIRECT_URL || "";
+  if (directUrl && !directUrl.includes(expectedRef)) {
+    failures.push(`DIRECT_URL does not reference expected project ref "${expectedRef}"`);
+  }
+
+  if (failures.length > 0) {
+    throw new Error(
+      `Supabase environment target verification failed (expected project ref "${expectedRef}"): ` +
+        failures.join("; ") +
+        ". Refusing to start to prevent cross-environment data access."
+    );
+  }
+}
+
+/**
  * Creates and initializes a `pg.Pool` connected to the Supavisor Transaction Pooler.
  */
 export function createPostgresPool(customConfig?: Partial<PostgresConfig>): IDbPool {

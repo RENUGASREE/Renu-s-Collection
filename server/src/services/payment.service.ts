@@ -29,6 +29,7 @@ import { redeemCoupon } from "./coupon.service.js";
 import { validateDeliveryEligibility } from "./order.service.js";
 import { PostgresOrderRepository } from "../repositories/postgres-order.repository.js";
 import { PostgresDatabase } from "../db/postgres.js";
+import * as studioReservationService from "./studio-reservation.service.js";
 import { IDbPool, IOrderRecord } from "../types/database.types.js";
 
 // ---------------------------------------------------------------------------
@@ -132,6 +133,16 @@ export async function createRazorpayOrder(userId: string, orderId: string, _amou
 
   if (order.paymentStatus === "paid") {
     throw new AppError("Order is already paid", 400);
+  }
+
+  // Mark Studio V2 reservations as payment-processing so the expiry sweep
+  // grants them the configured protection window.
+  for (const reservationId of getStudioReservationIds(order)) {
+    try {
+      await studioReservationService.markReservationPaymentProcessing(reservationId);
+    } catch (err: any) {
+      console.warn(`[createRazorpayOrder] failed to mark studio reservation ${reservationId} payment-processing:`, err?.message);
+    }
   }
 
   // Authoritative amount derived strictly from the persisted order total
@@ -256,6 +267,60 @@ export async function verifyRazorpayPayment(
 }
 
 // ---------------------------------------------------------------------------
+// Studio V2 reservation helpers
+// ---------------------------------------------------------------------------
+
+/** Extracts studio reservation IDs stored on order item payloads. */
+export function getStudioReservationIds(order: IOrderRecord): string[] {
+  const ids = new Set<string>();
+  for (const item of (order.items ?? []) as any[]) {
+    const sd = item?.studioDesign ?? item?.studio_design;
+    if (sd?.reservationId) ids.add(String(sd.reservationId));
+  }
+  return [...ids];
+}
+
+/**
+ * Allocates all Studio V2 reservations for a paid order. Used by both the
+ * browser-verification path (runFulfillment) and the Razorpay webhook.
+ * Returns list of allocation failures for reconciliation.
+ */
+export async function allocateStudioReservationsForPaidOrder(
+  order: IOrderRecord
+): Promise<Array<{ reservationId: string; allocated: boolean; reason?: string }>> {
+  const results: Array<{ reservationId: string; allocated: boolean; reason?: string }> = [];
+  for (const reservationId of getStudioReservationIds(order)) {
+    try {
+      const res = await studioReservationService.allocateReservationOnPaymentSuccess(
+        reservationId,
+        order.id
+      );
+      // Idempotent: already-allocated/consumed reservations are a success
+      // (e.g. webhook + browser verification both ran, or fulfillment retry).
+      const alreadyDone =
+        !res.allocated &&
+        !!res.reservation &&
+        ["allocated", "consumed"].includes(res.reservation.reservationStatus);
+      const ok = res.allocated || alreadyDone;
+      results.push({
+        reservationId,
+        allocated: ok,
+        reason: ok ? undefined : res.reason,
+      });
+      if (!ok) {
+        console.error(
+          `[studio] reservation ${reservationId} for paid order ${order.id} could not be allocated: ${res.reason}`
+        );
+      }
+    } catch (err: any) {
+      results.push({ reservationId, allocated: false, reason: err?.message });
+      console.error(`[studio] reservation allocation error for ${reservationId}:`, err?.message);
+    }
+  }
+  return results;
+}
+
+// ---------------------------------------------------------------------------
 // Fulfillment: Inventory deduction -> Coupon usage -> Cart clearing
 // ---------------------------------------------------------------------------
 
@@ -301,8 +366,13 @@ export async function runFulfillment(
       }
     }
 
-    // --- Step 1b: Commit Studio Reservation (Custom Jewelry Components) ---
-    // Studio system removed - no longer needed
+    // --- Step 1b: Allocate Studio V2 reservations to the paid order ---
+    const studioAllocations = await allocateStudioReservationsForPaidOrder(order);
+    for (const a of studioAllocations.filter((r) => !r.allocated)) {
+      const msg = `Studio reservation ${a.reservationId} could not be allocated (${a.reason}); refund/reconciliation required`;
+      console.error(`[fulfillment] order ${order.id} — ${msg}`);
+      errors.push(msg);
+    }
   }
 
   // --- Step 2: Coupon usage increment ---
@@ -502,7 +572,14 @@ export async function recordPaymentFailure(userId: string, orderId: string, reas
     notes,
   });
 
-  // Studio reservation release removed - studio system deleted
+  // Release unpaid Studio V2 reservations (never allocated/paid ones).
+  for (const reservationId of getStudioReservationIds(order)) {
+    try {
+      await studioReservationService.releaseReservationOnPaymentFailure(reservationId, reason || "payment_failed");
+    } catch (err: any) {
+      console.warn(`[recordPaymentFailure] failed to release studio reservation ${reservationId}:`, err?.message);
+    }
+  }
 
   return { success: true };
 }

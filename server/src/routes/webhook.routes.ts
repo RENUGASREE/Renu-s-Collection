@@ -5,6 +5,8 @@ import { PostgresOrderRepository } from "../repositories/postgres-order.reposito
 import { deductStockForOrder } from "../services/inventory.service.js";
 import { clearCart } from "../services/cart.service.js";
 import { redeemCoupon } from "../services/coupon.service.js";
+import { allocateStudioReservationsForPaidOrder, getStudioReservationIds } from "../services/payment.service.js";
+import * as studioReservationService from "../services/studio-reservation.service.js";
 
 const router = Router();
 const orderRepo = new PostgresOrderRepository();
@@ -109,6 +111,13 @@ async function handlePaymentCaptured(payment: any) {
     }
   }
 
+  // Allocate Studio V2 reservations to the paid order
+  try {
+    await allocateStudioReservationsForPaidOrder(order);
+  } catch (err: any) {
+    console.error(`[webhook] studio reservation allocation failed for order ${order.id}:`, err?.message);
+  }
+
   // Clear cart
   if (order.userId) {
     const wonCart = await orderRepo.claimCartCleared(order.id);
@@ -143,6 +152,15 @@ async function handlePaymentFailed(payment: any) {
     note: `Payment failed: ${errorDescription}`,
     changedAt: new Date(),
   });
+
+  // Release unpaid Studio V2 reservations (never allocated/paid ones)
+  for (const reservationId of getStudioReservationIds(order)) {
+    try {
+      await studioReservationService.releaseReservationOnPaymentFailure(reservationId, `payment_failed: ${errorDescription || errorCode || "unknown"}`);
+    } catch (err: any) {
+      console.warn(`[webhook] failed to release studio reservation ${reservationId}:`, err?.message);
+    }
+  }
 
   console.log(`Payment failed for order ${order.orderNumber}: ${errorDescription}`);
 }

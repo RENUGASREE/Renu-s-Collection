@@ -1,7 +1,16 @@
 import dotenv from "dotenv";
 import { z } from "zod";
 
-dotenv.config();
+// Default behaviour is unchanged: loads `.env` from the server working dir.
+// Set ENV_FILE (e.g. ENV_FILE=.env.staging) to explicitly load a different
+// env file — used for staging/production-like local runs. Existing shell
+// environment variables still take precedence (dotenv never overrides).
+const envFile = process.env.ENV_FILE || ".env";
+const dotenvResult = dotenv.config({ path: envFile });
+if (dotenvResult.error && process.env.ENV_FILE) {
+  console.error(`Failed to load environment file "${envFile}":`, dotenvResult.error.message);
+  process.exit(1);
+}
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
@@ -41,6 +50,7 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
   STUDIO_RESERVATION_TIMEOUT_MINUTES: z.coerce.number().default(30),
+  STUDIO_PAYMENT_PROCESSING_PROTECTION_MINUTES: z.coerce.number().default(10),
   // Supabase PostgreSQL & Storage (Phase 2 Migration - Optional during coexistence)
   DATABASE_URL: z.string().optional(),
   DIRECT_URL: z.string().optional(),
@@ -50,6 +60,11 @@ const envSchema = z.object({
   PG_MAX_CONNECTIONS: z.coerce.number().default(10),
   PG_IDLE_TIMEOUT: z.coerce.number().default(30000),
   PG_CONNECT_TIMEOUT: z.coerce.number().default(20000),
+  // Deployment environment label + optional Supabase project-ref guard.
+  // APP_ENV=staging requires EXPECTED_SUPABASE_PROJECT_REF so the server
+  // refuses to boot against an unverifiable or mismatched database target.
+  APP_ENV: z.enum(["production", "staging", "development"]).optional(),
+  EXPECTED_SUPABASE_PROJECT_REF: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -72,4 +87,6 @@ export const env = {
         .map((e) => e.trim().toLowerCase())
         .filter(Boolean)
     : [],
+  appEnvironment: parsed.data.APP_ENV,
+  expectedSupabaseProjectRef: parsed.data.EXPECTED_SUPABASE_PROJECT_REF?.trim() || undefined,
 };

@@ -30,7 +30,11 @@ import {
 import { PostgresOrderRepository } from "../repositories/postgres-order.repository.js";
 import { PostgresProductRepository } from "../repositories/postgres-product.repository.js";
 import { PostgresUserRepository } from "../repositories/postgres-user.repository.js";
-import { PostgresDatabase } from "../db/postgres.js";
+import { PostgresDatabase, withTransaction } from "../db/postgres.js";
+import * as studioPricingService from "./studio-pricing.service.js";
+import * as studioReservationService from "./studio-reservation.service.js";
+import * as studioSnapshotService from "./studio-order-snapshot.service.js";
+import type { IStudioV2DesignPayload } from "../types/studio-v2.types.js";
 import type { IAddress } from "../models/User.js";
 import type { OrderStatus } from "../types/index.js";
 
@@ -262,6 +266,11 @@ export function isCustomDesignItem(item: any): boolean {
   );
 }
 
+/** Studio V2 designs carry `version: 2` on their payload. */
+export function isStudioV2DesignItem(item: any): boolean {
+  return item?.studioDesign?.version === 2 || item?.studio_design?.version === 2;
+}
+
 export function generateCheckoutFingerprint(
   userId: string,
   items: Array<any>,
@@ -295,6 +304,32 @@ function getCompositionFingerprint(items: Array<any>): string {
     .sort()
     .join(";");
   return crypto.createHash("sha256").update(sortedItems).digest("hex");
+}
+
+/**
+ * Canonical signature of priced design components used to detect any change
+ * (variant, quantity, rate, inclusion, assortment membership) between the
+ * pre-transaction quote and the in-transaction authoritative reprice.
+ * Display fields (names, SKUs) are intentionally excluded.
+ */
+function studioComponentSignature(components: any[] | undefined): string {
+  return (components ?? [])
+    .map((c) =>
+      [
+        c.source ?? "customization",
+        c.constructionMethodId ?? "",
+        c.materialId ?? "",
+        c.variantId ??
+          `assort:${[...(c.eligibleVariantIds ?? [])].sort().join("+")}`,
+        c.quantity ?? 0,
+        c.unitId ?? "",
+        c.unitRate ?? 0,
+        c.lineTotal ?? 0,
+        c.isIncluded ? 1 : 0,
+      ].join("|")
+    )
+    .sort()
+    .join(";");
 }
 
 // ---------------------------------------------------------------------------
@@ -380,13 +415,50 @@ export async function createOrderFromCart(
     subtotal: number;
     customization?: any;
     studioDesign?: any;
+    /** Raw client payload retained for in-transaction authoritative reprice. */
+    studioRawPayload?: any;
   }> = [];
 
   let subtotal = 0;
 
   for (const item of cartItems) {
-    // Skip custom_design items - studio system deleted
     if (isCustomDesignItem(item)) {
+      // Legacy studio payloads remain unsupported; Studio V2 designs
+      // (version: 2) are repriced server-side and carried into the order.
+      if (!isStudioV2DesignItem(item)) {
+        continue;
+      }
+
+      const rawPayload = item.studioDesign || (item as any).studio_design;
+      const priced = await studioPricingService.repriceDesignPayload(rawPayload);
+
+      const authoritativePayload: IStudioV2DesignPayload = {
+        version: 2,
+        baseDesignId: rawPayload.baseDesignId,
+        designCode: rawPayload.designCode,
+        designName: rawPayload.designName || priced.baseDesign.designName,
+        components: priced.components,
+        unitPrice: priced.unitPrice,
+        priceBreakdown: priced.priceBreakdown,
+        previewImageUrl: rawPayload.previewImageUrl ?? null,
+        beadSequence: rawPayload.beadSequence,
+      };
+
+      const unitPrice = priced.unitPrice;
+      const lineSubtotal = Math.round(unitPrice * item.quantity);
+      subtotal += lineSubtotal;
+
+      orderItems.push({
+        itemType: "custom_design",
+        sku: `STUDIO-V2-${String(rawPayload.designCode || rawPayload.baseDesignId || "DESIGN").slice(0, 24)}`,
+        name: authoritativePayload.designName,
+        imageUrl: authoritativePayload.previewImageUrl ?? null,
+        unitPrice,
+        quantity: item.quantity,
+        subtotal: lineSubtotal,
+        studioDesign: authoritativePayload,
+        studioRawPayload: rawPayload,
+      });
       continue;
     }
 
@@ -544,47 +616,220 @@ export async function createOrderFromCart(
     },
   ];
 
+  const hasStudioV2Items = orderItems.some(
+    (i) => i.itemType === "custom_design" && (i.studioDesign as any)?.version === 2
+  );
+
+  // Expire due studio reservations BEFORE opening the order transaction so
+  // stale holds cannot block availability checks inside it.
+  if (hasStudioV2Items) {
+    await studioReservationService
+      .expireDueReservations()
+      .catch((err) => console.warn("Pre-checkout expiry sweep failed:", err));
+  }
+
   let order: IOrderRecord;
   try {
-    order = await orderRepo.create({
-      orderNumber,
-      userId,
-      idempotencyKey,
-      checkoutFingerprint,
-      status: "pending",
-      paymentStatus: "pending",
-      subtotal,
-      discount,
-      tax,
-      shipping,
-      total,
-      couponCode: coupon?.code || null,
-      shippingAddress,
-      billingAddress,
-      email: input.email,
-      phone: input.phone_number,
-      notes: env.COMMERCE_MODE === "test" ? `[TEST ORDER] ${input.notes || ""}`.trim() : input.notes,
-      paymentMethod: input.payment_method || "razorpay",
-      statusHistory: initialStatusHistory,
-    });
+    if (hasStudioV2Items) {
+      // Studio orders: order + items + reservations + snapshots + COD
+      // allocation all commit atomically in ONE transaction. Any failure
+      // rolls everything back — no orphan orders or leaked reservations.
+      //
+      // SERIALIZABLE isolation: every authoritative pricing read (base
+      // design, recipe, variants, construction permissions, pricing rules)
+      // shares one consistent snapshot, and Postgres aborts the transaction
+      // (40001) if a concurrent admin price/config write races it — the
+      // order can never commit with a stale price.
+      order = await withTransaction(getOrderPool(), async (client) => {
+        await client.query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE");
 
-    // Insert order items
-    const createdItems = await orderRepo.addItems(
-      order.id,
-      orderItems.map((item) => ({
-        itemType: item.itemType,
-        productId: item.productId,
-        sku: item.sku,
-        name: item.name,
-        imageUrl: item.imageUrl,
-        unitPrice: item.unitPrice,
-        quantity: item.quantity,
-        subtotal: item.subtotal,
-        customization: item.customization,
-        studioDesign: item.studioDesign,
-      }))
-    );
-    order.items = createdItems;
+        // Authoritative re-validation + repricing inside the transaction.
+        // The pre-transaction reprice produced the totals above; here we
+        // recompute under the transaction snapshot and fail the whole order
+        // if anything changed (price or component selection).
+        const verifiedPayloads = new Map<number, IStudioV2DesignPayload>();
+        for (let idx = 0; idx < orderItems.length; idx++) {
+          const item = orderItems[idx];
+          if (
+            item.itemType !== "custom_design" ||
+            (item.studioDesign as any)?.version !== 2 ||
+            !item.studioRawPayload
+          ) {
+            continue;
+          }
+          const fresh = await studioPricingService.repriceDesignPayload(
+            item.studioRawPayload,
+            client
+          );
+          const stored = item.studioDesign as IStudioV2DesignPayload;
+          if (
+            Math.abs(fresh.unitPrice - stored.unitPrice) > 0.005 ||
+            studioComponentSignature(fresh.components) !==
+              studioComponentSignature(stored.components)
+          ) {
+            throw new AppError(
+              "Studio design pricing was updated while your order was being placed. Please review your cart and try again.",
+              409
+            );
+          }
+          verifiedPayloads.set(idx, {
+            ...stored,
+            components: fresh.components,
+            unitPrice: fresh.unitPrice,
+            priceBreakdown: fresh.priceBreakdown,
+          });
+        }
+
+        const newOrder = await orderRepo.create(
+          {
+            orderNumber,
+            userId,
+            idempotencyKey,
+            checkoutFingerprint,
+            status: "pending",
+            paymentStatus: "pending",
+            subtotal,
+            discount,
+            tax,
+            shipping,
+            total,
+            couponCode: coupon?.code || null,
+            shippingAddress,
+            billingAddress,
+            email: input.email,
+            phone: input.phone_number,
+            notes: env.COMMERCE_MODE === "test" ? `[TEST ORDER] ${input.notes || ""}`.trim() : input.notes,
+            paymentMethod: input.payment_method || "razorpay",
+            statusHistory: initialStatusHistory,
+          },
+          client
+        );
+
+        const createdItems = await orderRepo.addItems(
+          newOrder.id,
+          orderItems.map((item) => ({
+            itemType: item.itemType,
+            productId: item.productId,
+            sku: item.sku,
+            name: item.name,
+            imageUrl: item.imageUrl,
+            unitPrice: item.unitPrice,
+            quantity: item.quantity,
+            subtotal: item.subtotal,
+            customization: item.customization,
+            studioDesign: item.studioDesign,
+          })),
+          client
+        );
+        newOrder.items = createdItems;
+
+        // Reservations + immutable snapshots per studio design line.
+        const studioEntries = orderItems
+          .map((oi, idx) => ({
+            orderItem: oi,
+            idx,
+            created: createdItems[idx],
+          }))
+          .filter(
+            (e) =>
+              e.orderItem.itemType === "custom_design" &&
+              (e.orderItem.studioDesign as any)?.version === 2 &&
+              e.created
+          );
+
+        for (const { orderItem, idx, created } of studioEntries) {
+          const payload =
+            verifiedPayloads.get(idx) ??
+            (orderItem.studioDesign as IStudioV2DesignPayload);
+          const { reservation, customerDesignId } =
+            await studioReservationService.createCheckoutReservation(
+              {
+                userId,
+                payload,
+                quantity: orderItem.quantity,
+              },
+              client
+            );
+
+          // Immutable order snapshot for this design (same transaction).
+          await studioSnapshotService.createOrderSnapshotForDesign(
+            {
+              orderId: newOrder.id,
+              payload,
+              quantity: orderItem.quantity,
+              customerDesignId,
+              lineUnitPrice: orderItem.unitPrice,
+            },
+            client
+          );
+
+          // Persist reservation linkage inside the stored design payload so
+          // payment webhooks / fulfillment can locate it later.
+          const enriched: IStudioV2DesignPayload & {
+            reservationId: string;
+            customerDesignId: string;
+          } = {
+            ...payload,
+            reservationId: reservation.id,
+            customerDesignId,
+          };
+          await orderRepo.updateOrderItemStudioDesign(created!.id, enriched, client);
+          created!.studioDesign = enriched;
+
+          // COD orders are confirmed at placement: allocate reservations
+          // immediately so expiry cannot release stock for a confirmed order.
+          if (input.payment_method === "cod") {
+            await studioReservationService.allocateReservationOnPaymentSuccess(
+              reservation.id,
+              newOrder.id,
+              client
+            );
+          }
+        }
+
+        return newOrder;
+      });
+    } else {
+      order = await orderRepo.create({
+        orderNumber,
+        userId,
+        idempotencyKey,
+        checkoutFingerprint,
+        status: "pending",
+        paymentStatus: "pending",
+        subtotal,
+        discount,
+        tax,
+        shipping,
+        total,
+        couponCode: coupon?.code || null,
+        shippingAddress,
+        billingAddress,
+        email: input.email,
+        phone: input.phone_number,
+        notes: env.COMMERCE_MODE === "test" ? `[TEST ORDER] ${input.notes || ""}`.trim() : input.notes,
+        paymentMethod: input.payment_method || "razorpay",
+        statusHistory: initialStatusHistory,
+      });
+
+      // Insert order items
+      const createdItems = await orderRepo.addItems(
+        order.id,
+        orderItems.map((item) => ({
+          itemType: item.itemType,
+          productId: item.productId,
+          sku: item.sku,
+          name: item.name,
+          imageUrl: item.imageUrl,
+          unitPrice: item.unitPrice,
+          quantity: item.quantity,
+          subtotal: item.subtotal,
+          customization: item.customization,
+          studioDesign: item.studioDesign,
+        }))
+      );
+      order.items = createdItems;
+    }
   } catch (err: any) {
     // Unique violation on (user_id, idempotency_key)
     if ((err?.code === "23505" || err?.code === 11000) && idempotencyKey) {
@@ -599,10 +844,16 @@ export async function createOrderFromCart(
         return existing;
       }
     }
+    // SERIALIZABLE isolation abort: a concurrent admin price/config or
+    // inventory write raced this order — safe to retry with fresh prices.
+    if (hasStudioV2Items && (err?.code === "40001" || err?.code === "40P01")) {
+      throw new AppError(
+        "Your studio order conflicted with a concurrent update. Please try again.",
+        409
+      );
+    }
     throw err;
   }
-
-  // Studio reservation removed - studio system deleted
 
   if (input.payment_method === "cod") {
     try {
@@ -708,7 +959,12 @@ export async function cancelOrder(userId: string, orderId: string): Promise<IOrd
     throw new AppError("Order cannot be cancelled", 400);
   }
 
-  // Studio restock removed - studio system deleted
+  // Release Studio V2 reservations (reserved or allocated) — best effort.
+  try {
+    await studioReservationService.releaseStudioReservationsForOrder(order);
+  } catch (studioErr) {
+    console.error(`[cancelOrder] Studio reservation release failed for order ${order.id}:`, studioErr);
+  }
 
   // Idempotently rollback coupon usage if previously processed
   if (order.couponCode && order.couponProcessed) {
@@ -774,7 +1030,12 @@ export async function updateOrderStatus(
   const oldStatus = order.status;
 
   if (status === "cancelled" && oldStatus !== "cancelled") {
-    // Studio restock removed - studio system deleted
+    // Release Studio V2 reservations (reserved or allocated) — best effort.
+    try {
+      await studioReservationService.releaseStudioReservationsForOrder(order);
+    } catch (studioErr) {
+      console.error(`[updateOrderStatus] Studio reservation release failed for order ${order.id}:`, studioErr);
+    }
 
     if (order.couponCode && order.couponProcessed) {
       try {

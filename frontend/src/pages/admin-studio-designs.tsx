@@ -1,0 +1,566 @@
+import { useEffect, useState } from "react";
+import Footer from "@/components/footer";
+import { SEO } from "@/components/SEO";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import AdminNav from "@/components/AdminNav";
+import { useToast } from "@/hooks/use-toast";
+import { formatApiErrorMessage } from "@/lib/queryClient";
+import {
+  adminStudioApi,
+  type StudioBaseDesign,
+  type StudioBaseDesignComponent,
+  type StudioConstructionMethod,
+  type StudioMaterial,
+  type StudioLookups,
+  type StudioMedia,
+} from "@/lib/studioApi";
+import { Plus, Pencil, Loader2, Gem, Trash2, CheckCircle2, XCircle, Image as ImageIcon } from "lucide-react";
+import { AssemblyGraphEditor } from "@/components/admin/AssemblyGraphEditor";
+
+const EMPTY_DESIGN = {
+  designCode: "",
+  designName: "",
+  description: "",
+  additionalBaseCharge: 0,
+  basePriceOverride: "",
+  isActive: false,
+};
+
+const EMPTY_COMPONENT = {
+  constructionMethodId: "",
+  variantId: "",
+  requiredQuantity: 1,
+  unitId: "",
+  isPrimaryMethod: false,
+  positionOrder: 0,
+};
+
+export default function AdminStudioDesigns() {
+  const { toast } = useToast();
+  const [designs, setDesigns] = useState<StudioBaseDesign[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [lookups, setLookups] = useState<StudioLookups | null>(null);
+  const [methods, setMethods] = useState<StudioConstructionMethod[]>([]);
+  const [materials, setMaterials] = useState<StudioMaterial[]>([]);
+
+  const [designDialog, setDesignDialog] = useState(false);
+  const [editingDesign, setEditingDesign] = useState<StudioBaseDesign | null>(null);
+  const [designForm, setDesignForm] = useState<any>(EMPTY_DESIGN);
+  const [savingDesign, setSavingDesign] = useState(false);
+
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<{ components: StudioBaseDesignComponent[]; media: StudioMedia[] } | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [validating, setValidating] = useState(false);
+  const [validationResult, setValidationResult] = useState<{ valid: boolean; errors: string[] } | null>(null);
+
+  const [compDialog, setCompDialog] = useState(false);
+  const [editingComp, setEditingComp] = useState<StudioBaseDesignComponent | null>(null);
+  const [compForm, setCompForm] = useState<any>(EMPTY_COMPONENT);
+  const [savingComp, setSavingComp] = useState(false);
+
+  const load = async () => {
+    try {
+      setLoading(true);
+      const [d, l, m, mats] = await Promise.all([
+        adminStudioApi.listBaseDesigns(),
+        adminStudioApi.getLookups(),
+        adminStudioApi.listConstructionMethods(),
+        adminStudioApi.listMaterials(),
+      ]);
+      setDesigns(Array.isArray(d) ? d : []);
+      setLookups(l);
+      const methodList = Array.isArray(m) ? m : [];
+      const materialList = Array.isArray(mats) ? mats : [];
+
+      // Enrich methods with their permitted-material requirements and
+      // materials with variants — the list endpoints omit both.
+      const [methodsWithReqs, materialsWithVariants] = await Promise.all([
+        Promise.all(
+          methodList.map(async (method: any) => {
+            try {
+              const detail = await adminStudioApi.getConstructionMethod(method.id);
+              return { ...method, materials: detail.materials ?? [] } as StudioConstructionMethod;
+            } catch {
+              return { ...method, materials: [] } as StudioConstructionMethod;
+            }
+          })
+        ),
+        Promise.all(
+          materialList.map(async (mat) => {
+            try {
+              const detail = await adminStudioApi.getMaterial(mat.id);
+              return { ...mat, variants: detail.variants ?? [] } as StudioMaterial;
+            } catch {
+              return { ...mat, variants: [] } as StudioMaterial;
+            }
+          })
+        ),
+      ]);
+      setMethods(methodsWithReqs);
+      setMaterials(materialsWithVariants);
+    } catch (err: any) {
+      toast({ title: "Failed to load designs", description: formatApiErrorMessage(err), variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const unitName = (id: string) =>
+    lookups?.units.find((u: any) => u.id === id)?.unitName ??
+    lookups?.units.find((u: any) => u.id === id)?.unitCode ??
+    "—";
+
+  const methodName = (id: string) => methods.find((m: any) => m.id === id)?.methodName ?? "—";
+
+  // Resolve a recipe component's variant -> material -> name for display
+  const variantLabel = (variantId: string) => {
+    for (const mat of materials) {
+      const v = (mat.variants ?? []).find((vv) => vv.id === variantId);
+      if (v) return `${mat.materialName} — ${v.variantName || v.variantSku || v.id.slice(0, 8)}`;
+    }
+    return variantId.slice(0, 8);
+  };
+
+  // Variants available for a chosen construction method: materials permitted
+  // by that method's requirements (via construction materials join).
+  const variantsForMethod = (methodId: string) => {
+    const method = methods.find((m: any) => m.id === methodId);
+    if (!method) return [] as Array<{ material: StudioMaterial; variant: any }>;
+    // method.materials may be attached by the list endpoint; fall back to all active
+    const permittedMaterialIds = new Set<string>();
+    const reqs = (method as any).materials ?? [];
+    for (const r of reqs) if (r.materialId) permittedMaterialIds.add(r.materialId);
+    const out: Array<{ material: StudioMaterial; variant: any }> = [];
+    for (const mat of materials) {
+      if (!mat.isActive) continue;
+      if (permittedMaterialIds.size > 0 && !permittedMaterialIds.has(mat.id)) continue;
+      for (const v of mat.variants ?? []) {
+        if (v.isActive) out.push({ material: mat, variant: v });
+      }
+    }
+    return out;
+  };
+
+  const toggleExpand = async (d: StudioBaseDesign) => {
+    if (expandedId === d.id) {
+      setExpandedId(null);
+      setDetail(null);
+      setValidationResult(null);
+      return;
+    }
+    setExpandedId(d.id);
+    setDetailLoading(true);
+    setValidationResult(null);
+    try {
+      const data = await adminStudioApi.getBaseDesign(d.id);
+      setDetail({ components: data.components ?? [], media: data.media ?? [] });
+    } catch {
+      setDetail({ components: [], media: [] });
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const saveDesign = async () => {
+    setSavingDesign(true);
+    try {
+      const body = {
+        designCode: designForm.designCode,
+        designName: designForm.designName,
+        description: designForm.description || null,
+        additionalBaseCharge: Number(designForm.additionalBaseCharge) || 0,
+        basePriceOverride: designForm.basePriceOverride === "" ? null : Number(designForm.basePriceOverride),
+        isActive: designForm.isActive,
+      };
+      if (editingDesign) {
+        await adminStudioApi.updateBaseDesign(editingDesign.id, body);
+      } else {
+        await adminStudioApi.createBaseDesign(body);
+      }
+      toast({ title: editingDesign ? "Design updated" : "Design created" });
+      setDesignDialog(false);
+      load();
+    } catch (err: any) {
+      toast({ title: "Save failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    } finally {
+      setSavingDesign(false);
+    }
+  };
+
+  const runValidate = async (id: string) => {
+    setValidating(true);
+    try {
+      const result = await adminStudioApi.validateBaseDesign(id);
+      setValidationResult(result);
+      if (result.valid) {
+        toast({ title: "Design is valid and publishable" });
+      }
+    } catch (err: any) {
+      toast({ title: "Validation failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    } finally {
+      setValidating(false);
+    }
+  };
+
+  const openCreateComp = () => {
+    setEditingComp(null);
+    setCompForm(EMPTY_COMPONENT);
+    setCompDialog(true);
+  };
+
+  const openEditComp = (c: StudioBaseDesignComponent) => {
+    setEditingComp(c);
+    setCompForm({
+      constructionMethodId: c.constructionMethodId,
+      variantId: c.variantId,
+      requiredQuantity: c.requiredQuantity,
+      unitId: c.unitId,
+      isPrimaryMethod: c.isPrimaryMethod,
+      positionOrder: c.positionOrder,
+    });
+    setCompDialog(true);
+  };
+
+  const saveComp = async () => {
+    if (!expandedId) return;
+    setSavingComp(true);
+    try {
+      const body = {
+        baseDesignId: expandedId,
+        constructionMethodId: compForm.constructionMethodId,
+        variantId: compForm.variantId,
+        requiredQuantity: Number(compForm.requiredQuantity) || 1,
+        unitId: compForm.unitId,
+        isPrimaryMethod: compForm.isPrimaryMethod,
+        positionOrder: Number(compForm.positionOrder) || 0,
+      };
+      if (editingComp) {
+        const { baseDesignId, ...rest } = body;
+        await adminStudioApi.updateBaseDesignComponent(editingComp.id, rest);
+      } else {
+        await adminStudioApi.createBaseDesignComponent(body);
+      }
+      toast({ title: editingComp ? "Component updated" : "Component added" });
+      setCompDialog(false);
+      const data = await adminStudioApi.getBaseDesign(expandedId);
+      setDetail({ components: data.components ?? [], media: data.media ?? [] });
+      load();
+    } catch (err: any) {
+      toast({ title: "Save failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    } finally {
+      setSavingComp(false);
+    }
+  };
+
+  const deleteComp = async (c: StudioBaseDesignComponent) => {
+    try {
+      await adminStudioApi.deleteBaseDesignComponent(c.id);
+      if (expandedId) {
+        const data = await adminStudioApi.getBaseDesign(expandedId);
+        setDetail({ components: data.components ?? [], media: data.media ?? [] });
+      }
+      load();
+    } catch (err: any) {
+      toast({ title: "Delete failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FBF7F4] dark:bg-background">
+      <SEO title="Base Designs | Studio Admin" />
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-16">
+        <AdminNav />
+        <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+          <div>
+            <h1 className="font-serif text-2xl text-[#3E2F2A] dark:text-foreground">Base Designs</h1>
+            <p className="text-sm text-[#756861] dark:text-muted-foreground mt-1">
+              Fixed recipes for Design Your Own. Customers customize materials only — never the recipe.
+            </p>
+          </div>
+          <Button onClick={() => { setEditingDesign(null); setDesignForm(EMPTY_DESIGN); setDesignDialog(true); }} className="bg-[#B66F72] hover:bg-[#A05A5D] text-white self-start">
+            <Plus className="w-4 h-4 mr-2" /> New Design
+          </Button>
+        </div>
+
+        {loading ? (
+          <div className="flex justify-center py-16">
+            <Loader2 className="w-6 h-6 animate-spin text-[#B66F72]" />
+          </div>
+        ) : designs.length === 0 ? (
+          <Card className="border-[#E6D8D0] dark:border-border">
+            <CardContent className="p-10 text-center text-sm text-[#756861]">
+              No base designs yet. Create one, add recipe components, then validate and publish.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            {designs.map((d) => (
+              <Card key={d.id} className="border-[#E6D8D0] dark:border-border bg-white dark:bg-card">
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <button className="flex items-center gap-3 text-left flex-1 min-w-0" onClick={() => toggleExpand(d)}>
+                      <Gem className="w-5 h-5 text-[#B66F72] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-medium text-[#3E2F2A] dark:text-foreground">{d.designName}</span>
+                          <Badge variant="secondary" className="text-[10px] bg-[#F1E6DF] text-[#756861] border-0">{d.designCode}</Badge>
+                          {d.isActive ? (
+                            <Badge className="text-[10px] bg-green-100 text-green-700 border-0">Published</Badge>
+                          ) : (
+                            <Badge className="text-[10px] bg-[#F1E6DF] text-[#756861] border-0">Draft</Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-[#756861] mt-0.5">
+                          {d.description ? `${d.description.slice(0, 80)}${d.description.length > 80 ? "…" : ""}` : "No description"}
+                          {d.basePriceOverride != null && ` · override ₹${d.basePriceOverride}`}
+                        </p>
+                      </div>
+                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button variant="outline" size="sm" onClick={() => runValidate(d.id)} disabled={validating}>
+                        {validating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Validate"}
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => { setEditingDesign(d); setDesignForm({ designCode: d.designCode, designName: d.designName, description: d.description ?? "", additionalBaseCharge: d.additionalBaseCharge, basePriceOverride: d.basePriceOverride ?? "", isActive: d.isActive }); setDesignDialog(true); }}>
+                        <Pencil className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {expandedId === d.id && (
+                    <div className="mt-4 pt-4 border-t border-[#F1E6DF] dark:border-border">
+                      {detailLoading ? (
+                        <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-[#B66F72]" /></div>
+                      ) : (
+                        <>
+                          {validationResult && (
+                            <div className={`mb-3 rounded-lg border p-3 text-sm ${validationResult.valid ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-700"}`}>
+                              <div className="flex items-center gap-2 font-medium">
+                                {validationResult.valid ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
+                                {validationResult.valid ? "Recipe is valid" : "Recipe has problems"}
+                              </div>
+                              {!validationResult.valid && validationResult.errors?.length > 0 && (
+                                <ul className="list-disc ml-6 mt-1 text-xs space-y-0.5">
+                                  {validationResult.errors.map((e, i) => <li key={i}>{e}</li>)}
+                                </ul>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-between mb-2">
+                            <p className="text-xs font-medium text-[#756861] uppercase tracking-wide">Recipe components</p>
+                            <Button variant="outline" size="sm" onClick={openCreateComp}>
+                              <Plus className="w-3.5 h-3.5 mr-1" /> Add component
+                            </Button>
+                          </div>
+                          {!detail || detail.components.length === 0 ? (
+                            <p className="text-xs text-[#756861]">No recipe components. Add at least one with a primary method.</p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {detail.components
+                                .slice()
+                                .sort((a, b) => a.positionOrder - b.positionOrder)
+                                .map((c) => (
+                                  <div key={c.id} className="flex items-center justify-between rounded-lg border border-[#F1E6DF] dark:border-border px-3 py-2">
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="text-sm text-[#3E2F2A] dark:text-foreground">
+                                          {methodName(c.constructionMethodId)}
+                                        </span>
+                                        {c.isPrimaryMethod && (
+                                          <Badge className="text-[10px] bg-[#B66F72]/15 text-[#B66F72] border-0">Primary</Badge>
+                                        )}
+                                      </div>
+                                      <p className="text-xs text-[#756861]">
+                                        {variantLabel(c.variantId)} · {c.requiredQuantity} {unitName(c.unitId)}
+                                      </p>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <Button variant="ghost" size="sm" onClick={() => openEditComp(c)}>
+                                        <Pencil className="w-3.5 h-3.5" />
+                                      </Button>
+                                      <Button variant="ghost" size="sm" onClick={() => deleteComp(c)}>
+                                        <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ))}
+                            </div>
+                          )}
+
+                          <AssemblyGraphEditor design={d} materials={materials} onSaved={load} />
+
+                          {detail && detail.media.length > 0 && (
+                            <div className="mt-4">
+                              <p className="text-xs font-medium text-[#756861] uppercase tracking-wide mb-2">Linked media</p>
+                              <div className="flex gap-2 flex-wrap">
+                                {detail.media.map((m) => (
+                                  <a key={m.id} href={m.storageUrl ?? "#"} target="_blank" rel="noreferrer" className="block w-16 h-16 rounded-lg overflow-hidden border border-[#E6D8D0]">
+                                    {m.storageUrl ? (
+                                      <img src={m.storageUrl} alt={m.altText ?? ""} className="w-full h-full object-cover" />
+                                    ) : (
+                                      <div className="w-full h-full flex items-center justify-center bg-[#F6EFEA]"><ImageIcon className="w-4 h-4 text-[#D8C4BC]" /></div>
+                                    )}
+                                  </a>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Design dialog */}
+      <Dialog open={designDialog} onOpenChange={setDesignDialog}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editingDesign ? "Edit Base Design" : "New Base Design"}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Design code *</Label>
+                <Input value={designForm.designCode} onChange={(e) => setDesignForm({ ...designForm, designCode: e.target.value })} />
+              </div>
+              <div>
+                <Label>Design name *</Label>
+                <Input value={designForm.designName} onChange={(e) => setDesignForm({ ...designForm, designName: e.target.value })} />
+              </div>
+            </div>
+            <div>
+              <Label>Description</Label>
+              <Textarea value={designForm.description} onChange={(e) => setDesignForm({ ...designForm, description: e.target.value })} rows={2} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Additional base charge (₹)</Label>
+                <Input type="number" min={0} value={designForm.additionalBaseCharge} onChange={(e) => setDesignForm({ ...designForm, additionalBaseCharge: e.target.value })} />
+              </div>
+              <div>
+                <Label>Base price override (₹)</Label>
+                <Input type="number" min={0} value={designForm.basePriceOverride} onChange={(e) => setDesignForm({ ...designForm, basePriceOverride: e.target.value })} placeholder="Optional" />
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Switch checked={designForm.isActive} onCheckedChange={(v) => setDesignForm({ ...designForm, isActive: v })} />
+              <Label>Published (visible to customers)</Label>
+            </div>
+            {designForm.isActive && !editingDesign && (
+              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                Tip: create as draft first, add recipe components, run Validate, then publish.
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDesignDialog(false)}>Cancel</Button>
+            <Button onClick={saveDesign} disabled={savingDesign || !designForm.designCode || !designForm.designName} className="bg-[#B66F72] hover:bg-[#A05A5D] text-white">
+              {savingDesign && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              {editingDesign ? "Save changes" : "Create design"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Component dialog */}
+      <Dialog open={compDialog} onOpenChange={setCompDialog}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editingComp ? "Edit Recipe Component" : "Add Recipe Component"}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label>Construction method *</Label>
+              <Select value={compForm.constructionMethodId} onValueChange={(v) => setCompForm({ ...compForm, constructionMethodId: v, variantId: "" })}>
+                <SelectTrigger><SelectValue placeholder="Select method" /></SelectTrigger>
+                <SelectContent>
+                  {methods.filter((m: any) => m.isActive !== false).map((m: any) => (
+                    <SelectItem key={m.id} value={m.id}>{m.methodName}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Fixed variant * <span className="text-xs text-[#756861] font-normal">(explicit selection required)</span></Label>
+              <Select value={compForm.variantId} onValueChange={(v) => setCompForm({ ...compForm, variantId: v })} disabled={!compForm.constructionMethodId}>
+                <SelectTrigger><SelectValue placeholder={compForm.constructionMethodId ? "Select variant" : "Choose a method first"} /></SelectTrigger>
+                <SelectContent>
+                  {variantsForMethod(compForm.constructionMethodId).map(({ material, variant }) => (
+                    <SelectItem key={variant.id} value={variant.id}>
+                      {material.materialName} — {variant.variantName || variant.variantSku || variant.id.slice(0, 8)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <Label>Quantity *</Label>
+                <Input type="number" min={0} step="any" value={compForm.requiredQuantity} onChange={(e) => setCompForm({ ...compForm, requiredQuantity: e.target.value })} />
+              </div>
+              <div>
+                <Label>Unit *</Label>
+                <Select value={compForm.unitId} onValueChange={(v) => setCompForm({ ...compForm, unitId: v })}>
+                  <SelectTrigger><SelectValue placeholder="Unit" /></SelectTrigger>
+                  <SelectContent>
+                    {(lookups?.units ?? []).map((u: any) => (
+                      <SelectItem key={u.id} value={u.id}>{u.unitName || u.unitCode}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Position</Label>
+                <Input type="number" min={0} value={compForm.positionOrder} onChange={(e) => setCompForm({ ...compForm, positionOrder: e.target.value })} />
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Switch checked={compForm.isPrimaryMethod} onCheckedChange={(v) => setCompForm({ ...compForm, isPrimaryMethod: v })} />
+              <Label>Primary construction method (exactly one per design)</Label>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCompDialog(false)}>Cancel</Button>
+            <Button onClick={saveComp} disabled={savingComp || !compForm.constructionMethodId || !compForm.variantId || !compForm.unitId || Number(compForm.requiredQuantity) <= 0} className="bg-[#B66F72] hover:bg-[#A05A5D] text-white">
+              {savingComp && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              {editingComp ? "Save changes" : "Add component"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Footer />
+    </div>
+  );
+}

@@ -27,6 +27,8 @@ import {
 import { AppError } from "../middleware/errorHandler.js";
 import { isValidEntityId } from "../utils/helpers.js";
 import { customizationService } from "./customization.service.js";
+import * as studioPricingService from "./studio-pricing.service.js";
+import type { IStudioV2DesignPayload } from "../types/studio-v2.types.js";
 
 export interface ICartWithCompatibility extends ICartRecord {
   save: () => Promise<ICartRecord>;
@@ -72,8 +74,8 @@ export interface AddCartItemInput {
 }
 
 export interface AddStudioDesignInput {
-  name: string;
-  unitPrice: number;
+  name?: string;
+  unitPrice?: number;
   quantity?: number;
   imageUrl?: string;
   studioDesign: any;
@@ -592,6 +594,11 @@ export async function clearCart(userId: string, client?: IDbClient): Promise<voi
 
 /**
  * Adds a custom studio design to the user's cart.
+ *
+ * The client-supplied payload is never trusted for pricing: the design is
+ * re-validated and re-priced server-side via the Studio pricing engine, and
+ * the stored `studio_design` JSONB contains the authoritative components,
+ * unit price and price breakdown (matching IStudioV2DesignPayload).
  */
 export async function addStudioDesignToCart(
   userId: string,
@@ -602,21 +609,39 @@ export async function addStudioDesignToCart(
     throw new AppError("Invalid user id", 400);
   }
 
+  const payload = input.studioDesign as IStudioV2DesignPayload | undefined;
+  if (!payload || payload.version !== 2 || !isValidEntityId(payload.baseDesignId)) {
+    throw new AppError("A valid Studio V2 design payload is required", 400);
+  }
+
+  const priced = await studioPricingService.repriceDesignPayload(payload, client);
+
+  const storedPayload: IStudioV2DesignPayload = {
+    version: 2,
+    baseDesignId: payload.baseDesignId,
+    designCode: payload.designCode ?? priced.baseDesign.designCode,
+    designName: payload.designName || priced.baseDesign.designName,
+    components: priced.components,
+    unitPrice: priced.unitPrice,
+    priceBreakdown: priced.priceBreakdown,
+    previewImageUrl: payload.previewImageUrl ?? null,
+    beadSequence: payload.beadSequence,
+  };
+
   const cart = await getOrCreateCart(userId, false, client);
-  const qty = input.quantity && input.quantity > 0 ? input.quantity : 1;
-  const jewelleryType = input.studioDesign?.jewelleryType || "BRACELET";
-  const sku = `STUDIO-${jewelleryType.toUpperCase()}-${Date.now().toString().slice(-4)}`;
+  const qty = input.quantity && input.quantity > 0 ? Math.floor(input.quantity) : 1;
+  const sku = `STUDIO-${String(storedPayload.designCode || storedPayload.baseDesignId).slice(0, 24)}`;
 
   await getCartRepo().addItem(
     {
       cartId: cart.id,
       itemType: "custom_design",
       sku,
-      name: input.name || "Custom Studio Design",
-      imageUrl: input.imageUrl,
-      unitPrice: input.unitPrice,
+      name: storedPayload.designName || input.name || "Custom Studio Design",
+      imageUrl: storedPayload.previewImageUrl ?? input.imageUrl ?? null,
+      unitPrice: priced.unitPrice,
       quantity: qty,
-      studioDesign: input.studioDesign,
+      studioDesign: storedPayload,
       savedForLater: false,
     },
     client

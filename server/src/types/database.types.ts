@@ -1596,6 +1596,839 @@ export interface ICreateContactMessageData {
   user_agent?: string | null;
 }
 
+// ============================================================================
+// New Studio Architecture Types (Migrations 010-020) - V2
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// Configuration Tables (Migration 010)
+// ----------------------------------------------------------------------------
+
+export interface IStudioV2MaterialTypeDbRow {
+  id: string;
+  type_code: string;
+  type_name: string;
+  description: string | null;
+  is_active: boolean;
+  display_order: number;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2MaterialTypeRecord {
+  id: string;
+  _id: string;
+  typeCode: string;
+  typeName: string;
+  description: string | null;
+  isActive: boolean;
+  displayOrder: number;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2MeasurementUnitDbRow {
+  id: string;
+  unit_code: string;
+  unit_name: string;
+  unit_type: string;
+  base_unit_id: string | null;
+  conversion_factor: number | string;
+  decimal_precision: number;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2MeasurementUnitRecord {
+  id: string;
+  _id: string;
+  unitCode: string;
+  unitName: string;
+  unitType: string;
+  baseUnitId: string | null;
+  conversionFactor: number;
+  decimalPrecision: number;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2ComponentRoleDbRow {
+  id: string;
+  role_code: string;
+  role_name: string;
+  description: string | null;
+  default_unit_id: string | null;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2ComponentRoleRecord {
+  id: string;
+  _id: string;
+  roleCode: string;
+  roleName: string;
+  description: string | null;
+  defaultUnitId: string | null;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2PricingChargeBehaviorDbRow {
+  id: string;
+  behavior_code: string;
+  behavior_name: string;
+  description: string | null;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2PricingChargeBehaviorRecord {
+  id: string;
+  _id: string;
+  behaviorCode: string;
+  behaviorName: string;
+  description: string | null;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2PricingRuleBehaviorDbRow {
+  id: string;
+  behavior_code: string;
+  behavior_name: string;
+  description: string | null;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2PricingRuleBehaviorRecord {
+  id: string;
+  _id: string;
+  behaviorCode: string;
+  behaviorName: string;
+  description: string | null;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2PricingScopeTypeDbRow {
+  id: string;
+  scope_type: string;
+  scope_name: string;
+  description: string | null;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2PricingScopeTypeRecord {
+  id: string;
+  _id: string;
+  scopeType: string;
+  scopeName: string;
+  description: string | null;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2CompatibilityRuleBehaviorDbRow {
+  id: string;
+  behavior_code: string;
+  behavior_name: string;
+  description: string | null;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2CompatibilityRuleBehaviorRecord {
+  id: string;
+  _id: string;
+  behaviorCode: string;
+  behaviorName: string;
+  description: string | null;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2UiBehaviorDbRow {
+  id: string;
+  behavior_code: string;
+  behavior_name: string;
+  component_name: string;
+  description: string | null;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2UiBehaviorRecord {
+  id: string;
+  _id: string;
+  behaviorCode: string;
+  behaviorName: string;
+  componentName: string;
+  description: string | null;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2MediaTypeDbRow {
+  id: string;
+  media_type: string;
+  type_name: string;
+  description: string | null;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2MediaTypeRecord {
+  id: string;
+  _id: string;
+  mediaType: string;
+  typeName: string;
+  description: string | null;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+// ----------------------------------------------------------------------------
+// Material Library Tables (Migration 011)
+// ----------------------------------------------------------------------------
+
+export interface IStudioV2MaterialDbRow {
+  id: string;
+  material_type_id: string;
+  material_code: string;
+  material_name: string;
+  description: string | null;
+  base_selling_rate: number | string;
+  base_unit_id: string;
+  purchase_cost: number | string | null;
+  purchase_cost_modifier: number | string | null;
+  internal_labour_cost: number | string | null;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2MaterialRecord {
+  id: string;
+  _id: string;
+  materialTypeId: string;
+  materialCode: string;
+  materialName: string;
+  description: string | null;
+  baseSellingRate: number;
+  baseUnitId: string;
+  purchaseCost: number | null;
+  purchaseCostModifier: number | null;
+  internalLabourCost: number | null;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2MaterialVariantDbRow {
+  id: string;
+  material_id: string;
+  variant_sku: string | null;
+  variant_name: string | null;
+  variant_attributes: any;
+  selling_rate_modifier: number | string;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2MaterialVariantRecord {
+  id: string;
+  _id: string;
+  materialId: string;
+  variantSku: string | null;
+  variantName: string | null;
+  variantAttributes: any;
+  sellingRateModifier: number;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2VariantInventoryDbRow {
+  id: string;
+  variant_id: string;
+  unit_id: string;
+  on_hand_quantity: number | string;
+  reserved_quantity: number | string;
+  last_restocked_at: Date | string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2VariantInventoryRecord {
+  id: string;
+  _id: string;
+  variantId: string;
+  unitId: string;
+  onHandQuantity: number;
+  reservedQuantity: number;
+  lastRestockedAt: Date | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+// ----------------------------------------------------------------------------
+// Construction Methods Tables (Migration 012)
+// ----------------------------------------------------------------------------
+
+export interface IStudioV2ConstructionMethodDbRow {
+  id: string;
+  method_code: string;
+  method_name: string;
+  description: string | null;
+  component_role_id: string;
+  internal_labour_cost: number | string;
+  assembly_config: Record<string, any> | null;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2ConstructionMethodRecord {
+  id: string;
+  _id: string;
+  methodCode: string;
+  methodName: string;
+  description: string | null;
+  componentRoleId: string;
+  internalLabourCost: number;
+  assemblyConfig?: Record<string, any> | null;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2ConstructionMaterialDbRow {
+  id: string;
+  construction_method_id: string;
+  material_id: string;
+  required_quantity: number | string;
+  unit_id: string;
+  is_optional: boolean;
+  position_order: number | string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2ConstructionMaterialRecord {
+  id: string;
+  _id: string;
+  constructionMethodId: string;
+  materialId: string;
+  requiredQuantity: number;
+  unitId: string;
+  isOptional: boolean;
+  positionOrder: number;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+// ----------------------------------------------------------------------------
+// Base Designs Tables (Migration 013)
+// ----------------------------------------------------------------------------
+
+export interface IStudioV2BaseDesignDbRow {
+  id: string;
+  design_code: string;
+  design_name: string;
+  description: string | null;
+  additional_base_charge: number | string;
+  base_price_override: number | string | null;
+  assembly_config: Record<string, any> | null;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2BaseDesignRecord {
+  id: string;
+  _id: string;
+  designCode: string;
+  designName: string;
+  description: string | null;
+  additionalBaseCharge: number;
+  basePriceOverride: number | null;
+  assemblyConfig?: Record<string, any> | null;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2BaseDesignComponentDbRow {
+  id: string;
+  base_design_id: string;
+  construction_method_id: string;
+  variant_id: string;
+  required_quantity: number | string;
+  unit_id: string;
+  is_primary_method: boolean;
+  position_order: number | string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2BaseDesignComponentRecord {
+  id: string;
+  _id: string;
+  baseDesignId: string;
+  constructionMethodId: string;
+  variantId: string;
+  requiredQuantity: number;
+  unitId: string;
+  isPrimaryMethod: boolean;
+  positionOrder: number;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+// ----------------------------------------------------------------------------
+// Pricing Rules Tables (Migration 014)
+// ----------------------------------------------------------------------------
+
+export interface IStudioV2PricingRuleDbRow {
+  id: string;
+  rule_code: string;
+  rule_name: string;
+  description: string | null;
+  behavior_id: string;
+  scope_type_id: string;
+  priority: number | string;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2PricingRuleRecord {
+  id: string;
+  _id: string;
+  ruleCode: string;
+  ruleName: string;
+  description: string | null;
+  behaviorId: string;
+  scopeTypeId: string;
+  priority: number;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2PricingRuleConditionDbRow {
+  id: string;
+  pricing_rule_id: string;
+  material_id: string | null;
+  condition_type: string;
+  condition_value: any;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2PricingRuleConditionRecord {
+  id: string;
+  _id: string;
+  pricingRuleId: string;
+  materialId: string | null;
+  conditionType: string;
+  conditionValue: any;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2PricingChargeDbRow {
+  id: string;
+  charge_code: string;
+  charge_name: string;
+  description: string | null;
+  behavior_id: string;
+  charge_value: number | string;
+  is_taxable: boolean;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2PricingChargeRecord {
+  id: string;
+  _id: string;
+  chargeCode: string;
+  chargeName: string;
+  description: string | null;
+  behaviorId: string;
+  chargeValue: number;
+  isTaxable: boolean;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2PricingRuleChargeDbRow {
+  id: string;
+  pricing_rule_id: string;
+  charge_id: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2PricingRuleChargeRecord {
+  id: string;
+  _id: string;
+  pricingRuleId: string;
+  chargeId: string;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+// ----------------------------------------------------------------------------
+// Compatibility Rules Tables (Migration 015)
+// ----------------------------------------------------------------------------
+
+export interface IStudioV2CompatibilityRuleDbRow {
+  id: string;
+  rule_code: string;
+  rule_name: string;
+  description: string | null;
+  behavior_id: string;
+  priority: number;
+  is_active: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2CompatibilityRuleRecord {
+  id: string;
+  _id: string;
+  ruleCode: string;
+  ruleName: string;
+  description: string | null;
+  behaviorId: string;
+  priority: number;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2CompatibilityRuleMaterialDbRow {
+  id: string;
+  compatibility_rule_id: string;
+  material_id: string;
+  material_group: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2CompatibilityRuleMaterialRecord {
+  id: string;
+  _id: string;
+  compatibilityRuleId: string;
+  materialId: string;
+  materialGroup: string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+// ----------------------------------------------------------------------------
+// Reservations Tables (Migration 017)
+// ----------------------------------------------------------------------------
+
+export type StudioV2ReservationType = "checkout" | "order";
+export type StudioV2ReservationStatusType = "reserved" | "allocated" | "released" | "consumed" | "expired";
+export type StudioV2ReservationItemStatusType = "reserved" | "allocated" | "released" | "consumed";
+
+export interface IStudioV2ReservationDbRow {
+  id: string;
+  user_id: string;
+  customer_design_id: string;
+  order_id: string | null;
+  reservation_type: StudioV2ReservationType;
+  reservation_status: StudioV2ReservationStatusType;
+  expires_at: Date | string | null;
+  payment_processing_started_at: Date | string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2ReservationRecord {
+  id: string;
+  _id: string;
+  userId: string;
+  customerDesignId: string;
+  orderId: string | null;
+  reservationType: StudioV2ReservationType;
+  reservationStatus: StudioV2ReservationStatusType;
+  expiresAt: Date | string | null;
+  paymentProcessingStartedAt: Date | string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2ReservationItemDbRow {
+  id: string;
+  reservation_id: string;
+  variant_id: string;
+  unit_id: string;
+  quantity: number | string;
+  item_status: StudioV2ReservationItemStatusType;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2ReservationItemRecord {
+  id: string;
+  _id: string;
+  reservationId: string;
+  variantId: string;
+  unitId: string;
+  quantity: number;
+  itemStatus: StudioV2ReservationItemStatusType;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+// ----------------------------------------------------------------------------
+// Media Tables (Migration 018)
+// ----------------------------------------------------------------------------
+
+export interface IStudioV2MediaDbRow {
+  id: string;
+  media_type_id: string;
+  storage_path: string;
+  storage_url: string | null;
+  alt_text: string | null;
+  file_size_bytes: number | null;
+  width: number | null;
+  height: number | null;
+  is_primary: boolean;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2MediaRecord {
+  id: string;
+  _id: string;
+  mediaTypeId: string;
+  storagePath: string;
+  storageUrl: string | null;
+  altText: string | null;
+  fileSizeBytes: number | null;
+  width: number | null;
+  height: number | null;
+  isPrimary: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2MaterialMediaDbRow {
+  id: string;
+  media_id: string;
+  material_id: string;
+  display_order: number;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2MaterialMediaRecord {
+  id: string;
+  _id: string;
+  mediaId: string;
+  materialId: string;
+  displayOrder: number;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2DesignMediaDbRow {
+  id: string;
+  media_id: string;
+  base_design_id: string | null;
+  customer_design_id: string | null;
+  display_order: number;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2DesignMediaRecord {
+  id: string;
+  _id: string;
+  mediaId: string;
+  baseDesignId: string | null;
+  customerDesignId: string | null;
+  displayOrder: number;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+// ----------------------------------------------------------------------------
+// Inventory Movements Table (Migration 019)
+// ----------------------------------------------------------------------------
+
+export type StudioV2MovementType = "restock" | "reserve" | "release" | "consume" | "adjustment" | "return";
+export type StudioV2MovementBalanceType = "on_hand" | "reserved";
+
+export interface IStudioV2InventoryMovementDbRow {
+  id: string;
+  operation_id: string;
+  sequence_number: number;
+  movement_key: string;
+  variant_id: string;
+  unit_id: string;
+  reservation_item_id: string | null;
+  movement_type: StudioV2MovementType;
+  balance_type: StudioV2MovementBalanceType;
+  quantity_change: number | string;
+  balance_before: number | string;
+  balance_after: number | string;
+  reference_type: string | null;
+  reference_id: string | null;
+  notes: string | null;
+  created_at: Date | string;
+}
+
+export interface IStudioV2InventoryMovementRecord {
+  id: string;
+  _id: string;
+  operationId: string;
+  sequenceNumber: number;
+  movementKey: string;
+  variantId: string;
+  unitId: string;
+  reservationItemId: string | null;
+  movementType: StudioV2MovementType;
+  balanceType: StudioV2MovementBalanceType;
+  quantityChange: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  referenceType: string | null;
+  referenceId: string | null;
+  notes: string | null;
+  createdAt: Date;
+}
+
+// ----------------------------------------------------------------------------
+// Order Snapshots Tables (Migration 020)
+// ----------------------------------------------------------------------------
+
+export interface IStudioV2OrderSnapshotDbRow {
+  id: string;
+  order_id: string;
+  customer_design_id: string | null;
+  design_name: string;
+  design_description: string | null;
+  calculated_price: number | string;
+  design_payload: any;
+  created_at: Date | string;
+}
+
+export interface IStudioV2OrderSnapshotRecord {
+  id: string;
+  _id: string;
+  orderId: string;
+  customerDesignId: string | null;
+  designName: string;
+  designDescription: string | null;
+  calculatedPrice: number;
+  /** Immutable full design payload (components + beadSequence + pricing). */
+  designPayload: any;
+  createdAt: Date;
+}
+
+export interface IStudioV2OrderSnapshotMaterialDbRow {
+  id: string;
+  order_snapshot_id: string;
+  construction_method_id: string | null;
+  variant_id: string | null;
+  variant_snapshot: any;
+  quantity: number | string;
+  unit_id: string | null;
+  unit_price: number | string;
+  position_order: number;
+  created_at: Date | string;
+}
+
+export interface IStudioV2OrderSnapshotMaterialRecord {
+  id: string;
+  _id: string;
+  orderSnapshotId: string;
+  constructionMethodId: string | null;
+  variantId: string | null;
+  variantSnapshot: any;
+  quantity: number;
+  unitId: string | null;
+  unitPrice: number;
+  positionOrder: number;
+  createdAt: Date;
+}
+
+// ----------------------------------------------------------------------------
+// Customer Designs Tables (Migration 016 - transient checkout designs)
+// ----------------------------------------------------------------------------
+
+export interface IStudioV2CustomerDesignDbRow {
+  id: string;
+  user_id: string;
+  base_design_id: string | null;
+  design_name: string;
+  description: string | null;
+  calculated_price: number | string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2CustomerDesignRecord {
+  id: string;
+  _id: string;
+  userId: string;
+  baseDesignId: string | null;
+  designName: string;
+  description: string | null;
+  calculatedPrice: number;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IStudioV2CustomerDesignMaterialDbRow {
+  id: string;
+  customer_design_id: string;
+  construction_method_id: string;
+  variant_id: string;
+  quantity: number | string;
+  position_order: number;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2CustomerDesignMaterialRecord {
+  id: string;
+  _id: string;
+  customerDesignId: string;
+  constructionMethodId: string;
+  variantId: string;
+  quantity: number;
+  positionOrder: number;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
 
 
 

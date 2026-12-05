@@ -30,6 +30,17 @@ import AdminInventory from "./pages/admin-inventory";
 import AdminCustomization from "./pages/admin-customization";
 import AdminOrders from "./pages/admin-orders";
 import AdminReviews from "./pages/admin-reviews";
+import StudioGallery from "./pages/studio";
+import StudioDesignCustomize from "./pages/studio-design";
+import AdminStudio from "./pages/admin-studio";
+import AdminStudioMaterials from "./pages/admin-studio-materials";
+import AdminStudioInventory from "./pages/admin-studio-inventory";
+import AdminStudioConstruction from "./pages/admin-studio-construction";
+import AdminStudioDesigns from "./pages/admin-studio-designs";
+import AdminStudioPricing from "./pages/admin-studio-pricing";
+import AdminStudioCompatibility from "./pages/admin-studio-compatibility";
+import AdminStudioMedia from "./pages/admin-studio-media";
+import AdminStudioOrders from "./pages/admin-studio-orders";
 import { FloatingParticles, PageTransition } from "@/components/visual-effects";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import Navbar from "./components/navbar";
@@ -118,6 +129,8 @@ function App() {
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/products" element={<Products />} />
                 <Route path="/product/:productId" element={<ProductDetail />} />
+                <Route path="/studio" element={<StudioGallery />} />
+                <Route path="/studio/:designId" element={<StudioDesignCustomize />} />
                 <Route
                   path="/cart"
                   element={
@@ -280,6 +293,150 @@ function App() {
                   element={
                     <ProtectedRoute adminOnly>
                       <AdminOrders />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudio />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudio />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/materials"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioMaterials />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/materials/"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioMaterials />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/inventory"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioInventory />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/inventory/"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioInventory />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/construction"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioConstruction />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/construction/"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioConstruction />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/designs"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioDesigns />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/designs/"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioDesigns />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/pricing"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioPricing />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/pricing/"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioPricing />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/compatibility"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioCompatibility />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/compatibility/"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioCompatibility />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/media"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioMedia />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/media/"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioMedia />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/orders"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioOrders />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/orders/"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioOrders />
                     </ProtectedRoute>
                   }
                 />

@@ -10,7 +10,8 @@ import {
   Star, 
   ChevronRight,
   ExternalLink,
-  Sparkles
+  Sparkles,
+  Gem
 } from "lucide-react";
 
 interface AdminNavProps {
@@ -29,6 +30,7 @@ export const AdminNav: React.FC<AdminNavProps> = ({ currentPath, className = "" 
     { href: "/admin/inventory", label: "Inventory", icon: Boxes },
     { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
     { href: "/admin/customization", label: "Customization", icon: Sliders },
+    { href: "/admin/studio", label: "Studio", icon: Gem },
     { href: "/admin/reviews", label: "Reviews", icon: Star },
   ];
 

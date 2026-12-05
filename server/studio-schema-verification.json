@@ -1,0 +1,3836 @@
+
+================================================================================
+1. Studio Tables List
+================================================================================
+[
+  {
+    "table_name": "studio_base_design_components",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_base_designs",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_compatibility_rule_materials",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_compatibility_rules",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_component_roles",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_construction_methods",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_customer_designs",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_design_media",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_design_rules_v2",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_material_media",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_material_types",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_material_variants",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_materials",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_measurement_units",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_media",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_order_snapshots",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_pricing_charges",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_pricing_rule_charges",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_pricing_rule_conditions",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_reservations",
+    "table_type": "BASE TABLE"
+  },
+  {
+    "table_name": "studio_variant_inventory",
+    "table_type": "BASE TABLE"
+  }
+]
+
+================================================================================
+2. studio_base_designs Structure
+================================================================================
+[
+  {
+    "column_name": "id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "gen_random_uuid()"
+  },
+  {
+    "column_name": "design_code",
+    "data_type": "character varying",
+    "character_maximum_length": 100,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "design_name",
+    "data_type": "character varying",
+    "character_maximum_length": 255,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "description",
+    "data_type": "text",
+    "character_maximum_length": null,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "additional_base_charge",
+    "data_type": "numeric",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "0"
+  },
+  {
+    "column_name": "base_price_override",
+    "data_type": "numeric",
+    "character_maximum_length": null,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "is_active",
+    "data_type": "boolean",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "true"
+  },
+  {
+    "column_name": "created_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  },
+  {
+    "column_name": "updated_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  }
+]
+
+================================================================================
+3. studio_base_design_components Structure
+================================================================================
+[
+  {
+    "column_name": "id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "gen_random_uuid()"
+  },
+  {
+    "column_name": "base_design_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "construction_method_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "variant_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "required_quantity",
+    "data_type": "numeric",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "1"
+  },
+  {
+    "column_name": "unit_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "is_primary_method",
+    "data_type": "boolean",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "false"
+  },
+  {
+    "column_name": "position_order",
+    "data_type": "integer",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "0"
+  },
+  {
+    "column_name": "created_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  },
+  {
+    "column_name": "updated_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  }
+]
+
+================================================================================
+4. studio_customer_designs Structure
+================================================================================
+[
+  {
+    "column_name": "id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "gen_random_uuid()"
+  },
+  {
+    "column_name": "user_id",
+    "data_type": "character varying",
+    "character_maximum_length": 36,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "base_design_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "design_name",
+    "data_type": "character varying",
+    "character_maximum_length": 255,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "description",
+    "data_type": "text",
+    "character_maximum_length": null,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "calculated_price",
+    "data_type": "numeric",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "0"
+  },
+  {
+    "column_name": "created_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  },
+  {
+    "column_name": "updated_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  }
+]
+
+================================================================================
+5. studio_customer_design_materials Structure
+================================================================================
+[
+  {
+    "column_name": "id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "gen_random_uuid()"
+  },
+  {
+    "column_name": "customer_design_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "construction_method_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "variant_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "quantity",
+    "data_type": "numeric",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "1"
+  },
+  {
+    "column_name": "position_order",
+    "data_type": "integer",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "0"
+  },
+  {
+    "column_name": "created_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  },
+  {
+    "column_name": "updated_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  }
+]
+
+================================================================================
+6. studio_reservations Structure
+================================================================================
+[
+  {
+    "column_name": "id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "gen_random_uuid()"
+  },
+  {
+    "column_name": "user_id",
+    "data_type": "character varying",
+    "character_maximum_length": 36,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "customer_design_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "order_id",
+    "data_type": "character varying",
+    "character_maximum_length": 36,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "reservation_type",
+    "data_type": "character varying",
+    "character_maximum_length": 50,
+    "is_nullable": "NO",
+    "column_default": "'checkout'::character varying"
+  },
+  {
+    "column_name": "reservation_status",
+    "data_type": "character varying",
+    "character_maximum_length": 50,
+    "is_nullable": "NO",
+    "column_default": "'reserved'::character varying"
+  },
+  {
+    "column_name": "expires_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "payment_processing_started_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "created_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  },
+  {
+    "column_name": "updated_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  }
+]
+
+================================================================================
+7. studio_reservation_items Structure
+================================================================================
+[
+  {
+    "column_name": "id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "gen_random_uuid()"
+  },
+  {
+    "column_name": "reservation_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "variant_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "unit_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "quantity",
+    "data_type": "numeric",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "1"
+  },
+  {
+    "column_name": "item_status",
+    "data_type": "character varying",
+    "character_maximum_length": 50,
+    "is_nullable": "NO",
+    "column_default": "'reserved'::character varying"
+  },
+  {
+    "column_name": "created_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  },
+  {
+    "column_name": "updated_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  }
+]
+
+================================================================================
+8. studio_inventory_movements Structure
+================================================================================
+[
+  {
+    "column_name": "id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "gen_random_uuid()"
+  },
+  {
+    "column_name": "operation_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "sequence_number",
+    "data_type": "integer",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "movement_key",
+    "data_type": "character varying",
+    "character_maximum_length": 200,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "variant_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "unit_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "reservation_item_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "movement_type",
+    "data_type": "character varying",
+    "character_maximum_length": 50,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "balance_type",
+    "data_type": "character varying",
+    "character_maximum_length": 20,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "quantity_change",
+    "data_type": "numeric",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "balance_before",
+    "data_type": "numeric",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "balance_after",
+    "data_type": "numeric",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "reference_type",
+    "data_type": "character varying",
+    "character_maximum_length": 50,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "reference_id",
+    "data_type": "character varying",
+    "character_maximum_length": 100,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "notes",
+    "data_type": "text",
+    "character_maximum_length": null,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "created_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  }
+]
+
+================================================================================
+9. studio_order_snapshots Structure
+================================================================================
+[
+  {
+    "column_name": "id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "gen_random_uuid()"
+  },
+  {
+    "column_name": "order_id",
+    "data_type": "character varying",
+    "character_maximum_length": 36,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "customer_design_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "design_name",
+    "data_type": "character varying",
+    "character_maximum_length": 255,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "design_description",
+    "data_type": "text",
+    "character_maximum_length": null,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "calculated_price",
+    "data_type": "numeric",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "0"
+  },
+  {
+    "column_name": "created_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  }
+]
+
+================================================================================
+10. studio_order_snapshot_materials Structure
+================================================================================
+[
+  {
+    "column_name": "id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "gen_random_uuid()"
+  },
+  {
+    "column_name": "order_snapshot_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "construction_method_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "variant_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "variant_snapshot",
+    "data_type": "jsonb",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": null
+  },
+  {
+    "column_name": "quantity",
+    "data_type": "numeric",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "1"
+  },
+  {
+    "column_name": "unit_id",
+    "data_type": "uuid",
+    "character_maximum_length": null,
+    "is_nullable": "YES",
+    "column_default": null
+  },
+  {
+    "column_name": "unit_price",
+    "data_type": "numeric",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "0"
+  },
+  {
+    "column_name": "position_order",
+    "data_type": "integer",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "0"
+  },
+  {
+    "column_name": "created_at",
+    "data_type": "timestamp with time zone",
+    "character_maximum_length": null,
+    "is_nullable": "NO",
+    "column_default": "now()"
+  }
+]
+
+================================================================================
+11. Foreign Key Constraints
+================================================================================
+[
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "studio_base_design_components_base_design_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "base_design_id",
+    "foreign_table_name": "studio_base_designs",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "studio_base_design_components_construction_method_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "construction_method_id",
+    "foreign_table_name": "studio_construction_methods",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "studio_base_design_components_unit_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "unit_id",
+    "foreign_table_name": "studio_measurement_units",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "studio_base_design_components_variant_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "variant_id",
+    "foreign_table_name": "studio_material_variants",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_compatibility_rule_materials",
+    "constraint_name": "studio_compatibility_rule_materials_compatibility_rule_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "compatibility_rule_id",
+    "foreign_table_name": "studio_compatibility_rules",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_compatibility_rule_materials",
+    "constraint_name": "studio_compatibility_rule_materials_material_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "material_id",
+    "foreign_table_name": "studio_materials",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_compatibility_rules",
+    "constraint_name": "studio_compatibility_rules_behavior_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "behavior_id",
+    "foreign_table_name": "compatibility_rule_behaviors",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_component_roles",
+    "constraint_name": "studio_component_roles_default_unit_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "default_unit_id",
+    "foreign_table_name": "studio_measurement_units",
+    "foreign_column_name": "id",
+    "delete_rule": "SET NULL"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "studio_construction_materials_construction_method_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "construction_method_id",
+    "foreign_table_name": "studio_construction_methods",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "studio_construction_materials_material_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "material_id",
+    "foreign_table_name": "studio_materials",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "studio_construction_materials_unit_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "unit_id",
+    "foreign_table_name": "studio_measurement_units",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_construction_methods",
+    "constraint_name": "studio_construction_methods_component_role_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "component_role_id",
+    "foreign_table_name": "studio_component_roles",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "studio_customer_design_materials_construction_method_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "construction_method_id",
+    "foreign_table_name": "studio_construction_methods",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "studio_customer_design_materials_customer_design_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "customer_design_id",
+    "foreign_table_name": "studio_customer_designs",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "studio_customer_design_materials_variant_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "variant_id",
+    "foreign_table_name": "studio_material_variants",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_customer_designs",
+    "constraint_name": "studio_customer_designs_base_design_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "base_design_id",
+    "foreign_table_name": "studio_base_designs",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_customer_designs",
+    "constraint_name": "studio_customer_designs_user_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "user_id",
+    "foreign_table_name": "users",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "studio_design_media_base_design_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "base_design_id",
+    "foreign_table_name": "studio_base_designs",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "studio_design_media_customer_design_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "customer_design_id",
+    "foreign_table_name": "studio_customer_designs",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "studio_design_media_media_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "media_id",
+    "foreign_table_name": "studio_media",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "studio_inventory_movements_reservation_item_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "reservation_item_id",
+    "foreign_table_name": "studio_reservation_items",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "studio_inventory_movements_unit_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "unit_id",
+    "foreign_table_name": "studio_measurement_units",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "studio_inventory_movements_variant_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "variant_id",
+    "foreign_table_name": "studio_material_variants",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_material_media",
+    "constraint_name": "studio_material_media_material_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "material_id",
+    "foreign_table_name": "studio_materials",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_material_media",
+    "constraint_name": "studio_material_media_media_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "media_id",
+    "foreign_table_name": "studio_media",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_material_variants",
+    "constraint_name": "studio_material_variants_material_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "material_id",
+    "foreign_table_name": "studio_materials",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_materials",
+    "constraint_name": "studio_materials_base_unit_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "base_unit_id",
+    "foreign_table_name": "studio_measurement_units",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_materials",
+    "constraint_name": "studio_materials_material_type_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "material_type_id",
+    "foreign_table_name": "studio_material_types",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_measurement_units",
+    "constraint_name": "studio_measurement_units_base_unit_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "base_unit_id",
+    "foreign_table_name": "studio_measurement_units",
+    "foreign_column_name": "id",
+    "delete_rule": "SET NULL"
+  },
+  {
+    "table_name": "studio_media",
+    "constraint_name": "studio_media_media_type_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "media_type_id",
+    "foreign_table_name": "media_types",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "studio_order_snapshot_materials_construction_method_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "construction_method_id",
+    "foreign_table_name": "studio_construction_methods",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "studio_order_snapshot_materials_order_snapshot_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "order_snapshot_id",
+    "foreign_table_name": "studio_order_snapshots",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "studio_order_snapshot_materials_unit_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "unit_id",
+    "foreign_table_name": "studio_measurement_units",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "studio_order_snapshot_materials_variant_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "variant_id",
+    "foreign_table_name": "studio_material_variants",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_order_snapshots",
+    "constraint_name": "studio_order_snapshots_customer_design_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "customer_design_id",
+    "foreign_table_name": "studio_customer_designs",
+    "foreign_column_name": "id",
+    "delete_rule": "SET NULL"
+  },
+  {
+    "table_name": "studio_order_snapshots",
+    "constraint_name": "studio_order_snapshots_order_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "order_id",
+    "foreign_table_name": "orders",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_pricing_charges",
+    "constraint_name": "studio_pricing_charges_behavior_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "behavior_id",
+    "foreign_table_name": "pricing_charge_behaviors",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_pricing_rule_charges",
+    "constraint_name": "studio_pricing_rule_charges_charge_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "charge_id",
+    "foreign_table_name": "studio_pricing_charges",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_pricing_rule_charges",
+    "constraint_name": "studio_pricing_rule_charges_pricing_rule_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "pricing_rule_id",
+    "foreign_table_name": "studio_pricing_rules",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_pricing_rule_conditions",
+    "constraint_name": "studio_pricing_rule_conditions_material_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "material_id",
+    "foreign_table_name": "studio_materials",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_pricing_rule_conditions",
+    "constraint_name": "studio_pricing_rule_conditions_pricing_rule_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "pricing_rule_id",
+    "foreign_table_name": "studio_pricing_rules",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "constraint_name": "studio_pricing_rules_behavior_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "behavior_id",
+    "foreign_table_name": "pricing_rule_behaviors",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "constraint_name": "studio_pricing_rules_scope_type_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "scope_type_id",
+    "foreign_table_name": "pricing_scope_types",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "studio_reservation_items_reservation_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "reservation_id",
+    "foreign_table_name": "studio_reservations",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "studio_reservation_items_unit_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "unit_id",
+    "foreign_table_name": "studio_measurement_units",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "studio_reservation_items_variant_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "variant_id",
+    "foreign_table_name": "studio_material_variants",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_reservations",
+    "constraint_name": "studio_reservations_customer_design_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "customer_design_id",
+    "foreign_table_name": "studio_customer_designs",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_reservations",
+    "constraint_name": "studio_reservations_order_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "order_id",
+    "foreign_table_name": "orders",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_reservations",
+    "constraint_name": "studio_reservations_user_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "user_id",
+    "foreign_table_name": "users",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_variant_inventory",
+    "constraint_name": "studio_variant_inventory_unit_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "unit_id",
+    "foreign_table_name": "studio_measurement_units",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  },
+  {
+    "table_name": "studio_variant_inventory",
+    "constraint_name": "studio_variant_inventory_variant_id_fkey",
+    "constraint_type": "FOREIGN KEY",
+    "column_name": "variant_id",
+    "foreign_table_name": "studio_material_variants",
+    "foreign_column_name": "id",
+    "delete_rule": "RESTRICT"
+  }
+]
+
+================================================================================
+12. Check Constraints
+================================================================================
+[
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "2200_19496_10_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "2200_19496_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "2200_19496_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "base_design_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "2200_19496_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "construction_method_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "2200_19496_4_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "variant_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "2200_19496_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "required_quantity IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "2200_19496_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "unit_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "2200_19496_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_primary_method IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "2200_19496_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "position_order IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "2200_19496_9_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_design_components",
+    "constraint_name": "chk_base_component_quantity_positive",
+    "constraint_type": "CHECK",
+    "check_clause": "(required_quantity > (0)::numeric)"
+  },
+  {
+    "table_name": "studio_base_designs",
+    "constraint_name": "2200_19481_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_designs",
+    "constraint_name": "2200_19481_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "design_code IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_designs",
+    "constraint_name": "2200_19481_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "design_name IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_designs",
+    "constraint_name": "2200_19481_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "additional_base_charge IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_designs",
+    "constraint_name": "2200_19481_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_active IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_designs",
+    "constraint_name": "2200_19481_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_designs",
+    "constraint_name": "2200_19481_9_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_base_designs",
+    "constraint_name": "chk_base_design_charges_non_negative",
+    "constraint_type": "CHECK",
+    "check_clause": "((additional_base_charge >= (0)::numeric) AND ((base_price_override IS NULL) OR (base_price_override >= (0)::numeric)))"
+  },
+  {
+    "table_name": "studio_compatibility_rule_materials",
+    "constraint_name": "2200_19664_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_compatibility_rule_materials",
+    "constraint_name": "2200_19664_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "compatibility_rule_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_compatibility_rule_materials",
+    "constraint_name": "2200_19664_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "material_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_compatibility_rule_materials",
+    "constraint_name": "2200_19664_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_compatibility_rule_materials",
+    "constraint_name": "2200_19664_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_compatibility_rules",
+    "constraint_name": "2200_19641_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_compatibility_rules",
+    "constraint_name": "2200_19641_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "rule_code IS NOT NULL"
+  },
+  {
+    "table_name": "studio_compatibility_rules",
+    "constraint_name": "2200_19641_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "rule_name IS NOT NULL"
+  },
+  {
+    "table_name": "studio_compatibility_rules",
+    "constraint_name": "2200_19641_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "behavior_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_compatibility_rules",
+    "constraint_name": "2200_19641_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "priority IS NOT NULL"
+  },
+  {
+    "table_name": "studio_compatibility_rules",
+    "constraint_name": "2200_19641_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_active IS NOT NULL"
+  },
+  {
+    "table_name": "studio_compatibility_rules",
+    "constraint_name": "2200_19641_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_compatibility_rules",
+    "constraint_name": "2200_19641_9_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_compatibility_rules",
+    "constraint_name": "chk_compatibility_rule_priority",
+    "constraint_type": "CHECK",
+    "check_clause": "(priority >= 0)"
+  },
+  {
+    "table_name": "studio_component_roles",
+    "constraint_name": "2200_19243_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_component_roles",
+    "constraint_name": "2200_19243_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "role_code IS NOT NULL"
+  },
+  {
+    "table_name": "studio_component_roles",
+    "constraint_name": "2200_19243_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "role_name IS NOT NULL"
+  },
+  {
+    "table_name": "studio_component_roles",
+    "constraint_name": "2200_19243_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_active IS NOT NULL"
+  },
+  {
+    "table_name": "studio_component_roles",
+    "constraint_name": "2200_19243_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_component_roles",
+    "constraint_name": "2200_19243_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "2200_19447_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "2200_19447_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "construction_method_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "2200_19447_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "material_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "2200_19447_4_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "required_quantity IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "2200_19447_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "unit_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "2200_19447_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_optional IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "2200_19447_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "position_order IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "2200_19447_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "2200_19447_9_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "chk_required_quantity_positive",
+    "constraint_type": "CHECK",
+    "check_clause": "(required_quantity > (0)::numeric)"
+  },
+  {
+    "table_name": "studio_construction_methods",
+    "constraint_name": "2200_19426_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_methods",
+    "constraint_name": "2200_19426_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "method_code IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_methods",
+    "constraint_name": "2200_19426_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "method_name IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_methods",
+    "constraint_name": "2200_19426_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "component_role_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_methods",
+    "constraint_name": "2200_19426_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "internal_labour_cost IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_methods",
+    "constraint_name": "2200_19426_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_active IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_methods",
+    "constraint_name": "2200_19426_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_construction_methods",
+    "constraint_name": "2200_19426_9_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "2200_19712_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "2200_19712_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "customer_design_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "2200_19712_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "construction_method_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "2200_19712_4_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "variant_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "2200_19712_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "quantity IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "2200_19712_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "position_order IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "2200_19712_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "2200_19712_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "chk_customer_material_position_order",
+    "constraint_type": "CHECK",
+    "check_clause": "(position_order >= 0)"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "chk_customer_material_quantity_positive",
+    "constraint_type": "CHECK",
+    "check_clause": "(quantity > (0)::numeric)"
+  },
+  {
+    "table_name": "studio_customer_designs",
+    "constraint_name": "2200_19688_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_designs",
+    "constraint_name": "2200_19688_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "user_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_designs",
+    "constraint_name": "2200_19688_4_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "design_name IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_designs",
+    "constraint_name": "2200_19688_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "calculated_price IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_designs",
+    "constraint_name": "2200_19688_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_designs",
+    "constraint_name": "2200_19688_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_customer_designs",
+    "constraint_name": "chk_customer_design_calculated_price",
+    "constraint_type": "CHECK",
+    "check_clause": "(calculated_price >= (0)::numeric)"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "2200_19880_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "2200_19880_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "media_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "2200_19880_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "display_order IS NOT NULL"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "2200_19880_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "2200_19880_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "chk_design_media_display_order",
+    "constraint_type": "CHECK",
+    "check_clause": "(display_order >= 0)"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "chk_design_media_reference_present",
+    "constraint_type": "CHECK",
+    "check_clause": "(((base_design_id IS NOT NULL) AND (customer_design_id IS NULL)) OR ((base_design_id IS NULL) AND (customer_design_id IS NOT NULL)))"
+  },
+  {
+    "table_name": "studio_design_rules_v2",
+    "constraint_name": "2200_19152_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_design_rules_v2",
+    "constraint_name": "2200_19152_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "name IS NOT NULL"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "2200_19916_10_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "quantity_change IS NOT NULL"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "2200_19916_11_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "balance_before IS NOT NULL"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "2200_19916_12_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "balance_after IS NOT NULL"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "2200_19916_16_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "2200_19916_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "2200_19916_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "operation_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "2200_19916_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "sequence_number IS NOT NULL"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "2200_19916_4_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "movement_key IS NOT NULL"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "2200_19916_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "variant_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "2200_19916_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "unit_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "2200_19916_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "movement_type IS NOT NULL"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "2200_19916_9_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "balance_type IS NOT NULL"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "chk_balance_consistency",
+    "constraint_type": "CHECK",
+    "check_clause": "(balance_after = (balance_before + quantity_change))"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "chk_inventory_movement_sequence",
+    "constraint_type": "CHECK",
+    "check_clause": "(sequence_number >= 0)"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "chk_movement_balance_after",
+    "constraint_type": "CHECK",
+    "check_clause": "(balance_after >= (0)::numeric)"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "chk_movement_balance_before",
+    "constraint_type": "CHECK",
+    "check_clause": "(balance_before >= (0)::numeric)"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "chk_movement_balance_type",
+    "constraint_type": "CHECK",
+    "check_clause": "((balance_type)::text = ANY ((ARRAY['on_hand'::character varying, 'reserved'::character varying])::text[]))"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "chk_movement_balance_type_consistency",
+    "constraint_type": "CHECK",
+    "check_clause": "((((movement_type)::text = ANY ((ARRAY['reserve'::character varying, 'release'::character varying])::text[])) AND ((balance_type)::text = 'reserved'::text)) OR (((movement_type)::text = ANY ((ARRAY['restock'::character varying, 'consume'::character varying, 'adjustment'::character varying, 'return'::character varying])::text[])) AND ((balance_type)::text = 'on_hand'::text)))"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "chk_movement_quantity_nonzero",
+    "constraint_type": "CHECK",
+    "check_clause": "(quantity_change <> (0)::numeric)"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "chk_movement_type_valid",
+    "constraint_type": "CHECK",
+    "check_clause": "((movement_type)::text = ANY ((ARRAY['restock'::character varying, 'reserve'::character varying, 'release'::character varying, 'consume'::character varying, 'adjustment'::character varying, 'return'::character varying])::text[]))"
+  },
+  {
+    "table_name": "studio_material_media",
+    "constraint_name": "2200_19856_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_media",
+    "constraint_name": "2200_19856_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "media_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_media",
+    "constraint_name": "2200_19856_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "material_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_media",
+    "constraint_name": "2200_19856_4_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "display_order IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_media",
+    "constraint_name": "2200_19856_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_media",
+    "constraint_name": "2200_19856_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_media",
+    "constraint_name": "chk_material_media_display_order",
+    "constraint_type": "CHECK",
+    "check_clause": "(display_order >= 0)"
+  },
+  {
+    "table_name": "studio_material_types",
+    "constraint_name": "2200_19210_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_types",
+    "constraint_name": "2200_19210_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "type_code IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_types",
+    "constraint_name": "2200_19210_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "type_name IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_types",
+    "constraint_name": "2200_19210_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_active IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_types",
+    "constraint_name": "2200_19210_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_types",
+    "constraint_name": "2200_19210_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_variants",
+    "constraint_name": "2200_19376_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_variants",
+    "constraint_name": "2200_19376_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "material_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_variants",
+    "constraint_name": "2200_19376_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "selling_rate_modifier IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_variants",
+    "constraint_name": "2200_19376_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_active IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_variants",
+    "constraint_name": "2200_19376_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_material_variants",
+    "constraint_name": "2200_19376_9_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_materials",
+    "constraint_name": "2200_19349_10_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "base_unit_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_materials",
+    "constraint_name": "2200_19349_11_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_active IS NOT NULL"
+  },
+  {
+    "table_name": "studio_materials",
+    "constraint_name": "2200_19349_12_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_materials",
+    "constraint_name": "2200_19349_13_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_materials",
+    "constraint_name": "2200_19349_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_materials",
+    "constraint_name": "2200_19349_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "material_type_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_materials",
+    "constraint_name": "2200_19349_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "material_code IS NOT NULL"
+  },
+  {
+    "table_name": "studio_materials",
+    "constraint_name": "2200_19349_4_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "material_name IS NOT NULL"
+  },
+  {
+    "table_name": "studio_materials",
+    "constraint_name": "2200_19349_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "base_selling_rate IS NOT NULL"
+  },
+  {
+    "table_name": "studio_measurement_units",
+    "constraint_name": "2200_19224_10_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_measurement_units",
+    "constraint_name": "2200_19224_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_measurement_units",
+    "constraint_name": "2200_19224_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "unit_code IS NOT NULL"
+  },
+  {
+    "table_name": "studio_measurement_units",
+    "constraint_name": "2200_19224_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "unit_name IS NOT NULL"
+  },
+  {
+    "table_name": "studio_measurement_units",
+    "constraint_name": "2200_19224_4_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "unit_type IS NOT NULL"
+  },
+  {
+    "table_name": "studio_measurement_units",
+    "constraint_name": "2200_19224_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "conversion_factor IS NOT NULL"
+  },
+  {
+    "table_name": "studio_measurement_units",
+    "constraint_name": "2200_19224_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "decimal_precision IS NOT NULL"
+  },
+  {
+    "table_name": "studio_measurement_units",
+    "constraint_name": "2200_19224_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_active IS NOT NULL"
+  },
+  {
+    "table_name": "studio_measurement_units",
+    "constraint_name": "2200_19224_9_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_media",
+    "constraint_name": "2200_19835_10_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_media",
+    "constraint_name": "2200_19835_11_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_media",
+    "constraint_name": "2200_19835_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_media",
+    "constraint_name": "2200_19835_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "media_type_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_media",
+    "constraint_name": "2200_19835_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "storage_path IS NOT NULL"
+  },
+  {
+    "table_name": "studio_media",
+    "constraint_name": "2200_19835_9_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_primary IS NOT NULL"
+  },
+  {
+    "table_name": "studio_media",
+    "constraint_name": "chk_media_file_size",
+    "constraint_type": "CHECK",
+    "check_clause": "((file_size_bytes IS NULL) OR (file_size_bytes >= 0))"
+  },
+  {
+    "table_name": "studio_media",
+    "constraint_name": "chk_media_height",
+    "constraint_type": "CHECK",
+    "check_clause": "((height IS NULL) OR (height > 0))"
+  },
+  {
+    "table_name": "studio_media",
+    "constraint_name": "chk_media_width",
+    "constraint_type": "CHECK",
+    "check_clause": "((width IS NULL) OR (width > 0))"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "2200_19981_10_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "2200_19981_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "2200_19981_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "order_snapshot_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "2200_19981_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "variant_snapshot IS NOT NULL"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "2200_19981_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "quantity IS NOT NULL"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "2200_19981_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "unit_price IS NOT NULL"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "2200_19981_9_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "position_order IS NOT NULL"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "chk_snapshot_material_position",
+    "constraint_type": "CHECK",
+    "check_clause": "(position_order >= 0)"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "chk_snapshot_material_quantity",
+    "constraint_type": "CHECK",
+    "check_clause": "(quantity > (0)::numeric)"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "constraint_name": "chk_snapshot_material_unit_price",
+    "constraint_type": "CHECK",
+    "check_clause": "(unit_price >= (0)::numeric)"
+  },
+  {
+    "table_name": "studio_order_snapshots",
+    "constraint_name": "2200_19958_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_order_snapshots",
+    "constraint_name": "2200_19958_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "order_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_order_snapshots",
+    "constraint_name": "2200_19958_4_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "design_name IS NOT NULL"
+  },
+  {
+    "table_name": "studio_order_snapshots",
+    "constraint_name": "2200_19958_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "calculated_price IS NOT NULL"
+  },
+  {
+    "table_name": "studio_order_snapshots",
+    "constraint_name": "2200_19958_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_order_snapshots",
+    "constraint_name": "chk_order_snapshot_calculated_price",
+    "constraint_type": "CHECK",
+    "check_clause": "(calculated_price >= (0)::numeric)"
+  },
+  {
+    "table_name": "studio_pricing_charges",
+    "constraint_name": "2200_19588_10_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_charges",
+    "constraint_name": "2200_19588_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_charges",
+    "constraint_name": "2200_19588_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "charge_code IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_charges",
+    "constraint_name": "2200_19588_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "charge_name IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_charges",
+    "constraint_name": "2200_19588_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "behavior_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_charges",
+    "constraint_name": "2200_19588_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "charge_value IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_charges",
+    "constraint_name": "2200_19588_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_taxable IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_charges",
+    "constraint_name": "2200_19588_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_active IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_charges",
+    "constraint_name": "2200_19588_9_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_charges",
+    "constraint_name": "chk_pricing_charge_value_non_negative",
+    "constraint_type": "CHECK",
+    "check_clause": "(charge_value >= (0)::numeric)"
+  },
+  {
+    "table_name": "studio_pricing_rule_charges",
+    "constraint_name": "2200_19611_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rule_charges",
+    "constraint_name": "2200_19611_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "pricing_rule_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rule_charges",
+    "constraint_name": "2200_19611_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "charge_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rule_charges",
+    "constraint_name": "2200_19611_4_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rule_charges",
+    "constraint_name": "2200_19611_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rule_conditions",
+    "constraint_name": "2200_19566_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rule_conditions",
+    "constraint_name": "2200_19566_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "pricing_rule_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rule_conditions",
+    "constraint_name": "2200_19566_4_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "condition_type IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rule_conditions",
+    "constraint_name": "2200_19566_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "condition_value IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rule_conditions",
+    "constraint_name": "2200_19566_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rule_conditions",
+    "constraint_name": "2200_19566_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "constraint_name": "2200_19537_10_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "constraint_name": "2200_19537_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "constraint_name": "2200_19537_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "rule_code IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "constraint_name": "2200_19537_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "rule_name IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "constraint_name": "2200_19537_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "behavior_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "constraint_name": "2200_19537_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "scope_type_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "constraint_name": "2200_19537_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "priority IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "constraint_name": "2200_19537_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "is_active IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "constraint_name": "2200_19537_9_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "constraint_name": "chk_pricing_rule_priority_non_negative",
+    "constraint_type": "CHECK",
+    "check_clause": "(priority >= 0)"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "2200_19800_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "2200_19800_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "reservation_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "2200_19800_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "variant_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "2200_19800_4_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "unit_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "2200_19800_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "quantity IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "2200_19800_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "item_status IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "2200_19800_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "2200_19800_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "chk_reservation_item_quantity",
+    "constraint_type": "CHECK",
+    "check_clause": "(quantity > (0)::numeric)"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "chk_reservation_item_status",
+    "constraint_type": "CHECK",
+    "check_clause": "((item_status)::text = ANY ((ARRAY['reserved'::character varying, 'allocated'::character varying, 'released'::character varying, 'consumed'::character varying])::text[]))"
+  },
+  {
+    "table_name": "studio_reservations",
+    "constraint_name": "2200_19768_10_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservations",
+    "constraint_name": "2200_19768_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservations",
+    "constraint_name": "2200_19768_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "user_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservations",
+    "constraint_name": "2200_19768_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "customer_design_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservations",
+    "constraint_name": "2200_19768_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "reservation_type IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservations",
+    "constraint_name": "2200_19768_6_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "reservation_status IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservations",
+    "constraint_name": "2200_19768_9_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_reservations",
+    "constraint_name": "chk_reservation_status",
+    "constraint_type": "CHECK",
+    "check_clause": "((reservation_status)::text = ANY ((ARRAY['reserved'::character varying, 'allocated'::character varying, 'released'::character varying, 'consumed'::character varying, 'expired'::character varying])::text[]))"
+  },
+  {
+    "table_name": "studio_reservations",
+    "constraint_name": "chk_reservation_type",
+    "constraint_type": "CHECK",
+    "check_clause": "((reservation_type)::text = ANY ((ARRAY['checkout'::character varying, 'order'::character varying])::text[]))"
+  },
+  {
+    "table_name": "studio_variant_inventory",
+    "constraint_name": "2200_19398_1_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_variant_inventory",
+    "constraint_name": "2200_19398_2_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "variant_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_variant_inventory",
+    "constraint_name": "2200_19398_3_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "unit_id IS NOT NULL"
+  },
+  {
+    "table_name": "studio_variant_inventory",
+    "constraint_name": "2200_19398_4_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "on_hand_quantity IS NOT NULL"
+  },
+  {
+    "table_name": "studio_variant_inventory",
+    "constraint_name": "2200_19398_5_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "reserved_quantity IS NOT NULL"
+  },
+  {
+    "table_name": "studio_variant_inventory",
+    "constraint_name": "2200_19398_7_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "created_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_variant_inventory",
+    "constraint_name": "2200_19398_8_not_null",
+    "constraint_type": "CHECK",
+    "check_clause": "updated_at IS NOT NULL"
+  },
+  {
+    "table_name": "studio_variant_inventory",
+    "constraint_name": "chk_inventory_quantities_valid",
+    "constraint_type": "CHECK",
+    "check_clause": "((on_hand_quantity >= (0)::numeric) AND (reserved_quantity >= (0)::numeric) AND (reserved_quantity <= on_hand_quantity))"
+  }
+]
+
+================================================================================
+13. Unique Constraints
+================================================================================
+[
+  {
+    "table_name": "studio_base_designs",
+    "constraint_name": "studio_base_designs_design_code_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "design_code"
+  },
+  {
+    "table_name": "studio_compatibility_rule_materials",
+    "constraint_name": "studio_compatibility_rule_mat_compatibility_rule_id_materia_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "compatibility_rule_id"
+  },
+  {
+    "table_name": "studio_compatibility_rule_materials",
+    "constraint_name": "studio_compatibility_rule_mat_compatibility_rule_id_materia_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "material_id"
+  },
+  {
+    "table_name": "studio_compatibility_rules",
+    "constraint_name": "studio_compatibility_rules_rule_code_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "rule_code"
+  },
+  {
+    "table_name": "studio_component_roles",
+    "constraint_name": "studio_component_roles_role_code_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "role_code"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "studio_construction_materials_construction_method_id_materi_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "construction_method_id"
+  },
+  {
+    "table_name": "studio_construction_materials",
+    "constraint_name": "studio_construction_materials_construction_method_id_materi_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "material_id"
+  },
+  {
+    "table_name": "studio_construction_methods",
+    "constraint_name": "studio_construction_methods_method_code_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "method_code"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "studio_customer_design_materi_customer_design_id_constructi_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "construction_method_id"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "studio_customer_design_materi_customer_design_id_constructi_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "variant_id"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "constraint_name": "studio_customer_design_materi_customer_design_id_constructi_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "customer_design_id"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "studio_design_media_media_id_base_design_id_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "media_id"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "studio_design_media_media_id_base_design_id_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "base_design_id"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "studio_design_media_media_id_customer_design_id_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "media_id"
+  },
+  {
+    "table_name": "studio_design_media",
+    "constraint_name": "studio_design_media_media_id_customer_design_id_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "customer_design_id"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "studio_inventory_movements_movement_key_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "movement_key"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "uq_inventory_movement_operation_sequence",
+    "constraint_type": "UNIQUE",
+    "column_name": "sequence_number"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "constraint_name": "uq_inventory_movement_operation_sequence",
+    "constraint_type": "UNIQUE",
+    "column_name": "operation_id"
+  },
+  {
+    "table_name": "studio_material_media",
+    "constraint_name": "studio_material_media_media_id_material_id_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "media_id"
+  },
+  {
+    "table_name": "studio_material_media",
+    "constraint_name": "studio_material_media_media_id_material_id_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "material_id"
+  },
+  {
+    "table_name": "studio_material_types",
+    "constraint_name": "studio_material_types_type_code_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "type_code"
+  },
+  {
+    "table_name": "studio_material_variants",
+    "constraint_name": "studio_material_variants_variant_sku_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "variant_sku"
+  },
+  {
+    "table_name": "studio_materials",
+    "constraint_name": "studio_materials_material_code_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "material_code"
+  },
+  {
+    "table_name": "studio_measurement_units",
+    "constraint_name": "studio_measurement_units_unit_code_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "unit_code"
+  },
+  {
+    "table_name": "studio_pricing_charges",
+    "constraint_name": "studio_pricing_charges_charge_code_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "charge_code"
+  },
+  {
+    "table_name": "studio_pricing_rule_charges",
+    "constraint_name": "studio_pricing_rule_charges_pricing_rule_id_charge_id_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "pricing_rule_id"
+  },
+  {
+    "table_name": "studio_pricing_rule_charges",
+    "constraint_name": "studio_pricing_rule_charges_pricing_rule_id_charge_id_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "charge_id"
+  },
+  {
+    "table_name": "studio_pricing_rules",
+    "constraint_name": "studio_pricing_rules_rule_code_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "rule_code"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "studio_reservation_items_reservation_id_variant_id_unit_id_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "unit_id"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "studio_reservation_items_reservation_id_variant_id_unit_id_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "reservation_id"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "constraint_name": "studio_reservation_items_reservation_id_variant_id_unit_id_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "variant_id"
+  },
+  {
+    "table_name": "studio_variant_inventory",
+    "constraint_name": "studio_variant_inventory_variant_id_unit_id_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "variant_id"
+  },
+  {
+    "table_name": "studio_variant_inventory",
+    "constraint_name": "studio_variant_inventory_variant_id_unit_id_key",
+    "constraint_type": "UNIQUE",
+    "column_name": "unit_id"
+  }
+]
+
+================================================================================
+14. Indexes
+================================================================================
+[
+  {
+    "schemaname": "public",
+    "tablename": "studio_base_design_components",
+    "indexname": "idx_base_components_design",
+    "indexdef": "CREATE INDEX idx_base_components_design ON public.studio_base_design_components USING btree (base_design_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_base_design_components",
+    "indexname": "idx_base_components_method",
+    "indexdef": "CREATE INDEX idx_base_components_method ON public.studio_base_design_components USING btree (construction_method_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_base_design_components",
+    "indexname": "idx_base_components_unit",
+    "indexdef": "CREATE INDEX idx_base_components_unit ON public.studio_base_design_components USING btree (unit_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_base_design_components",
+    "indexname": "idx_base_components_variant",
+    "indexdef": "CREATE INDEX idx_base_components_variant ON public.studio_base_design_components USING btree (variant_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_base_design_components",
+    "indexname": "idx_base_design_single_primary_method",
+    "indexdef": "CREATE UNIQUE INDEX idx_base_design_single_primary_method ON public.studio_base_design_components USING btree (base_design_id) WHERE (is_primary_method = true)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_base_design_components",
+    "indexname": "studio_base_design_components_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_base_design_components_pkey ON public.studio_base_design_components USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_base_designs",
+    "indexname": "idx_base_designs_active",
+    "indexdef": "CREATE INDEX idx_base_designs_active ON public.studio_base_designs USING btree (is_active)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_base_designs",
+    "indexname": "studio_base_designs_design_code_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_base_designs_design_code_key ON public.studio_base_designs USING btree (design_code)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_base_designs",
+    "indexname": "studio_base_designs_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_base_designs_pkey ON public.studio_base_designs USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_compatibility_rule_materials",
+    "indexname": "idx_compatibility_materials_material",
+    "indexdef": "CREATE INDEX idx_compatibility_materials_material ON public.studio_compatibility_rule_materials USING btree (material_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_compatibility_rule_materials",
+    "indexname": "idx_compatibility_materials_rule",
+    "indexdef": "CREATE INDEX idx_compatibility_materials_rule ON public.studio_compatibility_rule_materials USING btree (compatibility_rule_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_compatibility_rule_materials",
+    "indexname": "studio_compatibility_rule_mat_compatibility_rule_id_materia_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_compatibility_rule_mat_compatibility_rule_id_materia_key ON public.studio_compatibility_rule_materials USING btree (compatibility_rule_id, material_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_compatibility_rule_materials",
+    "indexname": "studio_compatibility_rule_materials_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_compatibility_rule_materials_pkey ON public.studio_compatibility_rule_materials USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_compatibility_rules",
+    "indexname": "idx_compatibility_rules_active",
+    "indexdef": "CREATE INDEX idx_compatibility_rules_active ON public.studio_compatibility_rules USING btree (is_active)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_compatibility_rules",
+    "indexname": "idx_compatibility_rules_behavior",
+    "indexdef": "CREATE INDEX idx_compatibility_rules_behavior ON public.studio_compatibility_rules USING btree (behavior_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_compatibility_rules",
+    "indexname": "idx_compatibility_rules_priority",
+    "indexdef": "CREATE INDEX idx_compatibility_rules_priority ON public.studio_compatibility_rules USING btree (priority)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_compatibility_rules",
+    "indexname": "studio_compatibility_rules_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_compatibility_rules_pkey ON public.studio_compatibility_rules USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_compatibility_rules",
+    "indexname": "studio_compatibility_rules_rule_code_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_compatibility_rules_rule_code_key ON public.studio_compatibility_rules USING btree (rule_code)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_component_roles",
+    "indexname": "idx_component_roles_active",
+    "indexdef": "CREATE INDEX idx_component_roles_active ON public.studio_component_roles USING btree (is_active)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_component_roles",
+    "indexname": "studio_component_roles_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_component_roles_pkey ON public.studio_component_roles USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_component_roles",
+    "indexname": "studio_component_roles_role_code_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_component_roles_role_code_key ON public.studio_component_roles USING btree (role_code)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_construction_materials",
+    "indexname": "idx_construction_materials_material",
+    "indexdef": "CREATE INDEX idx_construction_materials_material ON public.studio_construction_materials USING btree (material_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_construction_materials",
+    "indexname": "idx_construction_materials_method",
+    "indexdef": "CREATE INDEX idx_construction_materials_method ON public.studio_construction_materials USING btree (construction_method_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_construction_materials",
+    "indexname": "idx_construction_materials_unit",
+    "indexdef": "CREATE INDEX idx_construction_materials_unit ON public.studio_construction_materials USING btree (unit_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_construction_materials",
+    "indexname": "studio_construction_materials_construction_method_id_materi_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_construction_materials_construction_method_id_materi_key ON public.studio_construction_materials USING btree (construction_method_id, material_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_construction_materials",
+    "indexname": "studio_construction_materials_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_construction_materials_pkey ON public.studio_construction_materials USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_construction_methods",
+    "indexname": "idx_construction_active",
+    "indexdef": "CREATE INDEX idx_construction_active ON public.studio_construction_methods USING btree (is_active)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_construction_methods",
+    "indexname": "idx_construction_role",
+    "indexdef": "CREATE INDEX idx_construction_role ON public.studio_construction_methods USING btree (component_role_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_construction_methods",
+    "indexname": "studio_construction_methods_method_code_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_construction_methods_method_code_key ON public.studio_construction_methods USING btree (method_code)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_construction_methods",
+    "indexname": "studio_construction_methods_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_construction_methods_pkey ON public.studio_construction_methods USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_customer_design_materials",
+    "indexname": "idx_customer_materials_design",
+    "indexdef": "CREATE INDEX idx_customer_materials_design ON public.studio_customer_design_materials USING btree (customer_design_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_customer_design_materials",
+    "indexname": "idx_customer_materials_method",
+    "indexdef": "CREATE INDEX idx_customer_materials_method ON public.studio_customer_design_materials USING btree (construction_method_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_customer_design_materials",
+    "indexname": "idx_customer_materials_variant",
+    "indexdef": "CREATE INDEX idx_customer_materials_variant ON public.studio_customer_design_materials USING btree (variant_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_customer_design_materials",
+    "indexname": "studio_customer_design_materi_customer_design_id_constructi_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_customer_design_materi_customer_design_id_constructi_key ON public.studio_customer_design_materials USING btree (customer_design_id, construction_method_id, variant_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_customer_design_materials",
+    "indexname": "studio_customer_design_materials_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_customer_design_materials_pkey ON public.studio_customer_design_materials USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_customer_designs",
+    "indexname": "idx_customer_designs_base",
+    "indexdef": "CREATE INDEX idx_customer_designs_base ON public.studio_customer_designs USING btree (base_design_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_customer_designs",
+    "indexname": "idx_customer_designs_user",
+    "indexdef": "CREATE INDEX idx_customer_designs_user ON public.studio_customer_designs USING btree (user_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_customer_designs",
+    "indexname": "studio_customer_designs_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_customer_designs_pkey ON public.studio_customer_designs USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_design_media",
+    "indexname": "idx_design_media_base",
+    "indexdef": "CREATE INDEX idx_design_media_base ON public.studio_design_media USING btree (base_design_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_design_media",
+    "indexname": "idx_design_media_customer",
+    "indexdef": "CREATE INDEX idx_design_media_customer ON public.studio_design_media USING btree (customer_design_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_design_media",
+    "indexname": "idx_design_media_media",
+    "indexdef": "CREATE INDEX idx_design_media_media ON public.studio_design_media USING btree (media_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_design_media",
+    "indexname": "studio_design_media_media_id_base_design_id_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_design_media_media_id_base_design_id_key ON public.studio_design_media USING btree (media_id, base_design_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_design_media",
+    "indexname": "studio_design_media_media_id_customer_design_id_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_design_media_media_id_customer_design_id_key ON public.studio_design_media USING btree (media_id, customer_design_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_design_media",
+    "indexname": "studio_design_media_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_design_media_pkey ON public.studio_design_media USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_design_rules_v2",
+    "indexname": "idx_design_rules_v2_base",
+    "indexdef": "CREATE INDEX idx_design_rules_v2_base ON public.studio_design_rules_v2 USING btree (base_design_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_design_rules_v2",
+    "indexname": "idx_design_rules_v2_category",
+    "indexdef": "CREATE INDEX idx_design_rules_v2_category ON public.studio_design_rules_v2 USING btree (category_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_design_rules_v2",
+    "indexname": "studio_design_rules_v2_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_design_rules_v2_pkey ON public.studio_design_rules_v2 USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_inventory_movements",
+    "indexname": "idx_inventory_movements_created",
+    "indexdef": "CREATE INDEX idx_inventory_movements_created ON public.studio_inventory_movements USING btree (created_at DESC)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_inventory_movements",
+    "indexname": "idx_inventory_movements_operation",
+    "indexdef": "CREATE INDEX idx_inventory_movements_operation ON public.studio_inventory_movements USING btree (operation_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_inventory_movements",
+    "indexname": "idx_inventory_movements_reservation",
+    "indexdef": "CREATE INDEX idx_inventory_movements_reservation ON public.studio_inventory_movements USING btree (reservation_item_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_inventory_movements",
+    "indexname": "idx_inventory_movements_type",
+    "indexdef": "CREATE INDEX idx_inventory_movements_type ON public.studio_inventory_movements USING btree (movement_type)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_inventory_movements",
+    "indexname": "idx_inventory_movements_unit",
+    "indexdef": "CREATE INDEX idx_inventory_movements_unit ON public.studio_inventory_movements USING btree (unit_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_inventory_movements",
+    "indexname": "idx_inventory_movements_variant",
+    "indexdef": "CREATE INDEX idx_inventory_movements_variant ON public.studio_inventory_movements USING btree (variant_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_inventory_movements",
+    "indexname": "studio_inventory_movements_movement_key_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_inventory_movements_movement_key_key ON public.studio_inventory_movements USING btree (movement_key)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_inventory_movements",
+    "indexname": "studio_inventory_movements_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_inventory_movements_pkey ON public.studio_inventory_movements USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_inventory_movements",
+    "indexname": "uq_inventory_movement_operation_sequence",
+    "indexdef": "CREATE UNIQUE INDEX uq_inventory_movement_operation_sequence ON public.studio_inventory_movements USING btree (operation_id, sequence_number)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_material_media",
+    "indexname": "idx_material_media_material",
+    "indexdef": "CREATE INDEX idx_material_media_material ON public.studio_material_media USING btree (material_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_material_media",
+    "indexname": "idx_material_media_media",
+    "indexdef": "CREATE INDEX idx_material_media_media ON public.studio_material_media USING btree (media_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_material_media",
+    "indexname": "studio_material_media_media_id_material_id_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_material_media_media_id_material_id_key ON public.studio_material_media USING btree (media_id, material_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_material_media",
+    "indexname": "studio_material_media_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_material_media_pkey ON public.studio_material_media USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_material_types",
+    "indexname": "idx_material_types_active",
+    "indexdef": "CREATE INDEX idx_material_types_active ON public.studio_material_types USING btree (is_active)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_material_types",
+    "indexname": "studio_material_types_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_material_types_pkey ON public.studio_material_types USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_material_types",
+    "indexname": "studio_material_types_type_code_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_material_types_type_code_key ON public.studio_material_types USING btree (type_code)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_material_variants",
+    "indexname": "idx_variants_active",
+    "indexdef": "CREATE INDEX idx_variants_active ON public.studio_material_variants USING btree (is_active)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_material_variants",
+    "indexname": "idx_variants_material",
+    "indexdef": "CREATE INDEX idx_variants_material ON public.studio_material_variants USING btree (material_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_material_variants",
+    "indexname": "idx_variants_sku",
+    "indexdef": "CREATE INDEX idx_variants_sku ON public.studio_material_variants USING btree (variant_sku) WHERE (variant_sku IS NOT NULL)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_material_variants",
+    "indexname": "studio_material_variants_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_material_variants_pkey ON public.studio_material_variants USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_material_variants",
+    "indexname": "studio_material_variants_variant_sku_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_material_variants_variant_sku_key ON public.studio_material_variants USING btree (variant_sku)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_materials",
+    "indexname": "idx_materials_active",
+    "indexdef": "CREATE INDEX idx_materials_active ON public.studio_materials USING btree (is_active)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_materials",
+    "indexname": "idx_materials_type",
+    "indexdef": "CREATE INDEX idx_materials_type ON public.studio_materials USING btree (material_type_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_materials",
+    "indexname": "idx_materials_unit",
+    "indexdef": "CREATE INDEX idx_materials_unit ON public.studio_materials USING btree (base_unit_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_materials",
+    "indexname": "studio_materials_material_code_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_materials_material_code_key ON public.studio_materials USING btree (material_code)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_materials",
+    "indexname": "studio_materials_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_materials_pkey ON public.studio_materials USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_measurement_units",
+    "indexname": "idx_measurement_units_active",
+    "indexdef": "CREATE INDEX idx_measurement_units_active ON public.studio_measurement_units USING btree (is_active)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_measurement_units",
+    "indexname": "studio_measurement_units_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_measurement_units_pkey ON public.studio_measurement_units USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_measurement_units",
+    "indexname": "studio_measurement_units_unit_code_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_measurement_units_unit_code_key ON public.studio_measurement_units USING btree (unit_code)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_media",
+    "indexname": "idx_media_primary",
+    "indexdef": "CREATE INDEX idx_media_primary ON public.studio_media USING btree (is_primary)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_media",
+    "indexname": "idx_media_type",
+    "indexdef": "CREATE INDEX idx_media_type ON public.studio_media USING btree (media_type_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_media",
+    "indexname": "studio_media_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_media_pkey ON public.studio_media USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_order_snapshot_materials",
+    "indexname": "idx_order_snapshot_materials_snapshot",
+    "indexdef": "CREATE INDEX idx_order_snapshot_materials_snapshot ON public.studio_order_snapshot_materials USING btree (order_snapshot_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_order_snapshot_materials",
+    "indexname": "idx_order_snapshot_materials_variant",
+    "indexdef": "CREATE INDEX idx_order_snapshot_materials_variant ON public.studio_order_snapshot_materials USING btree (variant_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_order_snapshot_materials",
+    "indexname": "studio_order_snapshot_materials_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_order_snapshot_materials_pkey ON public.studio_order_snapshot_materials USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_order_snapshots",
+    "indexname": "idx_order_snapshots_design",
+    "indexdef": "CREATE INDEX idx_order_snapshots_design ON public.studio_order_snapshots USING btree (customer_design_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_order_snapshots",
+    "indexname": "idx_order_snapshots_order",
+    "indexdef": "CREATE INDEX idx_order_snapshots_order ON public.studio_order_snapshots USING btree (order_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_order_snapshots",
+    "indexname": "studio_order_snapshots_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_order_snapshots_pkey ON public.studio_order_snapshots USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_charges",
+    "indexname": "idx_pricing_charges_active",
+    "indexdef": "CREATE INDEX idx_pricing_charges_active ON public.studio_pricing_charges USING btree (is_active)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_charges",
+    "indexname": "idx_pricing_charges_behavior",
+    "indexdef": "CREATE INDEX idx_pricing_charges_behavior ON public.studio_pricing_charges USING btree (behavior_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_charges",
+    "indexname": "studio_pricing_charges_charge_code_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_pricing_charges_charge_code_key ON public.studio_pricing_charges USING btree (charge_code)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_charges",
+    "indexname": "studio_pricing_charges_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_pricing_charges_pkey ON public.studio_pricing_charges USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_rule_charges",
+    "indexname": "idx_pricing_rule_charges_charge",
+    "indexdef": "CREATE INDEX idx_pricing_rule_charges_charge ON public.studio_pricing_rule_charges USING btree (charge_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_rule_charges",
+    "indexname": "idx_pricing_rule_charges_rule",
+    "indexdef": "CREATE INDEX idx_pricing_rule_charges_rule ON public.studio_pricing_rule_charges USING btree (pricing_rule_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_rule_charges",
+    "indexname": "studio_pricing_rule_charges_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_pricing_rule_charges_pkey ON public.studio_pricing_rule_charges USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_rule_charges",
+    "indexname": "studio_pricing_rule_charges_pricing_rule_id_charge_id_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_pricing_rule_charges_pricing_rule_id_charge_id_key ON public.studio_pricing_rule_charges USING btree (pricing_rule_id, charge_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_rule_conditions",
+    "indexname": "idx_pricing_conditions_material",
+    "indexdef": "CREATE INDEX idx_pricing_conditions_material ON public.studio_pricing_rule_conditions USING btree (material_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_rule_conditions",
+    "indexname": "idx_pricing_conditions_rule",
+    "indexdef": "CREATE INDEX idx_pricing_conditions_rule ON public.studio_pricing_rule_conditions USING btree (pricing_rule_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_rule_conditions",
+    "indexname": "studio_pricing_rule_conditions_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_pricing_rule_conditions_pkey ON public.studio_pricing_rule_conditions USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_rules",
+    "indexname": "idx_pricing_rules_active",
+    "indexdef": "CREATE INDEX idx_pricing_rules_active ON public.studio_pricing_rules USING btree (is_active)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_rules",
+    "indexname": "idx_pricing_rules_behavior",
+    "indexdef": "CREATE INDEX idx_pricing_rules_behavior ON public.studio_pricing_rules USING btree (behavior_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_rules",
+    "indexname": "idx_pricing_rules_priority",
+    "indexdef": "CREATE INDEX idx_pricing_rules_priority ON public.studio_pricing_rules USING btree (priority)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_rules",
+    "indexname": "idx_pricing_rules_scope",
+    "indexdef": "CREATE INDEX idx_pricing_rules_scope ON public.studio_pricing_rules USING btree (scope_type_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_rules",
+    "indexname": "studio_pricing_rules_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_pricing_rules_pkey ON public.studio_pricing_rules USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_pricing_rules",
+    "indexname": "studio_pricing_rules_rule_code_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_pricing_rules_rule_code_key ON public.studio_pricing_rules USING btree (rule_code)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_reservation_items",
+    "indexname": "idx_reservation_items_reservation",
+    "indexdef": "CREATE INDEX idx_reservation_items_reservation ON public.studio_reservation_items USING btree (reservation_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_reservation_items",
+    "indexname": "idx_reservation_items_status",
+    "indexdef": "CREATE INDEX idx_reservation_items_status ON public.studio_reservation_items USING btree (item_status)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_reservation_items",
+    "indexname": "idx_reservation_items_variant",
+    "indexdef": "CREATE INDEX idx_reservation_items_variant ON public.studio_reservation_items USING btree (variant_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_reservation_items",
+    "indexname": "studio_reservation_items_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_reservation_items_pkey ON public.studio_reservation_items USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_reservation_items",
+    "indexname": "studio_reservation_items_reservation_id_variant_id_unit_id_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_reservation_items_reservation_id_variant_id_unit_id_key ON public.studio_reservation_items USING btree (reservation_id, variant_id, unit_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_reservations",
+    "indexname": "idx_reservations_design",
+    "indexdef": "CREATE INDEX idx_reservations_design ON public.studio_reservations USING btree (customer_design_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_reservations",
+    "indexname": "idx_reservations_expires",
+    "indexdef": "CREATE INDEX idx_reservations_expires ON public.studio_reservations USING btree (expires_at) WHERE (expires_at IS NOT NULL)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_reservations",
+    "indexname": "idx_reservations_order",
+    "indexdef": "CREATE INDEX idx_reservations_order ON public.studio_reservations USING btree (order_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_reservations",
+    "indexname": "idx_reservations_status",
+    "indexdef": "CREATE INDEX idx_reservations_status ON public.studio_reservations USING btree (reservation_status)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_reservations",
+    "indexname": "idx_reservations_user",
+    "indexdef": "CREATE INDEX idx_reservations_user ON public.studio_reservations USING btree (user_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_reservations",
+    "indexname": "studio_reservations_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_reservations_pkey ON public.studio_reservations USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_variant_inventory",
+    "indexname": "idx_inventory_unit",
+    "indexdef": "CREATE INDEX idx_inventory_unit ON public.studio_variant_inventory USING btree (unit_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_variant_inventory",
+    "indexname": "idx_inventory_variant",
+    "indexdef": "CREATE INDEX idx_inventory_variant ON public.studio_variant_inventory USING btree (variant_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_variant_inventory",
+    "indexname": "studio_variant_inventory_pkey",
+    "indexdef": "CREATE UNIQUE INDEX studio_variant_inventory_pkey ON public.studio_variant_inventory USING btree (id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "studio_variant_inventory",
+    "indexname": "studio_variant_inventory_variant_id_unit_id_key",
+    "indexdef": "CREATE UNIQUE INDEX studio_variant_inventory_variant_id_unit_id_key ON public.studio_variant_inventory USING btree (variant_id, unit_id)"
+  }
+]
+
+================================================================================
+15. Triggers
+================================================================================
+[
+  {
+    "trigger_name": "trg_set_updated_at_studio_base_design_components",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_base_design_components",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_base_designs",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_base_designs",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_compatibility_rule_materials",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_compatibility_rule_materials",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_compatibility_rules",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_compatibility_rules",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_component_roles",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_component_roles",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_construction_materials",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_construction_materials",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_construction_methods",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_construction_methods",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_customer_design_materials",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_customer_design_materials",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_customer_designs",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_customer_designs",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_design_media",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_design_media",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_material_media",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_material_media",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_material_types",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_material_types",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_material_variants",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_material_variants",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_materials",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_materials",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_measurement_units",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_measurement_units",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_media",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_media",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_pricing_charges",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_pricing_charges",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_pricing_rule_charges",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_pricing_rule_charges",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_pricing_rule_conditions",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_pricing_rule_conditions",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_pricing_rules",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_pricing_rules",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_reservation_items",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_reservation_items",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_reservations",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_reservations",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  },
+  {
+    "trigger_name": "trg_set_updated_at_studio_variant_inventory",
+    "event_manipulation": "UPDATE",
+    "event_object_table": "studio_variant_inventory",
+    "action_statement": "EXECUTE FUNCTION set_updated_at_timestamp()",
+    "action_timing": "BEFORE"
+  }
+]
+
+================================================================================
+16. Customer-Safe Views
+================================================================================
+[
+  {
+    "table_name": "v_studio_base_designs_customer",
+    "view_definition": " SELECT id,\n    design_code,\n    design_name,\n    description,\n    additional_base_charge,\n    base_price_override,\n    is_active,\n    created_at,\n    updated_at\n   FROM studio_base_designs\n  WHERE (is_active = true);"
+  },
+  {
+    "table_name": "v_studio_customer_designs_customer",
+    "view_definition": " SELECT id,\n    user_id,\n    base_design_id,\n    design_name,\n    description,\n    calculated_price,\n    created_at,\n    updated_at\n   FROM studio_customer_designs;"
+  },
+  {
+    "table_name": "v_studio_design_media_customer",
+    "view_definition": " SELECT m.id AS media_id,\n    m.media_type_id,\n    m.storage_path,\n    m.storage_url,\n    m.alt_text,\n    m.width,\n    m.height,\n    m.is_primary,\n    m.created_at,\n    m.updated_at,\n    'material'::character varying(20) AS assignment_type,\n    mm.material_id,\n    NULL::uuid AS base_design_id,\n    NULL::uuid AS customer_design_id,\n    mm.display_order\n   FROM ((studio_media m\n     JOIN studio_material_media mm ON ((mm.media_id = m.id)))\n     JOIN studio_materials sm ON ((sm.id = mm.material_id)))\n  WHERE (sm.is_active = true)\nUNION ALL\n SELECT m.id AS media_id,\n    m.media_type_id,\n    m.storage_path,\n    m.storage_url,\n    m.alt_text,\n    m.width,\n    m.height,\n    m.is_primary,\n    m.created_at,\n    m.updated_at,\n    'base_design'::character varying(20) AS assignment_type,\n    NULL::uuid AS material_id,\n    dm.base_design_id,\n    NULL::uuid AS customer_design_id,\n    dm.display_order\n   FROM ((studio_media m\n     JOIN studio_design_media dm ON ((dm.media_id = m.id)))\n     JOIN studio_base_designs bd ON ((bd.id = dm.base_design_id)))\n  WHERE (bd.is_active = true);"
+  },
+  {
+    "table_name": "v_studio_materials_customer",
+    "view_definition": " SELECT id,\n    material_type_id,\n    material_code,\n    material_name,\n    description,\n    base_selling_rate,\n    base_unit_id,\n    is_active,\n    created_at,\n    updated_at\n   FROM studio_materials\n  WHERE (is_active = true);"
+  }
+]
+
+================================================================================
+17. Table Grants (anon/authenticated)
+================================================================================
+[
+  {
+    "table_name": "studio_design_rules_v2",
+    "grantee": "anon",
+    "privilege_type": "REFERENCES",
+    "is_grantable": "NO"
+  },
+  {
+    "table_name": "studio_design_rules_v2",
+    "grantee": "anon",
+    "privilege_type": "TRIGGER",
+    "is_grantable": "NO"
+  },
+  {
+    "table_name": "studio_design_rules_v2",
+    "grantee": "anon",
+    "privilege_type": "TRUNCATE",
+    "is_grantable": "NO"
+  },
+  {
+    "table_name": "studio_design_rules_v2",
+    "grantee": "authenticated",
+    "privilege_type": "REFERENCES",
+    "is_grantable": "NO"
+  },
+  {
+    "table_name": "studio_design_rules_v2",
+    "grantee": "authenticated",
+    "privilege_type": "TRIGGER",
+    "is_grantable": "NO"
+  },
+  {
+    "table_name": "studio_design_rules_v2",
+    "grantee": "authenticated",
+    "privilege_type": "TRUNCATE",
+    "is_grantable": "NO"
+  }
+]
+
+================================================================================
+18. View Grants (anon/authenticated)
+================================================================================
+[
+  {
+    "table_name": "v_studio_base_designs_customer",
+    "grantee": "authenticated",
+    "privilege_type": "SELECT",
+    "is_grantable": "NO"
+  },
+  {
+    "table_name": "v_studio_design_media_customer",
+    "grantee": "authenticated",
+    "privilege_type": "SELECT",
+    "is_grantable": "NO"
+  },
+  {
+    "table_name": "v_studio_materials_customer",
+    "grantee": "authenticated",
+    "privilege_type": "SELECT",
+    "is_grantable": "NO"
+  }
+]
+
+================================================================================
+19. Record Counts
+================================================================================
+[
+  {
+    "table_name": "studio_base_design_components",
+    "record_count": "0"
+  },
+  {
+    "table_name": "studio_base_designs",
+    "record_count": "0"
+  },
+  {
+    "table_name": "studio_customer_design_materials",
+    "record_count": "0"
+  },
+  {
+    "table_name": "studio_customer_designs",
+    "record_count": "0"
+  },
+  {
+    "table_name": "studio_inventory_movements",
+    "record_count": "0"
+  },
+  {
+    "table_name": "studio_order_snapshot_materials",
+    "record_count": "0"
+  },
+  {
+    "table_name": "studio_order_snapshots",
+    "record_count": "0"
+  },
+  {
+    "table_name": "studio_reservation_items",
+    "record_count": "0"
+  },
+  {
+    "table_name": "studio_reservations",
+    "record_count": "0"
+  }
+]
+
+================================================================================
+20. users.id and orders.id Types
+================================================================================
+[
+  {
+    "table_name": "orders",
+    "column_name": "id",
+    "data_type": "character varying",
+    "character_maximum_length": 36
+  },
+  {
+    "table_name": "users",
+    "column_name": "id",
+    "data_type": "character varying",
+    "character_maximum_length": 36
+  }
+]
+
+================================================================================
+21. Verify Migration 010 Configuration Tables
+================================================================================
+[
+  {
+    "schema_name": "public",
+    "relation_name": "compatibility_rule_behaviors",
+    "relation_type": "table",
+    "comment": null
+  },
+  {
+    "schema_name": "public",
+    "relation_name": "media_types",
+    "relation_type": "table",
+    "comment": null
+  },
+  {
+    "schema_name": "public",
+    "relation_name": "pricing_scope_types",
+    "relation_type": "table",
+    "comment": null
+  },
+  {
+    "schema_name": "public",
+    "relation_name": "ui_behaviors",
+    "relation_type": "table",
+    "comment": null
+  }
+]

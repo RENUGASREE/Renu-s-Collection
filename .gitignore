@@ -5,6 +5,8 @@ frontend/.env
 server/node_modules/
 server/dist/
 server/.env
+server/.env.staging
+server/.env.*.local
 
 # Python/Django
 backend/venv/

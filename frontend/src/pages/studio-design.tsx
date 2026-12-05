@@ -1,0 +1,1283 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import Footer from "@/components/footer";
+import { SEO } from "@/components/SEO";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { getAssetUrl, formatApiErrorMessage } from "@/lib/queryClient";
+import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
+import {
+  studioApi,
+  type StudioBaseDesignDetail,
+  type StudioCustomizationOptions,
+  type StudioCustomizationMaterial,
+  type StudioPriceQuote,
+  type StudioDesignPayload,
+  type StudioComponentSelection,
+  type StudioVariantOption,
+  type StudioVariantRecord,
+} from "@/lib/studioApi";
+import {
+  CircularWireCanvas,
+  type CustomerBeadSlot,
+  type CustomerCharmSelection,
+} from "@/components/studio-v2/CircularWireCanvas";
+import { getVariantColorHex } from "@/lib/studio-v2/customerMaterials";
+import { ArrowLeft, Check, Gem, Loader2, Plus, ShoppingBag, Sparkles, X } from "lucide-react";
+
+interface SlotSelection {
+  materialId: string;
+  /** variant id, or "__assortment__" for seller-assortment (no explicit variant) */
+  variantId: string | null;
+}
+
+/**
+ * One individually-customizable bead or spacer placement on the bracelet
+ * strand. Every position keeps its own stable ID, exact variant and sequence
+ * — placements are aggregated into variant quantities only for pricing and
+ * inventory, never merged in the design state.
+ */
+interface BeadPlacement {
+  id: string;
+  /** construction method that permits this material */
+  methodId: string;
+  materialId: string;
+  /** exact variant id, or null when assortment ("Any variant") */
+  variantId: string | null;
+  assortment: boolean;
+}
+
+const ASSORTMENT = "__assortment__";
+const inr = (n: number) =>
+  `₹${(Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+function variantAttrs(v: { variantAttributes?: Record<string, any> }) {
+  const attrs = v.variantAttributes ?? {};
+  return Object.entries(attrs)
+    .filter(([k]) => !/weight/i.test(k))
+    .map(([k, val]) => `${k}: ${String(val)}`)
+    .join(" · ");
+}
+
+export default function StudioDesignCustomize() {
+  const { designId } = useParams<{ designId: string }>();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { toast } = useToast();
+
+  const [detail, setDetail] = useState<StudioBaseDesignDetail | null>(null);
+  const [options, setOptions] = useState<StudioCustomizationOptions | null>(null);
+  const [materialTypes, setMaterialTypes] = useState<
+    Record<string, { code?: string; name: string }>
+  >({});
+  const [catalogMaterials, setCatalogMaterials] = useState<
+    Record<string, { materialTypeId?: string; materialName?: string }>
+  >({});
+  const [extraVariants, setExtraVariants] = useState<Record<string, StudioVariantRecord[]>>({});
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [placements, setPlacements] = useState<BeadPlacement[]>([]);
+  const [selectedBeadId, setSelectedBeadId] = useState<string | null>(null);
+  const beadSeqRef = useRef(0);
+  const seededRef = useRef<string | null>(null);
+  const [finishOverride, setFinishOverride] = useState<"silver" | "gold" | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [selections, setSelections] = useState<Record<string, SlotSelection>>({});
+  const [quote, setQuote] = useState<StudioPriceQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const quoteSeq = useRef(0);
+
+  // ---- Load design + options ----
+  useEffect(() => {
+    if (!designId) return;
+    let cancelled = false;
+    setLoading(true);
+    Promise.all([
+      studioApi.getBaseDesign(designId),
+      studioApi.getCustomizationOptions(designId),
+      studioApi.listMaterialTypes().catch(() => [] as Array<{ id: string; typeCode?: string; typeName?: string }>),
+      studioApi.listMaterials().catch(() => [] as any[]),
+    ])
+      .then(([d, o, types, mats]) => {
+        if (cancelled) return;
+        setDetail(d);
+        setOptions(o);
+        setPlacements([]);
+        setSelectedBeadId(null);
+        seededRef.current = null;
+        beadSeqRef.current = 0;
+        const map: Record<string, { code?: string; name: string }> = {};
+        for (const t of types ?? [])
+          map[t.id] = { code: t.typeCode, name: t.typeName || t.typeCode || "Options" };
+        setMaterialTypes(map);
+        const cat: Record<string, { materialTypeId?: string; materialName?: string }> = {};
+        for (const m of mats ?? [])
+          cat[m.id] = { materialTypeId: m.materialTypeId, materialName: m.materialName };
+        setCatalogMaterials(cat);
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(formatApiErrorMessage(err));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [designId]);
+
+  // ---- Group permitted materials within each slot by material type so a
+  // customer can pick one material per type (e.g. beads AND charm AND
+  // spacers) instead of only one material per construction method.
+  const groupKey = (slotMethodId: string, mat: StudioCustomizationMaterial) =>
+    `${slotMethodId}:${mat.materialTypeId || mat.materialId}`;
+
+  const groupedSlots = useMemo(() => {
+    if (!options) return [];
+    return options.slots.map((slot) => {
+      const groups = new Map<string, { typeId: string; label: string; materials: StudioCustomizationMaterial[] }>();
+      for (const mat of slot.materials) {
+        const typeId = mat.materialTypeId || mat.materialId;
+        if (!groups.has(typeId)) {
+          groups.set(typeId, {
+            typeId,
+            label: materialTypes[typeId]?.name ?? "Options",
+            materials: [],
+          });
+        }
+        groups.get(typeId)!.materials.push(mat);
+      }
+      return { slot, groups: [...groups.values()] };
+    });
+  }, [options, materialTypes]);
+
+  // ---- Material-type classification helpers (must be declared before the
+  // choices memo — they run during render). ----
+  const typeKeyOfMaterial = (mat?: { materialTypeId?: string } | null) => {
+    const info = mat?.materialTypeId ? materialTypes[mat.materialTypeId] : undefined;
+    return `${info?.code ?? ""} ${info?.name ?? ""}`.toLowerCase();
+  };
+  const isCharmKind = (key: string) => /charm|pendant|drop|motif/.test(key);
+  const isBeadKind = (key: string) =>
+    !isCharmKind(key) &&
+    /bead|crystal|gem|pearl|spacer|stone|shell|coin|letter|disc/.test(key);
+  const isClaspKind = (key: string) => /clasp|lobster|toggle|magnet|safety|box/i.test(key);
+
+  // ---- Build price-quote choices: non-bead selections + aggregated bead
+  // placements (identical variants collapse into quantity lines for pricing
+  // and inventory; the design keeps every individual placement). ----
+  const choices = useMemo(() => {
+    if (!options) return [];
+    const out: Array<{
+      constructionMethodId: string;
+      materialId: string;
+      variantId?: string;
+      quantity?: number;
+      unitId?: string;
+    }> = [];
+
+    const findMat = (id: string) => {
+      for (const { groups } of groupedSlots)
+        for (const g of groups) {
+          const m = g.materials.find((x) => x.materialId === id);
+          if (m) return m;
+        }
+      return undefined;
+    };
+
+    for (const { slot, groups } of groupedSlots) {
+      for (const group of groups) {
+        // Bead/spacer materials are customized per-placement, not per-group.
+        if (isBeadKind(typeKeyOfMaterial(group.materials[0]))) continue;
+        const key = groupKey(slot.constructionMethodId, group.materials[0]);
+        const sel = selections[key];
+        if (!sel) continue;
+        const material = group.materials.find((m) => m.materialId === sel.materialId);
+        if (!material) continue;
+        out.push({
+          constructionMethodId: slot.constructionMethodId,
+          materialId: sel.materialId,
+          variantId: sel.variantId === ASSORTMENT ? undefined : (sel.variantId ?? undefined),
+          quantity: material.requiredQuantity > 0 ? material.requiredQuantity : 1,
+          unitId: material.unitId || material.baseUnitId,
+        });
+      }
+    }
+
+    // Aggregate individual bead placements by method+material+variant.
+    const agg = new Map<
+      string,
+      { methodId: string; materialId: string; variantId: string | null; assortment: boolean; qty: number }
+    >();
+    for (const p of placements) {
+      const k = `${p.methodId}|${p.materialId}|${p.variantId ?? "ANY"}`;
+      const cur = agg.get(k) ?? {
+        methodId: p.methodId,
+        materialId: p.materialId,
+        variantId: p.variantId,
+        assortment: p.assortment,
+        qty: 0,
+      };
+      cur.qty += 1;
+      agg.set(k, cur);
+    }
+    for (const a of agg.values()) {
+      const mat = findMat(a.materialId);
+      out.push({
+        constructionMethodId: a.methodId,
+        materialId: a.materialId,
+        variantId: a.assortment ? undefined : (a.variantId ?? undefined),
+        quantity: a.qty,
+        unitId: mat?.unitId || mat?.baseUnitId,
+      });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options, groupedSlots, selections, placements, materialTypes]);
+
+  // ---- Debounced price quote ----
+  useEffect(() => {
+    if (!designId || !options) return;
+    const seq = ++quoteSeq.current;
+    setQuoteLoading(true);
+    setQuoteError(null);
+    const t = setTimeout(() => {
+      studioApi
+        .priceQuote({ baseDesignId: designId, quantity: 1, choices })
+        .then((q) => {
+          if (quoteSeq.current === seq) setQuote(q);
+        })
+        .catch((err) => {
+          if (quoteSeq.current === seq) {
+            setQuote(null);
+            setQuoteError(formatApiErrorMessage(err));
+          }
+        })
+        .finally(() => {
+          if (quoteSeq.current === seq) setQuoteLoading(false);
+        });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [designId, options, choices]);
+
+  // ---- Visualizer data ----
+  const materialById = useMemo(() => {
+    const map = new Map<string, StudioCustomizationMaterial>();
+    for (const slot of options?.slots ?? [])
+      for (const m of slot.materials) map.set(m.materialId, m);
+    return map;
+  }, [options]);
+
+  // Fetch variants for recipe materials that are not part of the
+  // customization options (their attributes drive bead colors).
+  useEffect(() => {
+    if (!quote?.components?.length) return;
+    const missing = new Set<string>();
+    for (const c of quote.components) {
+      const known =
+        (materialById.get(c.materialId)?.variants?.length ?? 0) > 0 ||
+        (extraVariants[c.materialId]?.length ?? 0) > 0;
+      if (!known) missing.add(c.materialId);
+    }
+    if (missing.size === 0) return;
+    let cancelled = false;
+    Promise.all(
+      [...missing].map((id) =>
+        studioApi
+          .getMaterialVariants(id)
+          .then((vs) => [id, vs] as const)
+          .catch(() => [id, [] as StudioVariantRecord[]] as const)
+      )
+    ).then((entries) => {
+      if (cancelled) return;
+      setExtraVariants((prev) => {
+        const next = { ...prev };
+        for (const [id, vs] of entries) next[id] = vs;
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quote, materialById]);
+
+  const findVariant = (
+    materialId: string,
+    variantId: string
+  ): StudioVariantOption | StudioVariantRecord | undefined => {
+    const fromOptions = materialById.get(materialId)?.variants.find(
+      (v) => v.id === variantId
+    );
+    if (fromOptions) return fromOptions;
+    return extraVariants[materialId]?.find((v) => v.id === variantId);
+  };
+
+  const pickAttr = (attrs: Record<string, any>, keys: string[]) => {
+    if (!attrs) return undefined;
+    const lower = new Map(Object.keys(attrs).map((k) => [k.toLowerCase(), k]));
+    for (const k of keys) {
+      const real = lower.get(k);
+      if (real && attrs[real] != null && attrs[real] !== "") return String(attrs[real]);
+    }
+    return undefined;
+  };
+
+  interface ComponentVisual {
+    typeKey: string;
+    source: string;
+    materialId: string;
+    variantId: string | null;
+    assortment: boolean;
+    color?: string;
+    finish?: string;
+    sizeLabel?: string;
+    colorHex: string;
+    isCrackle: boolean;
+    materialName: string;
+    variantSku?: string | null;
+    variantName?: string | null;
+    price: number;
+    quantity: number;
+  }
+
+  const componentVisuals = useMemo<ComponentVisual[]>(() => {
+    if (!quote?.components?.length) return [];
+    const ordered = [...quote.components].sort(
+      (a, b) => (a.positionOrder ?? 0) - (b.positionOrder ?? 0)
+    );
+    return ordered.map((c) => {
+      const mat = materialById.get(c.materialId);
+      const catTypeId = mat?.materialTypeId ?? catalogMaterials[c.materialId]?.materialTypeId;
+      const typeInfo = catTypeId ? materialTypes[catTypeId] : undefined;
+      const typeKey = `${typeInfo?.code ?? ""} ${typeInfo?.name ?? ""}`.toLowerCase();
+
+      let attrs: Record<string, any> = {};
+      let variantSku = c.variantSku ?? null;
+      let variantName = c.variantName ?? null;
+      const tryVariant = (vid?: string | null) => {
+        if (!vid) return;
+        const v = findVariant(c.materialId, vid);
+        if (v) {
+          attrs = v.variantAttributes ?? {};
+          variantSku = v.variantSku ?? variantSku;
+          variantName = v.variantName ?? variantName;
+        }
+      };
+      if (c.variantId) tryVariant(c.variantId);
+      else if (c.assortment || c.eligibleVariantIds?.length)
+        tryVariant(c.eligibleVariantIds?.[0] ?? mat?.variants?.[0]?.id);
+
+      const color = pickAttr(attrs, ["color", "colour", "gemstone", "stone"]);
+      const finish = pickAttr(attrs, ["finish", "metalfinish"]);
+      const sizeLabel = pickAttr(attrs, ["size", "diameter", "diameterMm", "sizeLabel"]);
+      const colorHex = getVariantColorHex(color, finish);
+      const isCrackle = /crackle/i.test(
+        `${color ?? ""} ${finish ?? ""} ${variantName ?? ""} ${mat?.materialName ?? ""}`
+      );
+
+      return {
+        typeKey,
+        source: c.source ?? "customization",
+        materialId: c.materialId,
+        variantId: c.variantId ?? null,
+        assortment: Boolean(c.assortment) || !c.variantId,
+        color,
+        finish,
+        sizeLabel,
+        colorHex,
+        isCrackle,
+        materialName: mat?.materialName ?? c.materialName ?? "Material",
+        variantSku,
+        variantName,
+        price: c.lineTotal,
+        quantity: Math.max(1, Math.round(c.quantity || 1)),
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quote, materialById, extraVariants, materialTypes, catalogMaterials]);
+
+  // Seed placements for REQUIRED (non-optional) bead/spacer materials — they
+  // are part of the fixed base construction, so they appear by default and
+  // remain individually editable. Optional bead materials start empty.
+  useEffect(() => {
+    if (!options || !designId || seededRef.current === designId) return;
+    seededRef.current = designId;
+    const seeds: BeadPlacement[] = [];
+    let n = 0;
+    for (const slot of options.slots) {
+      for (const mat of slot.materials) {
+        if (!isBeadKind(typeKeyOfMaterial(mat))) continue;
+        if (mat.isOptional || !(mat.requiredQuantity > 0)) continue;
+        const count = Math.min(Math.round(mat.requiredQuantity), 72);
+        const assortment = mat.variants.length > 1;
+        for (let i = 0; i < count; i++) {
+          seeds.push({
+            id: `bp-${beadSeqRef.current++}`,
+            methodId: slot.constructionMethodId,
+            materialId: mat.materialId,
+            variantId: assortment ? null : (mat.variants[0]?.id ?? null),
+            assortment,
+          });
+        }
+      }
+    }
+    if (seeds.length > 0) setPlacements(seeds);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options, designId, materialTypes]);
+
+  // Admin assembly config from the primary construction method (falls back to
+  // the first method that defines one). Drives layout, closure and finish.
+  const assemblyConfig = useMemo<Record<string, any>>(() => {
+    const slots = options?.slots ?? [];
+    const withConfig = slots.filter((s) => s.assemblyConfig && Object.keys(s.assemblyConfig).length > 0);
+    const chosen = withConfig.find((s) => s.isPrimaryMethod) ?? withConfig[0];
+    const slotCfg = (chosen?.assemblyConfig as Record<string, any>) ?? {};
+    // Design-level config (where the admin node-graph editor saves
+    // assemblyStructure) takes precedence over method-level defaults.
+    const designCfg = (options?.assemblyConfig as Record<string, any>) ?? {};
+    return { ...slotCfg, ...designCfg };
+  }, [options]);
+
+  const primaryMethodCode = useMemo(() => {
+    const slots = options?.slots ?? [];
+    return (slots.find((s) => s.isPrimaryMethod) ?? slots[0])?.methodCode ?? "";
+  }, [options]);
+
+  const canvasLayout: "memory_wire" | "closed_loop" = useMemo(() => {
+    const explicit = String(assemblyConfig.layoutType ?? "").toLowerCase();
+    if (explicit === "closed_loop" || explicit === "elastic" || explicit === "loop")
+      return "closed_loop";
+    if (explicit === "memory_wire" || explicit === "memory-wire" || explicit === "arc")
+      return "memory_wire";
+    // Heuristic fallback for methods without saved config yet.
+    return /elastic|thread|cord|stretch|knit|wireless/i.test(primaryMethodCode) &&
+      !/memory/i.test(primaryMethodCode)
+      ? "closed_loop"
+      : "memory_wire";
+  }, [assemblyConfig, primaryMethodCode]);
+
+  // Resolve the visual attributes for one bead placement (exact variant, or
+  // first variant as the representative for assortment placements).
+  const placementVisual = (p: BeadPlacement) => {
+    const mat = materialById.get(p.materialId);
+    const catTypeId = mat?.materialTypeId ?? catalogMaterials[p.materialId]?.materialTypeId;
+    const typeInfo = catTypeId ? materialTypes[catTypeId] : undefined;
+    const typeKey = `${typeInfo?.code ?? ""} ${typeInfo?.name ?? ""}`.toLowerCase();
+
+    let attrs: Record<string, any> = {};
+    let variantSku: string | null = null;
+    let variantName: string | null = null;
+    const tryVariant = (vid?: string | null) => {
+      if (!vid) return;
+      const v = findVariant(p.materialId, vid);
+      if (v) {
+        attrs = v.variantAttributes ?? {};
+        variantSku = v.variantSku ?? null;
+        variantName = v.variantName ?? null;
+      }
+    };
+    if (p.variantId) tryVariant(p.variantId);
+    else tryVariant(mat?.variants?.[0]?.id);
+
+    const color = pickAttr(attrs, ["color", "colour", "gemstone", "stone"]);
+    const finish = pickAttr(attrs, ["finish", "metalfinish"]);
+    const sizeLabel = pickAttr(attrs, ["size", "diameter", "diameterMm", "sizeLabel"]);
+    return {
+      typeKey,
+      materialName: mat?.materialName ?? "Bead",
+      variantSku,
+      variantName,
+      color,
+      finish,
+      sizeLabel,
+      colorHex: getVariantColorHex(color, finish),
+      isCrackle: /crackle/i.test(
+        `${color ?? ""} ${finish ?? ""} ${variantName ?? ""} ${mat?.materialName ?? ""}`
+      ),
+    };
+  };
+
+  const canvasModel = useMemo(() => {
+    interface StrandEntry {
+      key: string;
+      /** stable placement id for customer beads; undefined for fixed recipe beads */
+      placementId?: string;
+      fixed: boolean;
+      materialId: string;
+      variantId: string | null;
+      assortment: boolean;
+      slot: CustomerBeadSlot;
+    }
+    const strand: StrandEntry[] = [];
+    const charms: CustomerCharmSelection[] = [];
+    let claspCount = 0;
+    let jumpRingCount = 0;
+    let chainCount = 0;
+    let sawGold = false;
+    let charmUnits = 0;
+    let seq = 0;
+    // Per-role finish resolved from each BOM component's actual variant
+    // attributes — replaces the old global metalFinish recolouring.
+    const roleFinish: Record<string, string | null> = {};
+    const finishTokenFor = (v: ComponentVisual, l: string, t: string): string | null => {
+      // Strand filaments (elastic cord, thread, nylon) are never metallic.
+      // Memory wire is a "wire"-type material and stays metallic.
+      if (t.includes("cord") || /elastic|cord|thread|nylon/.test(l))
+        return "transparent";
+      const f = (v.finish ?? "").toLowerCase();
+      if (/gold|brass/.test(f)) return "gold";
+      if (/silver|white|platinum/.test(f)) return "silver";
+      if (/transparent|clear/.test(f)) return "transparent";
+      if (/gold|brass/.test(l)) return "gold";
+      if (/silver/.test(l)) return "silver";
+      return null;
+    };
+
+    for (const v of componentVisuals) {
+      const t = v.typeKey;
+      const qty = v.quantity;
+      if (/gold/i.test(`${v.color ?? ""} ${v.finish ?? ""} ${v.materialName} ${v.variantName ?? ""}`))
+        sawGold = true;
+
+      if (isCharmKind(t)) {
+        charmUnits += qty;
+        for (let i = 0; i < Math.min(qty, 3); i++) {
+          charms.push({
+            id: `charm-${v.variantSku ?? v.materialName}-${i}`,
+            materialId: v.materialName,
+            variantSku: v.variantSku ?? "",
+            name: v.variantName ?? v.materialName,
+            color: v.color,
+            finish: v.finish,
+            price: v.price,
+          });
+        }
+      } else if (isBeadKind(t)) {
+        // Only FIXED recipe beads render from components. Bead-type
+        // customization components are the aggregated placement lines — they
+        // are rendered individually from `placements` below.
+        if (v.source === "base_recipe") {
+          const count = Math.min(qty, 40);
+          for (let i = 0; i < count; i++) {
+            strand.push({
+              key: `recipe-bead-${seq++}`,
+              fixed: true,
+              materialId: v.materialId,
+              variantId: v.variantId,
+              assortment: v.assortment,
+              slot: {
+                index: strand.length,
+                variantSku: v.variantSku ?? undefined,
+                materialName: v.materialName,
+                color: v.color,
+                finish: v.finish,
+                sizeLabel: v.sizeLabel,
+                colorHex: v.colorHex,
+                isCrackle: v.isCrackle,
+              },
+            });
+          }
+        }
+      } else {
+        const label = `${v.materialName} ${v.variantName ?? ""} ${v.variantSku ?? ""}`;
+        const l = label.toLowerCase();
+        if (isClaspKind(t) || isClaspKind(label)) claspCount += qty;
+        if (/jump|ring/i.test(label)) jumpRingCount += qty;
+        if (/chain|extension/i.test(label)) chainCount += qty;
+
+        // Map the component onto a renderer role and record its variant finish.
+        const role = isClaspKind(l)
+          ? "clasp"
+          : /jump|ring/.test(l)
+            ? "jumpRing"
+            : /chain|extension/.test(l) || t.includes("chain")
+              ? "chain"
+              : /connector|end ?loop|loop ?end/.test(l)
+                ? "connector"
+                : t.includes("wire") || t.includes("cord") || /memory ?wire|elastic|cord|thread|nylon/.test(l)
+                  ? "wire"
+                  : null;
+        if (role && roleFinish[role] === undefined)
+          roleFinish[role] = finishTokenFor(v, l, t);
+      }
+    }
+
+    // Individual customer placements — each keeps its own variant/identity.
+    const recipeCount = strand.length;
+    for (const p of placements.slice(0, Math.max(0, 72 - recipeCount))) {
+      const pv = placementVisual(p);
+      strand.push({
+        key: `pl-${p.id}`,
+        placementId: p.id,
+        fixed: false,
+        materialId: p.materialId,
+        variantId: p.variantId,
+        assortment: p.assortment,
+        slot: {
+          index: strand.length,
+          variantSku: pv.variantSku ?? undefined,
+          materialName: pv.materialName,
+          color: pv.color,
+          finish: pv.finish,
+          sizeLabel: pv.sizeLabel,
+          colorHex: pv.colorHex,
+          isCrackle: pv.isCrackle,
+        },
+      });
+    }
+
+    const slots: CustomerBeadSlot[] = strand.map((e, i) => ({
+      ...e.slot,
+      index: i,
+    }));
+
+    const detectedFinish: "silver" | "gold" = sawGold ? "gold" : "silver";
+    const allowedFinishes = Array.isArray(assemblyConfig.allowedMetalFinishes)
+      ? (assemblyConfig.allowedMetalFinishes as string[]).filter(
+          (f): f is "silver" | "gold" => f === "silver" || f === "gold"
+        )
+      : [];
+    const defaultFinish: "silver" | "gold" =
+      assemblyConfig.defaultMetalFinish === "gold" || assemblyConfig.defaultMetalFinish === "silver"
+        ? assemblyConfig.defaultMetalFinish
+        : detectedFinish;
+    const metalFinish = finishOverride ?? defaultFinish;
+
+    const configuredClosure = String(assemblyConfig.closureConfig ?? "");
+    const closureConfig: "double_chain" | "single_chain" | "no_hanging" =
+      configuredClosure === "double_chain" || configuredClosure === "single_chain" || configuredClosure === "no_hanging"
+        ? configuredClosure
+        : canvasLayout === "closed_loop"
+          ? "no_hanging"
+          : claspCount >= 2
+            ? "double_chain"
+            : claspCount === 1
+              ? "single_chain"
+              : "no_hanging";
+
+    const selectedIdx = selectedBeadId
+      ? placements.findIndex((p) => p.id === selectedBeadId)
+      : -1;
+
+    return {
+      slots,
+      charms,
+      metalFinish,
+      closureConfig,
+      layout: canvasLayout,
+      maxCharmsAllowed: Math.max(charms.length, Math.min(charmUnits, 3), 1),
+      hasVisual: componentVisuals.length > 0 || strand.length > 0,
+      recipeCount,
+      focusedSlotIndex: selectedIdx >= 0 ? recipeCount + selectedIdx : null,
+      // Recipe-driven finishing hardware counts for closed-loop (elastic)
+      // bottom-middle assembly — never hardcoded in the renderer.
+      bottomHardware: {
+        clasp: claspCount,
+        jumpRings: jumpRingCount,
+        chains: chainCount,
+      },
+      // Per-variant finishes for every rendered hardware role. Terminal
+      // loops inherit the strand/wire variant finish (they ARE the wire ends).
+      hardwareFinishes: {
+        wire: roleFinish.wire ?? null,
+        connector: roleFinish.connector ?? roleFinish.wire ?? null,
+        jumpRing: roleFinish.jumpRing ?? null,
+        clasp: roleFinish.clasp ?? null,
+        chain: roleFinish.chain ?? null,
+      },
+      beadSequence: strand.map((e) => ({
+        id: e.placementId,
+        kind: (e.fixed ? "recipe" : "placement") as "recipe" | "placement",
+        materialId: e.materialId,
+        variantId: e.variantId,
+        assortment: e.assortment || undefined,
+      })),
+      allowedFinishes,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [componentVisuals, placements, selectedBeadId, assemblyConfig, canvasLayout, finishOverride, materialById, extraVariants, materialTypes, catalogMaterials]);
+
+  // Drag-reorder: only customer placements move; fixed recipe beads keep
+  // their construction positions (indices below recipeCount are off-limits).
+  const handleReorderSlots = (from: number, to: number) => {
+    const r = canvasModel.recipeCount;
+    if (from < r || to < r || from === to) return;
+    setPlacements((prev) => {
+      const next = [...prev];
+      const fi = from - r;
+      const ti = to - r;
+      if (fi < 0 || fi >= next.length || ti < 0 || ti >= next.length) return prev;
+      const [moved] = next.splice(fi, 1);
+      next.splice(ti, 0, moved);
+      return next;
+    });
+  };
+
+  // ---- Individual bead placement operations ----
+  const addBead = (material: StudioCustomizationMaterial, methodId: string) => {
+    if (placements.length >= 72) return;
+    const assortment = material.variants.length > 1;
+    const p: BeadPlacement = {
+      id: `bp-${beadSeqRef.current++}`,
+      methodId,
+      materialId: material.materialId,
+      variantId: assortment ? null : (material.variants[0]?.id ?? null),
+      assortment,
+    };
+    setPlacements((prev) => {
+      // Insert after the currently selected bead when one is focused.
+      if (selectedBeadId) {
+        const idx = prev.findIndex((x) => x.id === selectedBeadId);
+        if (idx >= 0) {
+          const next = [...prev];
+          next.splice(idx + 1, 0, p);
+          return next;
+        }
+      }
+      return [...prev, p];
+    });
+    setSelectedBeadId(p.id);
+  };
+
+  const updateBeadVariant = (placementId: string, variantId: string) => {
+    setPlacements((prev) =>
+      prev.map((p) =>
+        p.id === placementId
+          ? variantId === ASSORTMENT
+            ? { ...p, variantId: null, assortment: true }
+            : { ...p, variantId, assortment: false }
+          : p
+      )
+    );
+  };
+
+  const removeBead = (placementId: string) => {
+    setPlacements((prev) => prev.filter((p) => p.id !== placementId));
+    setSelectedBeadId((cur) => (cur === placementId ? null : cur));
+  };
+
+  // ---- Selection helpers (keyed by method+material-type group) ----
+  const selectMaterial = (key: string, material: StudioCustomizationMaterial) => {
+    setSelections((prev) => {
+      const next = { ...prev };
+      const variants = material.variants;
+      let variantId: string | null = null;
+      if (variants.length === 1) variantId = variants[0].id;
+      else if (variants.length > 1) variantId = ASSORTMENT;
+      next[key] = { materialId: material.materialId, variantId };
+      return next;
+    });
+  };
+
+  const selectVariant = (key: string, variantId: string) => {
+    setSelections((prev) => {
+      const sel = prev[key];
+      if (!sel) return prev;
+      return { ...prev, [key]: { ...sel, variantId } };
+    });
+  };
+
+  const clearGroup = (key: string) => {
+    setSelections((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  // ---- Add to cart ----
+  const handleAddToCart = async () => {
+    if (!designId || !detail || !options || !quote) return;
+    if (!user) {
+      toast({ title: "Please log in", description: "You need an account to add designs to your cart.", variant: "destructive" });
+      navigate("/login");
+      return;
+    }
+    setAdding(true);
+    try {
+      const preview =
+        detail.media.find((m) => m.isPrimary) ?? detail.media[0];
+      const payload: StudioDesignPayload = {
+        version: 2,
+        baseDesignId: designId,
+        designCode: options.designCode,
+        designName: options.designName || detail.design.designName,
+        components: quote.components,
+        unitPrice: quote.unitPrice,
+        priceBreakdown: quote.priceBreakdown,
+        previewImageUrl: preview?.storageUrl ?? null,
+        beadSequence:
+          canvasModel.beadSequence.length > 0 ? canvasModel.beadSequence : undefined,
+      };
+
+      await studioApi.validateDesign(payload);
+      await studioApi.addDesignToCart(payload, 1);
+
+      toast({
+        title: "Added to cart",
+        description: `${payload.designName} has been added to your cart.`,
+      });
+      navigate("/cart");
+    } catch (err: any) {
+      toast({
+        title: "Could not add design",
+        description: formatApiErrorMessage(err),
+        variant: "destructive",
+      });
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  // ---- Render ----
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#FBF7F4] dark:bg-background flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-[#B66F72]" />
+      </div>
+    );
+  }
+
+  if (loadError || !detail || !options) {
+    return (
+      <div className="min-h-screen bg-[#FBF7F4] dark:bg-background pt-28 pb-16 px-4 text-center">
+        <SEO title="Design Your Own | Renu's Collections" />
+        <Gem className="w-10 h-10 text-[#D8C4BC] mx-auto mb-4" />
+        <p className="text-[#B66F72] mb-4">{loadError || "Design not found"}</p>
+        <Link to="/studio">
+          <Button variant="outline">Back to Studio</Button>
+        </Link>
+      </div>
+    );
+  }
+
+  const preview = detail.media.find((m) => m.isPrimary) ?? detail.media[0];
+  const customizationCount = Object.keys(selections).length + placements.length;
+  const selectedPlacement = placements.find((p) => p.id === selectedBeadId) ?? null;
+  const selectedPlacementMat = selectedPlacement
+    ? materialById.get(selectedPlacement.materialId)
+    : undefined;
+
+  return (
+    <div className="min-h-screen bg-[#FBF7F4] dark:bg-background">
+      <SEO
+        title={`${detail.design.designName} | Design Your Own`}
+        description={detail.design.description ?? undefined}
+      />
+
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-16">
+        <Link
+          to="/studio"
+          className="inline-flex items-center gap-2 text-sm text-[#756861] dark:text-muted-foreground hover:text-[#B66F72] mb-6"
+        >
+          <ArrowLeft className="w-4 h-4" /> All designs
+        </Link>
+
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
+          {/* Left: preview + info */}
+          <div className="lg:col-span-2">
+            <div className="aspect-square rounded-2xl overflow-hidden bg-[#F6EFEA] border border-[#E6D8D0] dark:border-border sticky top-24 relative">
+              {canvasModel.hasVisual ? (
+                <CircularWireCanvas
+                  slots={canvasModel.slots}
+                  charms={canvasModel.charms}
+                  maxCharmsAllowed={canvasModel.maxCharmsAllowed}
+                  metalFinish={canvasModel.metalFinish}
+                  closureConfig={canvasModel.closureConfig}
+                  focusedCharmId={null}
+                  onSlotClick={(idx) => {
+                    // Slots below recipeCount are fixed recipe beads; the rest
+                    // map 1:1 onto customer placements.
+                    const pi = idx - canvasModel.recipeCount;
+                    if (pi >= 0 && pi < placements.length) {
+                      const p = placements[pi];
+                      setSelectedBeadId((cur) => (cur === p.id ? null : p.id));
+                    }
+                  }}
+                  onCharmClick={() => {}}
+                  onReorderSlots={handleReorderSlots}
+                  layout={canvasModel.layout}
+                  assemblyStructure={(assemblyConfig.assemblyStructure ??
+                    (assemblyConfig.nodes ? assemblyConfig : null)) as any}
+                  bottomHardware={canvasModel.bottomHardware}
+                  hardwareFinishes={canvasModel.hardwareFinishes}
+                  focusedSlotIndex={canvasModel.focusedSlotIndex}
+                  zoomLevel={zoomLevel}
+                  setZoomLevel={setZoomLevel}
+                />
+              ) : preview?.storageUrl ? (
+                <img
+                  src={getAssetUrl(preview.storageUrl)}
+                  alt={detail.design.designName}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <Gem className="w-16 h-16 text-[#D8C4BC]" />
+                </div>
+              )}
+            </div>
+
+            {canvasModel.allowedFinishes.length > 1 && (
+              <div className="mt-3 flex items-center gap-2">
+                <span className="text-xs text-[#756861] dark:text-muted-foreground">Finish:</span>
+                {canvasModel.allowedFinishes.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setFinishOverride(f)}
+                    className={`px-3 py-1 rounded-lg text-xs border transition-all capitalize ${
+                      canvasModel.metalFinish === f
+                        ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                        : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
+                    }`}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <h1 className="font-serif text-2xl text-[#3E2F2A] dark:text-foreground mt-5">
+              {detail.design.designName}
+            </h1>
+            {detail.design.description && (
+              <p className="text-sm text-[#756861] dark:text-muted-foreground mt-2">
+                {detail.design.description}
+              </p>
+            )}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Badge variant="secondary" className="bg-[#B66F72]/10 text-[#B66F72] border-0">
+                {detail.components.length} fixed components
+              </Badge>
+              {options.slots.length > 0 && (
+                <Badge variant="secondary" className="bg-[#F1E6DF] text-[#756861] border-0">
+                  {options.slots.length} customization options
+                </Badge>
+              )}
+            </div>
+            <p className="text-xs text-[#756861]/70 dark:text-muted-foreground mt-4">
+              The base design and construction are fixed by our studio artisans.
+              Choose from the permitted materials below to personalize your piece.
+            </p>
+          </div>
+
+          {/* Right: customization slots */}
+          <div className="lg:col-span-3 space-y-6">
+            {options.slots.length === 0 ? (
+              <Card className="border-[#E6D8D0] dark:border-border">
+                <CardContent className="p-6 text-center text-sm text-[#756861] dark:text-muted-foreground">
+                  This design has no additional customization options yet —
+                  you can add it to your cart as shown.
+                </CardContent>
+              </Card>
+            ) : (
+              groupedSlots.map(({ slot, groups }) => (
+                <Card
+                  key={slot.constructionMethodId}
+                  className="border-[#E6D8D0] dark:border-border"
+                >
+                  <CardContent className="p-5">
+                    <div className="mb-4">
+                      <h3 className="font-medium text-[#3E2F2A] dark:text-foreground flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-[#B66F72]" />
+                        {slot.componentRoleName || slot.methodName}
+                        {slot.isPrimaryMethod && (
+                          <Badge className="bg-[#B66F72] text-white border-0 text-[10px]">
+                            Primary
+                          </Badge>
+                        )}
+                      </h3>
+                      {slot.description && (
+                        <p className="text-xs text-[#756861] dark:text-muted-foreground mt-1">
+                          {slot.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="space-y-5">
+                      {groups.map((group) => {
+                        const key = groupKey(slot.constructionMethodId, group.materials[0]);
+                        const sel = selections[key];
+                        const selectedMaterial = sel
+                          ? group.materials.find((m) => m.materialId === sel.materialId)
+                          : undefined;
+
+                        // ---- Bead / spacer groups: individual placement model ----
+                        if (isBeadKind(typeKeyOfMaterial(group.materials[0]))) {
+                          const groupMaterialIds = new Set(group.materials.map((m) => m.materialId));
+                          const placedCount = (mid: string) =>
+                            placements.filter((p) => p.materialId === mid).length;
+                          const selInGroup =
+                            selectedPlacement && groupMaterialIds.has(selectedPlacement.materialId)
+                              ? selectedPlacement
+                              : null;
+                          const selMat = selInGroup ? materialById.get(selInGroup.materialId) : undefined;
+                          const selPos = selInGroup ? placements.findIndex((p) => p.id === selInGroup.id) + 1 : 0;
+                          const groupPlaced = placements.filter((p) =>
+                            groupMaterialIds.has(p.materialId)
+                          ).length;
+                          return (
+                            <div key={group.typeId}>
+                              <div className="flex items-center justify-between mb-2">
+                                <p className="text-xs font-medium uppercase tracking-wide text-[#756861] dark:text-muted-foreground">
+                                  {group.label}
+                                </p>
+                                <span className="text-[10px] text-[#756861]/70">
+                                  {groupPlaced} bead{groupPlaced === 1 ? "" : "s"} placed
+                                </span>
+                              </div>
+
+                              {/* Add individual beads per approved material */}
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {group.materials.map((mat) => (
+                                  <div
+                                    key={mat.materialId}
+                                    className="flex items-center justify-between rounded-xl border border-[#E6D8D0] dark:border-border px-3 py-2 bg-white dark:bg-card"
+                                  >
+                                    <div className="min-w-0">
+                                      <span className="text-sm font-medium text-[#3E2F2A] dark:text-foreground truncate block">
+                                        {mat.materialName}
+                                      </span>
+                                      <span className="text-[10px] text-[#756861] dark:text-muted-foreground">
+                                        {inr(mat.baseSellingRate)} / bead
+                                        {placedCount(mat.materialId) > 0 &&
+                                          ` · ${placedCount(mat.materialId)} placed`}
+                                        {!mat.isOptional && " · required"}
+                                      </span>
+                                    </div>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      className="h-7 px-2 text-xs shrink-0"
+                                      onClick={() => addBead(mat, slot.constructionMethodId)}
+                                    >
+                                      <Plus className="w-3.5 h-3.5 mr-1" /> Add
+                                    </Button>
+                                  </div>
+                                ))}
+                              </div>
+
+                              {/* Selected bead editor — changes ONLY this bead */}
+                              {selInGroup && selMat && (
+                                <div className="mt-3 rounded-xl border border-[#B66F72]/40 bg-[#B66F72]/5 p-3">
+                                  <div className="flex items-center justify-between mb-2">
+                                    <p className="text-xs font-medium text-[#3E2F2A] dark:text-foreground">
+                                      Bead #{selPos} — {selMat.materialName}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => removeBead(selInGroup.id)}
+                                      className="text-[10px] text-red-500 hover:text-red-700 flex items-center gap-1"
+                                    >
+                                      <X className="w-3 h-3" /> Remove bead
+                                    </button>
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {selMat.variants.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => updateBeadVariant(selInGroup.id, ASSORTMENT)}
+                                        className={`px-2.5 py-1 rounded-lg text-[11px] border transition-all ${
+                                          selInGroup.assortment
+                                            ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                                            : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
+                                        }`}
+                                      >
+                                        Any variant
+                                      </button>
+                                    )}
+                                    {selMat.variants.map((v) => (
+                                      <button
+                                        key={v.id}
+                                        type="button"
+                                        onClick={() => updateBeadVariant(selInGroup.id, v.id)}
+                                        title={variantAttrs(v)}
+                                        className={`px-2.5 py-1 rounded-lg text-[11px] border transition-all ${
+                                          !selInGroup.assortment && selInGroup.variantId === v.id
+                                            ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                                            : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
+                                        }`}
+                                      >
+                                        {v.variantName || v.variantSku || "Variant"}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <p className="text-[10px] text-[#756861]/70 mt-2">
+                                    Tap a bead on the bracelet preview to select it, drag to reorder.
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div key={group.typeId}>
+                            <div className="flex items-center justify-between mb-2">
+                              <p className="text-xs font-medium uppercase tracking-wide text-[#756861] dark:text-muted-foreground">
+                                {group.label}
+                              </p>
+                              {sel && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-xs text-[#756861] h-6 px-2"
+                                  onClick={() => clearGroup(key)}
+                                >
+                                  Clear
+                                </Button>
+                              )}
+                            </div>
+
+                            {/* Material options */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {group.materials.map((mat) => {
+                                const active = sel?.materialId === mat.materialId;
+                                return (
+                                  <button
+                                    key={mat.materialId}
+                                    type="button"
+                                    onClick={() => selectMaterial(key, mat)}
+                                    className={`text-left rounded-xl border p-3 transition-all ${
+                                      active
+                                        ? "border-[#B66F72] bg-[#B66F72]/5 ring-1 ring-[#B66F72]"
+                                        : "border-[#E6D8D0] dark:border-border hover:border-[#D8C4BC] bg-white dark:bg-card"
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between">
+                                      <span className="font-medium text-sm text-[#3E2F2A] dark:text-foreground">
+                                        {mat.materialName}
+                                      </span>
+                                      {active && <Check className="w-4 h-4 text-[#B66F72]" />}
+                                    </div>
+                                    <div className="text-xs text-[#756861] dark:text-muted-foreground mt-1">
+                                      {inr(mat.baseSellingRate)} / unit
+                                      {mat.requiredQuantity > 1 && ` · qty ${mat.requiredQuantity}`}
+                                      {!mat.isOptional && " · required"}
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {/* Variant options for selected material */}
+                            {selectedMaterial && selectedMaterial.variants.length > 0 && (
+                              <div className="mt-3">
+                                <p className="text-xs font-medium text-[#756861] dark:text-muted-foreground mb-2">
+                                  Variant
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  {selectedMaterial.variants.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => selectVariant(key, ASSORTMENT)}
+                                      className={`px-3 py-1.5 rounded-lg text-xs border transition-all ${
+                                        sel?.variantId === ASSORTMENT
+                                          ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                                          : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
+                                      }`}
+                                    >
+                                      Any variant
+                                    </button>
+                                  )}
+                                  {selectedMaterial.variants.map((v) => (
+                                    <button
+                                      key={v.id}
+                                      type="button"
+                                      onClick={() => selectVariant(key, v.id)}
+                                      title={variantAttrs(v)}
+                                      className={`px-3 py-1.5 rounded-lg text-xs border transition-all ${
+                                        sel?.variantId === v.id
+                                          ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                                          : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
+                                      }`}
+                                    >
+                                      {v.variantName || v.variantSku || "Variant"}
+                                      {variantAttrs(v) && (
+                                        <span className="block text-[10px] opacity-70">
+                                          {variantAttrs(v)}
+                                        </span>
+                                      )}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            )}
+
+            {/* Price summary */}
+            <Card className="border-[#E6D8D0] dark:border-border bg-white dark:bg-card sticky bottom-4">
+              <CardContent className="p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <div>
+                    <p className="text-xs text-[#756861] dark:text-muted-foreground">
+                      {customizationCount} customization{customizationCount === 1 ? "" : "s"} selected
+                    </p>
+                    <p className="font-serif text-2xl text-[#3E2F2A] dark:text-foreground">
+                      {quoteLoading ? (
+                        <Loader2 className="w-5 h-5 animate-spin text-[#B66F72] inline" />
+                      ) : quote ? (
+                        inr(quote.unitPrice)
+                      ) : (
+                        "—"
+                      )}
+                      <span className="text-sm text-[#756861] font-sans"> / piece</span>
+                    </p>
+                  </div>
+                  <Button
+                    onClick={handleAddToCart}
+                    disabled={adding || quoteLoading || !quote}
+                    className="bg-[#B66F72] hover:bg-[#A05A5D] text-white"
+                  >
+                    {adding ? (
+                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                    ) : (
+                      <ShoppingBag className="w-4 h-4 mr-2" />
+                    )}
+                    Add to Cart
+                  </Button>
+                </div>
+
+                {quoteError && (
+                  <p className="text-xs text-[#B66F72] mb-2">{quoteError}</p>
+                )}
+
+                {quote?.priceBreakdown?.lines?.length ? (
+                  <div className="border-t border-[#F1E6DF] dark:border-border pt-3 space-y-1">
+                    {quote.priceBreakdown.lines.slice(0, 8).map((l, i) => (
+                      <div key={i} className="flex justify-between text-xs text-[#756861] dark:text-muted-foreground">
+                        <span className="truncate pr-3">{l.label}</span>
+                        <span className="shrink-0">{l.amount === 0 ? "Included" : inr(l.amount)}</span>
+                      </div>
+                    ))}
+                    {quote.priceBreakdown.lines.length > 8 && (
+                      <p className="text-[10px] text-[#756861]/60">
+                        +{quote.priceBreakdown.lines.length - 8} more line items
+                      </p>
+                    )}
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+
+      <Footer />
+    </div>
+  );
+}
