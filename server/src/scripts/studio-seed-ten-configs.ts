@@ -3,6 +3,17 @@ import path from "path";
 
 config({ path: path.resolve(process.cwd(), process.env.ENV_FILE ?? ".env") });
 
+// Hard guard: this script seeds TEST catalogue data and must never run
+// against production. It only proceeds when the loaded environment is
+// explicitly staging (ENV_FILE=.env.staging sets APP_ENV=staging).
+if (process.env.APP_ENV !== "staging") {
+  console.error(
+    "REFUSING TO RUN: studio-seed-ten-configs seeds TEST data and is staging-only. " +
+    "Run with ENV_FILE=.env.staging."
+  );
+  process.exit(1);
+}
+
 /**
  * STAGING-ONLY seed: ten Studio V2 base configurations + test hardware
  * catalogue variants (Silver/Gold). All SKUs/prices/stock are clearly
@@ -15,7 +26,6 @@ const UNIT_PIECE = "84026a88-3eed-4e76-b068-e033ea272caa";
 const UNIT_CM = "12c73f45-20ee-47f0-b7ec-84a08c100de5";
 const TYPE_FINDING = "a842760a-4f11-4c95-97fc-3559040121d1";
 const TYPE_CHAIN = "10e5a030-0df8-46d4-9191-63e27545e980";
-const TYPE_WIRE = "af7e0f7c-0a88-4f51-b36a-08651b61888d";
 
 const M_WIRE = "f7d6dad3-3572-4e60-9ee8-936d13c42f04"; // WIRE-MEMORY
 const M_CLASP = "ca1855b2-e9d2-4f3b-9b75-5c0772973ed5"; // FINDING-CLASP
@@ -80,7 +90,7 @@ function mwStructure(prefix: string, kind: "single" | "double" | "no_hanging", v
   };
   const link = (a: string, b: string, t: string) => conns.push({ id: `${prefix}-c${conns.length}`, fromNodeId: a, toNodeId: b, connectionType: t });
   const L = SIDE.left;
-  const wireV = v.wire, connV = v.connector, jrV = v.jumpRing, claspV = v.clasp, chainV = v.chain;
+  const wireV = v.wire, connV = v.connector, claspV = v.clasp, chainV = v.chain;
   const inv = (vv?: any) => vv ? { variantId: vv.variantId, variantSku: vv.sku, materialId: vv.materialId, bomComponentId: vv.bomId } : {};
 
   // End 1 (left): loop -> connector -> [chain -> connector] -> charm
@@ -143,8 +153,9 @@ function elasticStructure(prefix: string, kind: "single" | "no_hanging", v: Reco
 }
 
 // BOM spec per construction: [materialKey, qty, unitId, positionOrder]
+type BomKey = "wire" | "clasp" | "jumpRing" | "connector" | "chain" | "elastic";
 function bomSpec(kind: "mw" | "elastic", construction: "single" | "double" | "no_hanging") {
-  const out: Array<{ key: string; qty: number; unitId: string; pos: number }> = [];
+  const out: Array<{ key: BomKey; qty: number; unitId: string; pos: number }> = [];
   if (kind === "mw") {
     out.push({ key: "wire", qty: 20, unitId: UNIT_CM, pos: 0 });
     const conns = construction === "double" ? 4 : construction === "single" ? 3 : 2;
@@ -198,10 +209,6 @@ async function main() {
   for (const m of materials) matByCode.set(m.materialCode, m);
   const matId = (code: string) => matByCode.get(code)!.id;
 
-  // connector/chain variants need their (possibly new) material ids
-  const extraVariantMats: VarDef[] = [];
-  // (filled after materials exist)
-
   // ---- variants ----
   const variantIdBySku = new Map<string, any>();
   const ensureVariant = async (materialId: string, sku: string, name: string, finish: string, attrs: any = {}) => {
@@ -240,11 +247,8 @@ async function main() {
   }
 
   // ---- restock test variants (fresh variants start at 0) ----
-  const skuUnit: Record<string, string> = {};
   for (const [sku, v] of variantIdBySku) {
-    const vd = VARIANTS.find((x) => x.sku === sku);
     const unitId = sku.startsWith("WIRE") || sku.startsWith("CORD") ? UNIT_CM : UNIT_PIECE;
-    skuUnit[sku] = unitId;
     const r = await req("POST", "/admin/studio/inventory/restock", {
       variantId: v.id, unitId, quantity: 500, notes: "STAGING TEST SEED — disposable stock",
     });
@@ -307,14 +311,11 @@ async function main() {
     const existingComps: any[] = dd?.components ?? [];
     const compByVariant = new Map(existingComps.map((c) => [`${c.constructionMethodId}:${c.variantId}`, c]));
 
-    const bomVarSku: Record<string, string> = {
+    const bomVarSku: Record<BomKey, string | undefined> = {
       wire: vars.wire?.variantSku, clasp: vars.clasp?.variantSku, jumpRing: vars.jumpRing?.variantSku,
       connector: vars.connector?.variantSku, chain: vars.chain?.variantSku, elastic: elast?.variantSku,
     };
-    const bomMatId: Record<string, string> = {
-      wire: M_WIRE, clasp: M_CLASP, jumpRing: M_JR, connector: connMat, chain: chainMat, elastic: M_ELASTIC,
-    };
-    const bomIdByKey: Record<string, string> = {};
+    const bomIdByKey: Partial<Record<BomKey, string>> = {};
 
     for (const line of bomSpec(cfg.kind, construction)) {
       const v = vars[line.key];
@@ -335,8 +336,9 @@ async function main() {
     }
 
     // 3. assembly structure
-    const gv = (key: string) => {
+    const gv = (key: BomKey) => {
       const sku = bomVarSku[key];
+      if (!sku) return undefined;
       const vv = variantIdBySku.get(sku) ?? (key === "elastic" ? elast : undefined);
       if (!vv) return undefined;
       return { variantId: vv.id, sku: vv.variantSku ?? sku, materialId: matOfSku(sku), bomId: bomIdByKey[key] };
