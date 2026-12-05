@@ -694,3 +694,33 @@ export const studioV2AdminInventoryAdjustDeltaSchema = z.object({
   quantityDelta: z.number().refine((v) => v !== 0, { message: "quantityDelta cannot be zero" }),
   notes: z.string().max(500).optional(),
 });
+
+// ---- Admin: studio configuration lookups (material types, units, roles) ----
+export const studioV2AdminMaterialTypeSchema = z.object({
+  typeCode: z.string().min(1).max(100),
+  typeName: z.string().min(1).max(255),
+  description: z.string().max(2000).optional().nullable(),
+  isActive: z.boolean().optional(),
+  displayOrder: z.number().int().optional(),
+});
+export const studioV2AdminMaterialTypeUpdateSchema = studioV2AdminMaterialTypeSchema.partial();
+
+export const studioV2AdminMeasurementUnitSchema = z.object({
+  unitCode: z.string().min(1).max(50),
+  unitName: z.string().min(1).max(100),
+  unitType: z.string().min(1).max(50),
+  baseUnitId: z.string().uuid().optional().nullable(),
+  conversionFactor: z.number().positive().optional(),
+  decimalPrecision: z.number().int().min(0).max(10).optional(),
+  isActive: z.boolean().optional(),
+});
+export const studioV2AdminMeasurementUnitUpdateSchema = studioV2AdminMeasurementUnitSchema.partial();
+
+export const studioV2AdminComponentRoleSchema = z.object({
+  roleCode: z.string().min(1).max(100),
+  roleName: z.string().min(1).max(255),
+  description: z.string().max(2000).optional().nullable(),
+  defaultUnitId: z.string().uuid().optional().nullable(),
+  isActive: z.boolean().optional(),
+});
+export const studioV2AdminComponentRoleUpdateSchema = studioV2AdminComponentRoleSchema.partial();

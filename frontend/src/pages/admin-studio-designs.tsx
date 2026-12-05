@@ -534,7 +534,7 @@ export default function AdminStudioDesigns() {
                 <Select value={compForm.unitId} onValueChange={(v) => setCompForm({ ...compForm, unitId: v })}>
                   <SelectTrigger><SelectValue placeholder="Unit" /></SelectTrigger>
                   <SelectContent>
-                    {(lookups?.units ?? []).map((u: any) => (
+                    {(lookups?.units ?? []).filter((u: any) => u.isActive !== false).map((u: any) => (
                       <SelectItem key={u.id} value={u.id}>{u.unitName || u.unitCode}</SelectItem>
                     ))}
                   </SelectContent>

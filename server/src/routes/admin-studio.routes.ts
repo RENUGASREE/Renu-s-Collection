@@ -43,6 +43,12 @@ import {
   studioV2AdminPricingChargeUpdateSchema,
   studioV2AdminPricingRuleChargeSchema,
   studioV2AdminPricingRuleConditionSchema,
+  studioV2AdminMaterialTypeSchema,
+  studioV2AdminMaterialTypeUpdateSchema,
+  studioV2AdminMeasurementUnitSchema,
+  studioV2AdminMeasurementUnitUpdateSchema,
+  studioV2AdminComponentRoleSchema,
+  studioV2AdminComponentRoleUpdateSchema,
   studioV2AdminCompatibilityRuleSchema,
   studioV2AdminCompatibilityRuleUpdateSchema,
   studioV2AdminCompatibilityRuleMaterialSchema,
@@ -97,6 +103,49 @@ router.get("/config/lookups", async (_req: Request, res: Response, next: NextFun
   } catch (error) {
     next(error);
   }
+});
+
+// Admin-managed lookup values: material types, measurement units, component
+// roles. Create/edit/activate/deactivate only — no hard deletes, so records
+// referenced by materials, BOMs or orders are never removed.
+
+router.post("/config/material-types", validateBody(studioV2AdminMaterialTypeSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const record = await configService.createMaterialTypeAdmin(req.body);
+    res.status(201).json({ success: true, data: record });
+  } catch (error) { next(error); }
+});
+router.patch("/config/material-types/:id", validateParams(uuidParam), validateBody(studioV2AdminMaterialTypeUpdateSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const record = await configService.updateMaterialTypeAdmin(req.params.id, req.body);
+    res.json({ success: true, data: record });
+  } catch (error) { next(error); }
+});
+
+router.post("/config/units", validateBody(studioV2AdminMeasurementUnitSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const record = await configService.createMeasurementUnitAdmin(req.body);
+    res.status(201).json({ success: true, data: record });
+  } catch (error) { next(error); }
+});
+router.patch("/config/units/:id", validateParams(uuidParam), validateBody(studioV2AdminMeasurementUnitUpdateSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const record = await configService.updateMeasurementUnitAdmin(req.params.id, req.body);
+    res.json({ success: true, data: record });
+  } catch (error) { next(error); }
+});
+
+router.post("/config/component-roles", validateBody(studioV2AdminComponentRoleSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const record = await configService.createComponentRoleAdmin(req.body);
+    res.status(201).json({ success: true, data: record });
+  } catch (error) { next(error); }
+});
+router.patch("/config/component-roles/:id", validateParams(uuidParam), validateBody(studioV2AdminComponentRoleUpdateSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const record = await configService.updateComponentRoleAdmin(req.params.id, req.body);
+    res.json({ success: true, data: record });
+  } catch (error) { next(error); }
 });
 
 // ===========================================================================

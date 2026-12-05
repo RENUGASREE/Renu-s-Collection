@@ -14,9 +14,16 @@ import {
   Image as ImageIcon,
   ShoppingBag,
   ArrowRight,
+  Settings2,
 } from "lucide-react";
 
 const sections = [
+  {
+    href: "/admin/studio/config",
+    title: "Configuration",
+    desc: "Material types, measurement units and component roles used across the Studio.",
+    icon: Settings2,
+  },
   {
     href: "/admin/studio/materials",
     title: "Materials & Variants",

@@ -527,3 +527,153 @@ export async function getStudioConfiguration(
     mediaTypes,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Admin-managed lookup writes (create / update / activate-deactivate)
+// No hard deletes: records referenced by materials, BOMs or orders must never
+// be removed — isActive=false is the supported retirement path.
+// ---------------------------------------------------------------------------
+
+async function assertLookupCodeAndNameUnique(opts: {
+  code: string;
+  name: string;
+  listAll: () => Promise<Array<{ id: string; [k: string]: any }>>;
+  codeOf: (r: any) => string;
+  nameOf: (r: any) => string;
+  selfId?: string;
+  label: string;
+}): Promise<void> {
+  const { code, name, selfId, label } = opts;
+  const all = await opts.listAll();
+  const codeHit = all.find((r) => opts.codeOf(r).toLowerCase() === code.trim().toLowerCase() && r.id !== selfId);
+  if (codeHit) throw new AppError(`${label} code "${code}" is already in use`, 409);
+  const nameHit = all.find((r) => String(opts.nameOf(r)).toLowerCase() === name.trim().toLowerCase() && r.id !== selfId);
+  if (nameHit) throw new AppError(`${label} name "${name}" is already in use`, 409);
+}
+
+export async function createMaterialTypeAdmin(
+  data: { typeCode: string; typeName: string; description?: string | null; isActive?: boolean; displayOrder?: number },
+  client?: IDbClient,
+  repo = getConfigRepo()
+) {
+  if (!data.typeCode?.trim() || !data.typeName?.trim()) throw new AppError("Type code and name are required", 400);
+  await assertLookupCodeAndNameUnique({
+    code: data.typeCode, name: data.typeName,
+    listAll: () => repo.findAllMaterialTypes(false, client),
+    codeOf: (r) => r.typeCode, nameOf: (r) => r.typeName, label: "Material type",
+  });
+  return repo.createMaterialType({ ...data, typeCode: data.typeCode.trim(), typeName: data.typeName.trim() }, client);
+}
+
+export async function updateMaterialTypeAdmin(
+  id: string,
+  data: Partial<{ typeCode: string; typeName: string; description: string | null; isActive: boolean; displayOrder: number }>,
+  client?: IDbClient,
+  repo = getConfigRepo()
+) {
+  const existing = await repo.findMaterialTypeById(id, client);
+  if (!existing) throw new AppError("Material type not found", 404);
+  if (data.typeCode !== undefined || data.typeName !== undefined) {
+    await assertLookupCodeAndNameUnique({
+      code: data.typeCode ?? existing.typeCode,
+      name: data.typeName ?? existing.typeName,
+      selfId: id,
+      listAll: () => repo.findAllMaterialTypes(false, client),
+      codeOf: (r) => r.typeCode, nameOf: (r) => r.typeName, label: "Material type",
+    });
+  }
+  const updated = await repo.updateMaterialType(id, data, client);
+  if (!updated) throw new AppError("Material type not found", 404);
+  return updated;
+}
+
+export async function createMeasurementUnitAdmin(
+  data: { unitCode: string; unitName: string; unitType: string; baseUnitId?: string | null; conversionFactor?: number; decimalPrecision?: number; isActive?: boolean },
+  client?: IDbClient,
+  repo = getConfigRepo()
+) {
+  if (!data.unitCode?.trim() || !data.unitName?.trim() || !data.unitType?.trim()) {
+    throw new AppError("Unit code, name and type are required", 400);
+  }
+  if (data.baseUnitId) {
+    const base = await repo.findMeasurementUnitById(data.baseUnitId, client);
+    if (!base) throw new AppError("Base unit not found", 400);
+    if (base.id === undefined) throw new AppError("Invalid base unit", 400);
+  }
+  await assertLookupCodeAndNameUnique({
+    code: data.unitCode, name: data.unitName,
+    listAll: () => repo.findAllMeasurementUnits(false, client),
+    codeOf: (r) => r.unitCode, nameOf: (r) => r.unitName, label: "Measurement unit",
+  });
+  return repo.createMeasurementUnit({ ...data, unitCode: data.unitCode.trim(), unitName: data.unitName.trim(), unitType: data.unitType.trim() }, client);
+}
+
+export async function updateMeasurementUnitAdmin(
+  id: string,
+  data: Partial<{ unitCode: string; unitName: string; unitType: string; baseUnitId: string | null; conversionFactor: number; decimalPrecision: number; isActive: boolean }>,
+  client?: IDbClient,
+  repo = getConfigRepo()
+) {
+  const existing = await repo.findMeasurementUnitById(id, client);
+  if (!existing) throw new AppError("Measurement unit not found", 404);
+  if (data.baseUnitId) {
+    const base = await repo.findMeasurementUnitById(data.baseUnitId, client);
+    if (!base) throw new AppError("Base unit not found", 400);
+  }
+  if (data.unitCode !== undefined || data.unitName !== undefined) {
+    await assertLookupCodeAndNameUnique({
+      code: data.unitCode ?? existing.unitCode,
+      name: data.unitName ?? existing.unitName,
+      selfId: id,
+      listAll: () => repo.findAllMeasurementUnits(false, client),
+      codeOf: (r) => r.unitCode, nameOf: (r) => r.unitName, label: "Measurement unit",
+    });
+  }
+  const updated = await repo.updateMeasurementUnit(id, data, client);
+  if (!updated) throw new AppError("Measurement unit not found", 404);
+  return updated;
+}
+
+export async function createComponentRoleAdmin(
+  data: { roleCode: string; roleName: string; description?: string | null; defaultUnitId?: string | null; isActive?: boolean },
+  client?: IDbClient,
+  repo = getConfigRepo()
+) {
+  if (!data.roleCode?.trim() || !data.roleName?.trim()) throw new AppError("Role code and name are required", 400);
+  if (data.defaultUnitId) {
+    const unit = await repo.findMeasurementUnitById(data.defaultUnitId, client);
+    if (!unit) throw new AppError("Default unit not found", 400);
+  }
+  await assertLookupCodeAndNameUnique({
+    code: data.roleCode, name: data.roleName,
+    listAll: () => repo.findAllComponentRoles(false, client),
+    codeOf: (r) => r.roleCode, nameOf: (r) => r.roleName, label: "Component role",
+  });
+  return repo.createComponentRole({ ...data, roleCode: data.roleCode.trim(), roleName: data.roleName.trim() }, client);
+}
+
+export async function updateComponentRoleAdmin(
+  id: string,
+  data: Partial<{ roleCode: string; roleName: string; description: string | null; defaultUnitId: string | null; isActive: boolean }>,
+  client?: IDbClient,
+  repo = getConfigRepo()
+) {
+  const existing = await repo.findComponentRoleById(id, client);
+  if (!existing) throw new AppError("Component role not found", 404);
+  if (data.defaultUnitId) {
+    const unit = await repo.findMeasurementUnitById(data.defaultUnitId, client);
+    if (!unit) throw new AppError("Default unit not found", 400);
+  }
+  if (data.roleCode !== undefined || data.roleName !== undefined) {
+    await assertLookupCodeAndNameUnique({
+      code: data.roleCode ?? existing.roleCode,
+      name: data.roleName ?? existing.roleName,
+      selfId: id,
+      listAll: () => repo.findAllComponentRoles(false, client),
+      codeOf: (r) => r.roleCode, nameOf: (r) => r.roleName, label: "Component role",
+    });
+  }
+  const updated = await repo.updateComponentRole(id, data, client);
+  if (!updated) throw new AppError("Component role not found", 404);
+  return updated;
+}

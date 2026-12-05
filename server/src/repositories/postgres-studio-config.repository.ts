@@ -659,4 +659,147 @@ export class PostgresStudioConfigRepository {
     if (result.rowCount === 0 || !result.rows[0]) return null;
     return mapRowToMediaType(result.rows[0]);
   }
+
+  // ============================================================================
+  // Admin-managed lookup writes (material types, units, component roles)
+  // Create/update only — no hard deletes; deactivation is the removal path.
+  // ============================================================================
+
+  private async insertLookup<T extends { id: string }>(
+    table: string,
+    columns: string[],
+    values: unknown[],
+    returning: string,
+    mapper: (row: any) => T,
+    client?: IDbClient
+  ): Promise<T> {
+    const executor = this.getExecutor(client);
+    const placeholders = columns.map((_, i) => `$${i + 1}`).join(", ");
+    const result = await executor.query(
+      `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${placeholders}) RETURNING ${returning};`,
+      values
+    );
+    return mapper(result.rows[0]);
+  }
+
+  private async updateLookup<T>(
+    table: string,
+    id: string,
+    fieldMap: Record<string, string>,
+    data: Record<string, unknown>,
+    returning: string,
+    mapper: (row: any) => T,
+    client?: IDbClient
+  ): Promise<T | null> {
+    if (!isValidEntityId(id)) return null;
+    const executor = this.getExecutor(client);
+    const setClauses: string[] = [];
+    const params: unknown[] = [];
+    let paramIndex = 1;
+    for (const [propKey, colName] of Object.entries(fieldMap)) {
+      if (propKey in data && data[propKey] !== undefined) {
+        setClauses.push(`${colName} = $${paramIndex++}`);
+        params.push(data[propKey]);
+      }
+    }
+    if (setClauses.length === 0) return null;
+    setClauses.push("updated_at = NOW()");
+    params.push(id);
+    const result = await executor.query(
+      `UPDATE ${table} SET ${setClauses.join(", ")} WHERE id = $${paramIndex} RETURNING ${returning};`,
+      params
+    );
+    return result.rowCount === 0 ? null : mapper(result.rows[0]);
+  }
+
+  private static readonly MT_COLS = "id, type_code, type_name, description, is_active, display_order, created_at, updated_at";
+  private static readonly MU_COLS = "id, unit_code, unit_name, unit_type, base_unit_id, conversion_factor, decimal_precision, is_active, created_at, updated_at";
+  private static readonly CR_COLS = "id, role_code, role_name, description, default_unit_id, is_active, created_at, updated_at";
+
+  public async createMaterialType(
+    data: { typeCode: string; typeName: string; description?: string | null; isActive?: boolean; displayOrder?: number },
+    client?: IDbClient
+  ): Promise<IStudioV2MaterialTypeRecord> {
+    return this.insertLookup(
+      "studio_material_types",
+      ["type_code", "type_name", "description", "is_active", "display_order"],
+      [data.typeCode, data.typeName, data.description ?? null, data.isActive ?? true, data.displayOrder ?? 0],
+      PostgresStudioConfigRepository.MT_COLS,
+      mapRowToMaterialType,
+      client
+    );
+  }
+
+  public async updateMaterialType(
+    id: string,
+    data: Partial<{ typeCode: string; typeName: string; description: string | null; isActive: boolean; displayOrder: number }>,
+    client?: IDbClient
+  ): Promise<IStudioV2MaterialTypeRecord | null> {
+    return this.updateLookup(
+      "studio_material_types", id,
+      { typeCode: "type_code", typeName: "type_name", description: "description", isActive: "is_active", displayOrder: "display_order" },
+      data as Record<string, unknown>,
+      PostgresStudioConfigRepository.MT_COLS,
+      mapRowToMaterialType,
+      client
+    );
+  }
+
+  public async createMeasurementUnit(
+    data: { unitCode: string; unitName: string; unitType: string; baseUnitId?: string | null; conversionFactor?: number; decimalPrecision?: number; isActive?: boolean },
+    client?: IDbClient
+  ): Promise<IStudioV2MeasurementUnitRecord> {
+    return this.insertLookup(
+      "studio_measurement_units",
+      ["unit_code", "unit_name", "unit_type", "base_unit_id", "conversion_factor", "decimal_precision", "is_active"],
+      [data.unitCode, data.unitName, data.unitType, data.baseUnitId ?? null, data.conversionFactor ?? 1, data.decimalPrecision ?? 6, data.isActive ?? true],
+      PostgresStudioConfigRepository.MU_COLS,
+      mapRowToMeasurementUnit,
+      client
+    );
+  }
+
+  public async updateMeasurementUnit(
+    id: string,
+    data: Partial<{ unitCode: string; unitName: string; unitType: string; baseUnitId: string | null; conversionFactor: number; decimalPrecision: number; isActive: boolean }>,
+    client?: IDbClient
+  ): Promise<IStudioV2MeasurementUnitRecord | null> {
+    return this.updateLookup(
+      "studio_measurement_units", id,
+      { unitCode: "unit_code", unitName: "unit_name", unitType: "unit_type", baseUnitId: "base_unit_id", conversionFactor: "conversion_factor", decimalPrecision: "decimal_precision", isActive: "is_active" },
+      data as Record<string, unknown>,
+      PostgresStudioConfigRepository.MU_COLS,
+      mapRowToMeasurementUnit,
+      client
+    );
+  }
+
+  public async createComponentRole(
+    data: { roleCode: string; roleName: string; description?: string | null; defaultUnitId?: string | null; isActive?: boolean },
+    client?: IDbClient
+  ): Promise<IStudioV2ComponentRoleRecord> {
+    return this.insertLookup(
+      "studio_component_roles",
+      ["role_code", "role_name", "description", "default_unit_id", "is_active"],
+      [data.roleCode, data.roleName, data.description ?? null, data.defaultUnitId ?? null, data.isActive ?? true],
+      PostgresStudioConfigRepository.CR_COLS,
+      mapRowToComponentRole,
+      client
+    );
+  }
+
+  public async updateComponentRole(
+    id: string,
+    data: Partial<{ roleCode: string; roleName: string; description: string | null; defaultUnitId: string | null; isActive: boolean }>,
+    client?: IDbClient
+  ): Promise<IStudioV2ComponentRoleRecord | null> {
+    return this.updateLookup(
+      "studio_component_roles", id,
+      { roleCode: "role_code", roleName: "role_name", description: "description", defaultUnitId: "default_unit_id", isActive: "is_active" },
+      data as Record<string, unknown>,
+      PostgresStudioConfigRepository.CR_COLS,
+      mapRowToComponentRole,
+      client
+    );
+  }
 }

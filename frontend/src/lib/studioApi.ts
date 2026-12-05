@@ -299,6 +299,37 @@ export const studioApi = {
 export const adminStudioApi = {
   getLookups: () => get<StudioLookups>(`${ADMIN}/config/lookups`),
 
+  // Configurable lookup values (material types, units, component roles).
+  // Create/edit/activate/deactivate only — records are never hard-deleted.
+  createMaterialType: (body: {
+    typeCode: string; typeName: string; description?: string | null;
+    isActive?: boolean; displayOrder?: number;
+  }) => post<Record<string, any>>(`${ADMIN}/config/material-types`, body),
+  updateMaterialType: (id: string, body: Partial<{
+    typeCode: string; typeName: string; description: string | null;
+    isActive: boolean; displayOrder: number;
+  }>) => patch<Record<string, any>>(`${ADMIN}/config/material-types/${id}`, body),
+
+  createMeasurementUnit: (body: {
+    unitCode: string; unitName: string; unitType: string;
+    baseUnitId?: string | null; conversionFactor?: number;
+    decimalPrecision?: number; isActive?: boolean;
+  }) => post<Record<string, any>>(`${ADMIN}/config/units`, body),
+  updateMeasurementUnit: (id: string, body: Partial<{
+    unitCode: string; unitName: string; unitType: string;
+    baseUnitId: string | null; conversionFactor: number;
+    decimalPrecision: number; isActive: boolean;
+  }>) => patch<Record<string, any>>(`${ADMIN}/config/units/${id}`, body),
+
+  createComponentRole: (body: {
+    roleCode: string; roleName: string; description?: string | null;
+    defaultUnitId?: string | null; isActive?: boolean;
+  }) => post<Record<string, any>>(`${ADMIN}/config/component-roles`, body),
+  updateComponentRole: (id: string, body: Partial<{
+    roleCode: string; roleName: string; description: string | null;
+    defaultUnitId: string | null; isActive: boolean;
+  }>) => patch<Record<string, any>>(`${ADMIN}/config/component-roles/${id}`, body),
+
   // Materials & variants
   listMaterials: (filters?: { materialTypeId?: string; baseUnitId?: string; activeOnly?: boolean }) => {
     const q = new URLSearchParams();

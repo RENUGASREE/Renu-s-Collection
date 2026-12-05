@@ -566,7 +566,7 @@ export default function AdminStudioConstruction() {
                 <Select value={methodForm.componentRoleId} onValueChange={(v) => setMethodForm({ ...methodForm, componentRoleId: v })}>
                   <SelectTrigger><SelectValue placeholder="Select role" /></SelectTrigger>
                   <SelectContent>
-                    {(lookups?.componentRoles ?? []).map((r: any) => (
+                    {(lookups?.componentRoles ?? []).filter((r: any) => r.isActive !== false).map((r: any) => (
                       <SelectItem key={r.id} value={r.id}>{r.roleName || r.roleCode}</SelectItem>
                     ))}
                   </SelectContent>
@@ -608,7 +608,7 @@ export default function AdminStudioConstruction() {
               <Select value={reqForm.componentRoleId} onValueChange={(v) => setReqForm({ ...reqForm, componentRoleId: v })}>
                 <SelectTrigger><SelectValue placeholder="Select role" /></SelectTrigger>
                 <SelectContent>
-                  {(lookups?.componentRoles ?? []).map((r: any) => (
+                  {(lookups?.componentRoles ?? []).filter((r: any) => r.isActive !== false).map((r: any) => (
                     <SelectItem key={r.id} value={r.id}>{r.roleName || r.roleCode}</SelectItem>
                   ))}
                 </SelectContent>
@@ -635,7 +635,7 @@ export default function AdminStudioConstruction() {
                 <Select value={reqForm.unitId} onValueChange={(v) => setReqForm({ ...reqForm, unitId: v })}>
                   <SelectTrigger><SelectValue placeholder="Select unit" /></SelectTrigger>
                   <SelectContent>
-                    {(lookups?.units ?? []).map((u: any) => (
+                    {(lookups?.units ?? []).filter((u: any) => u.isActive !== false).map((u: any) => (
                       <SelectItem key={u.id} value={u.id}>{u.unitName || u.unitCode}</SelectItem>
                     ))}
                   </SelectContent>

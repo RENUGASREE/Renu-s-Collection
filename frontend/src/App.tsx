@@ -34,6 +34,7 @@ import StudioGallery from "./pages/studio";
 import StudioDesignCustomize from "./pages/studio-design";
 import AdminStudio from "./pages/admin-studio";
 import AdminStudioMaterials from "./pages/admin-studio-materials";
+import AdminStudioConfig from "./pages/admin-studio-config";
 import AdminStudioInventory from "./pages/admin-studio-inventory";
 import AdminStudioConstruction from "./pages/admin-studio-construction";
 import AdminStudioDesigns from "./pages/admin-studio-designs";
@@ -309,6 +310,14 @@ function App() {
                   element={
                     <ProtectedRoute adminOnly>
                       <AdminStudio />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/config"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioConfig />
                     </ProtectedRoute>
                   }
                 />

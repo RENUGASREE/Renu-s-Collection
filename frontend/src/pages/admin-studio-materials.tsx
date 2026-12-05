@@ -381,7 +381,7 @@ export default function AdminStudioMaterials() {
                 <Select value={materialForm.materialTypeId} onValueChange={(v) => setMaterialForm({ ...materialForm, materialTypeId: v })}>
                   <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
                   <SelectContent>
-                    {(lookups?.materialTypes ?? []).map((t: any) => (
+                    {(lookups?.materialTypes ?? []).filter((t: any) => t.isActive !== false).map((t: any) => (
                       <SelectItem key={t.id} value={t.id}>{t.typeName || t.typeCode}</SelectItem>
                     ))}
                   </SelectContent>
@@ -398,7 +398,7 @@ export default function AdminStudioMaterials() {
                 <Select value={materialForm.baseUnitId} onValueChange={(v) => setMaterialForm({ ...materialForm, baseUnitId: v })}>
                   <SelectTrigger><SelectValue placeholder="Select unit" /></SelectTrigger>
                   <SelectContent>
-                    {(lookups?.units ?? []).map((u: any) => (
+                    {(lookups?.units ?? []).filter((u: any) => u.isActive !== false).map((u: any) => (
                       <SelectItem key={u.id} value={u.id}>{u.unitName || u.unitCode}</SelectItem>
                     ))}
                   </SelectContent>
