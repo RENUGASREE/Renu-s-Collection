@@ -117,9 +117,14 @@ export async function createConstructionMaterial(
   if (!isValidEntityId(data.materialId)) throw new AppError("Invalid material id", 400);
   const material = await getMaterialsRepo().findMaterialById(data.materialId, client);
   if (!material) throw new AppError("Material not found", 404);
+  const policy = data.selectionPolicy ?? "customer_selects";
+  if (policy !== "customer_selects" && policy !== "seller_random") {
+    throw new AppError("selectionPolicy must be 'customer_selects' or 'seller_random'", 400);
+  }
   return getRepo().createConstructionMaterial(
     {
       ...data,
+      selectionPolicy: policy,
       isOptional: data.isOptional ?? false,
       positionOrder: data.positionOrder ?? 0,
     },
@@ -133,6 +138,9 @@ export async function updateConstructionMaterial(
   client?: IDbClient
 ): Promise<IStudioV2ConstructionMaterialRecord> {
   if (!isValidEntityId(id)) throw new AppError("Invalid construction material id", 400);
+  if (data.selectionPolicy !== undefined && data.selectionPolicy !== "customer_selects" && data.selectionPolicy !== "seller_random") {
+    throw new AppError("selectionPolicy must be 'customer_selects' or 'seller_random'", 400);
+  }
   const updated = await getRepo().updateConstructionMaterial(id, data, client);
   if (!updated) throw new AppError("Construction material not found", 404);
   return updated;

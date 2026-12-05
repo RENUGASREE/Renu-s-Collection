@@ -215,4 +215,43 @@ export class PostgresStudioOrderSnapshotsRepository {
 
     return result.rows.map(mapRowToOrderSnapshotMaterial);
   }
+
+  /**
+   * Records the seller-allocated variant for an assortment snapshot line at
+   * fulfillment time. Appends allocation fields to variant_snapshot (the
+   * original purchase-time snapshot fields are preserved) and backfills the
+   * nullable variant_id FK. Idempotent-safe: merging the same allocation
+   * twice produces the same result.
+   */
+  public async recordSnapshotMaterialAllocation(
+    materialRowId: string,
+    variantId: string,
+    allocation: {
+      variantName?: string | null;
+      variantSku?: string | null;
+      variantAttributes?: any;
+      sellingRateModifier?: number | null;
+    },
+    client?: IDbClient
+  ): Promise<void> {
+    if (!isValidEntityId(materialRowId) || !isValidEntityId(variantId)) return;
+
+    const executor = this.getExecutor(client);
+    const patch = JSON.stringify({
+      allocatedVariantId: variantId,
+      allocatedVariantName: allocation.variantName ?? null,
+      allocatedVariantSku: allocation.variantSku ?? null,
+      allocatedVariantAttributes: allocation.variantAttributes ?? null,
+      allocatedSellingRateModifier: allocation.sellingRateModifier ?? null,
+      allocatedAt: new Date().toISOString(),
+    });
+
+    await executor.query(
+      `UPDATE studio_order_snapshot_materials
+       SET variant_id = $2,
+           variant_snapshot = COALESCE(variant_snapshot, '{}'::jsonb) || $3::jsonb
+       WHERE id = $1;`,
+      [materialRowId, variantId, patch]
+    );
+  }
 }

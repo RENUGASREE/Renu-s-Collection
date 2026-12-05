@@ -589,7 +589,13 @@ async function resolveCustomerChoice(
 
   const isIncluded = Boolean(choice.included);
 
-  if (choice.variantId) {
+  // Selection policy: 'seller_random' requirements never honour a customer-
+  // supplied variantId — the choice is always resolved as seller assortment
+  // below, so an explicit variant can never bypass the policy.
+  const permittedEntry = methodMaterials.find((m) => m.materialId === material.id);
+  const sellerRandom = permittedEntry?.selectionPolicy === "seller_random";
+
+  if (choice.variantId && !sellerRandom) {
     if (!isValidEntityId(choice.variantId)) {
       throw new AppError(`Choice ${index}: invalid variant id`, 400);
     }
@@ -620,7 +626,19 @@ async function resolveCustomerChoice(
 
   // Seller assortment: no explicit variant — weighted-average pricing and all
   // eligible variants reserved until fulfillment.
-  const variants = await getMaterialsRepo().findVariantsByMaterialId(material.id, true, client);
+  let variants = await getMaterialsRepo().findVariantsByMaterialId(material.id, true, client);
+  if (sellerRandom) {
+    // Seller-random policies only ever allocate variants with stock on hand.
+    // Filter the eligible pool to variants whose available quantity
+    // (on_hand - reserved) in the choice unit is greater than zero.
+    const stocked: typeof variants = [];
+    for (const v of variants) {
+      const inv = await getMaterialsRepo().findInventoryByVariantId(v.id, unitId, client);
+      const available = inv ? Math.max(0, Number(inv.onHandQuantity) - Number(inv.reservedQuantity)) : 0;
+      if (available > 0) stocked.push(v);
+    }
+    variants = stocked;
+  }
   if (variants.length === 0) {
     throw new AppError(`Choice ${index}: material has no active variants for assortment`, 400);
   }
@@ -636,6 +654,7 @@ async function resolveCustomerChoice(
       variantSku: null,
       eligibleVariantIds: variants.map((v) => v.id),
       assortment: true,
+      selectionPolicy: sellerRandom ? "seller_random" : "customer_selects",
       quantity,
       unitId,
       unitRate: round2(avgRate),

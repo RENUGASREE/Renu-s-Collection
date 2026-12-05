@@ -241,6 +241,12 @@ export default function AdminStudioInventory() {
                         <p className="text-[10px] uppercase tracking-wide text-[#756861]">Available</p>
                       </div>
                     </div>
+                    {selected.variant.lowStockThreshold != null &&
+                      (stock.available ?? 0) <= selected.variant.lowStockThreshold && (
+                        <div className="mt-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                          Low stock — available {stock.available ?? 0} is at or below the threshold of {selected.variant.lowStockThreshold}.
+                        </div>
+                      )}
                     <div className="flex gap-2 mt-4">
                       <Button variant="outline" size="sm" className="flex-1" onClick={() => openAdjust("restock")}>
                         <ArrowUpRight className="w-3.5 h-3.5 mr-1" /> Restock

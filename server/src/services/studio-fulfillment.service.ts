@@ -16,8 +16,10 @@
 
 import { PostgresStudioReservationsRepository } from "../repositories/postgres-studio-reservations.repository.js";
 import { PostgresStudioOrderSnapshotsRepository } from "../repositories/postgres-studio-order-snapshots.repository.js";
+import { PostgresStudioMaterialsRepository } from "../repositories/postgres-studio-materials.repository.js";
 import { PostgresDatabase } from "../db/postgres.js";
 import { isValidEntityId } from "../utils/helpers.js";
+import { AppError } from "../middleware/errorHandler.js";
 import type {
   IStudioV2ReservationRecord,
   IStudioV2ReservationItemRecord,
@@ -29,6 +31,7 @@ import { consumeReservationStock } from "./studio-inventory.service.js";
 let activePool: IDbPool | null = null;
 let activeReservationsRepo: PostgresStudioReservationsRepository | null = null;
 let activeSnapshotsRepo: PostgresStudioOrderSnapshotsRepository | null = null;
+let activeMaterialsRepo: PostgresStudioMaterialsRepository | null = null;
 
 function getPool(): IDbPool {
   if (!activePool) activePool = PostgresDatabase.getPool();
@@ -45,58 +48,195 @@ function getSnapshotsRepo(): PostgresStudioOrderSnapshotsRepository {
   return activeSnapshotsRepo;
 }
 
+function getMaterialsRepo(): PostgresStudioMaterialsRepository {
+  if (!activeMaterialsRepo) activeMaterialsRepo = new PostgresStudioMaterialsRepository(getPool());
+  return activeMaterialsRepo;
+}
+
 export function setStudioFulfillmentDatabasePool(pool: IDbPool): void {
   activePool = pool;
   activeReservationsRepo = new PostgresStudioReservationsRepository(pool);
   activeSnapshotsRepo = new PostgresStudioOrderSnapshotsRepository(pool);
+  activeMaterialsRepo = new PostgresStudioMaterialsRepository(pool);
 }
 
 // ---------------------------------------------------------------------------
 // Assortment resolution
 // ---------------------------------------------------------------------------
 
+export interface IAssortmentAllocation {
+  componentIndex: number;
+  materialId: string;
+  constructionMethodId: string | null;
+  unitId: string | null;
+  variantId: string;
+  variantName: string | null;
+  variantSku: string | null;
+  variantAttributes: any;
+  sellingRateModifier: number | null;
+}
+
+interface IAssortmentResolution {
+  releaseMap: Record<string, string>;
+  allocations: IAssortmentAllocation[];
+}
+
 /**
- * Builds the per-reservation-item release map for seller-assortment lines.
+ * Resolves seller-assortment selections for a reservation.
  *
  * `assortmentChoices` maps componentIndex (position in payload.components) ->
  * chosen variantId. For each assortment component, reservation items whose
  * variantId is an eligible alternative but NOT the chosen one are marked
  * "__release__".
+ *
+ * The effective variant MUST be active and have available stock
+ * (on_hand - reserved > 0) in the component's unit at fulfillment time —
+ * an admin choice that fails this is rejected so a different variant can be
+ * selected; when no choice is supplied the first eligible variant with
+ * stock is used deterministically. Fulfillment fails if no eligible variant
+ * is available rather than silently substituting.
  */
-async function buildAssortmentReleaseMap(
+async function resolveAssortmentSelections(
   reservation: IStudioV2ReservationRecord,
   items: IStudioV2ReservationItemRecord[],
   payload: IStudioV2DesignPayload,
   assortmentChoices: Record<string, string> | undefined
-): Promise<Record<string, string>> {
-  const map: Record<string, string> = {};
+): Promise<IAssortmentResolution> {
+  const releaseMap: Record<string, string> = {};
+  const allocations: IAssortmentAllocation[] = [];
+  const materialsRepo = getMaterialsRepo();
   const components = payload.components ?? [];
+
+  const variantAvailable = async (variantId: string, unitId: string | null | undefined) => {
+    const variant = await materialsRepo.findVariantById(variantId);
+    if (!variant || !variant.isActive) return null;
+    if (unitId && isValidEntityId(unitId)) {
+      const available = await materialsRepo.getAvailableQuantity(variantId, unitId);
+      if (available <= 0) return null;
+    }
+    return variant;
+  };
 
   for (let i = 0; i < components.length; i++) {
     const comp = components[i];
     if (!comp.assortment || !comp.eligibleVariantIds?.length) continue;
 
-    const chosenVariantId = assortmentChoices?.[String(i)] ?? assortmentChoices?.[comp.materialId];
     const eligible = new Set(comp.eligibleVariantIds);
+    const sellerRandom = comp.selectionPolicy === "seller_random";
+    const chosenVariantId = assortmentChoices?.[String(i)] ?? assortmentChoices?.[comp.materialId];
 
-    // If the admin did not choose, default to the first eligible variant so
-    // fulfillment is deterministic; remaining alternatives are released.
-    const effectiveChoice =
-      chosenVariantId && eligible.has(chosenVariantId)
-        ? chosenVariantId
-        : comp.eligibleVariantIds[0];
+    let effectiveVariant = null as Awaited<ReturnType<typeof variantAvailable>>;
+    if (chosenVariantId) {
+      if (!eligible.has(chosenVariantId)) {
+        throw new AppError(
+          `Assortment component ${i}: selected variant is not an eligible variant for this component`,
+          400
+        );
+      }
+      effectiveVariant = await variantAvailable(chosenVariantId, comp.unitId);
+      if (!effectiveVariant) {
+        throw new AppError(
+          `Assortment component ${i}: selected variant is inactive or out of stock — choose another variant`,
+          400
+        );
+      }
+    } else if (sellerRandom) {
+      // seller_random materials (e.g. Unicorn Charms) NEVER fall back to a
+      // default — the admin must explicitly choose the actual variant/SKU.
+      throw new AppError(
+        `Assortment component ${i}: seller-random material requires an explicit admin variant selection`,
+        400
+      );
+    } else {
+      // Customer assortment with no admin choice — pick the first eligible
+      // variant that is active and currently has stock.
+      for (const vid of comp.eligibleVariantIds) {
+        effectiveVariant = await variantAvailable(vid, comp.unitId);
+        if (effectiveVariant) break;
+      }
+      if (!effectiveVariant) {
+        throw new AppError(
+          `Assortment component ${i}: no eligible variant has available stock`,
+          400
+        );
+      }
+    }
+
+    // Reservation-aware check: the effective variant must actually have
+    // allocated reservation items — otherwise consumption would have nothing
+    // to deduct and the order would ship unreserved stock.
+    const hasReservedLine = items.some(
+      (it) =>
+        it.reservationId === reservation.id &&
+        it.itemStatus === "allocated" &&
+        it.variantId === effectiveVariant!.id
+    );
+    if (!hasReservedLine) {
+      throw new AppError(
+        `Assortment component ${i}: selected variant has no reserved stock for this order — cannot fulfill`,
+        400
+      );
+    }
+    const effective = effectiveVariant!;
 
     for (const item of items) {
       if (item.reservationId !== reservation.id) continue;
       if (item.itemStatus !== "allocated") continue;
       if (!eligible.has(item.variantId)) continue;
-      if (item.variantId !== effectiveChoice) {
-        map[item.id] = "__release__";
+      if (item.variantId !== effective.id) {
+        releaseMap[item.id] = "__release__";
+      }
+    }
+
+    allocations.push({
+      componentIndex: i,
+      materialId: comp.materialId,
+      constructionMethodId: comp.constructionMethodId ?? null,
+      unitId: comp.unitId ?? null,
+      variantId: effective.id,
+      variantName: effective.variantName ?? null,
+      variantSku: effective.variantSku ?? null,
+      variantAttributes: effective.variantAttributes ?? null,
+      sellingRateModifier: effective.sellingRateModifier ?? null,
+    });
+  }
+
+  return { releaseMap, allocations };
+}
+
+/**
+ * Writes the resolved assortment allocations back onto the order's studio
+ * snapshots so the final record shows the actual variant/SKU that was
+ * allocated (purchase-time fields are preserved inside variant_snapshot).
+ */
+async function recordAssortmentAllocationsOnSnapshots(
+  orderId: string,
+  allocations: IAssortmentAllocation[]
+): Promise<void> {
+  if (allocations.length === 0) return;
+  const snapshots = await getSnapshotsRepo().findSnapshotsByOrderId(String(orderId));
+  if (snapshots.length === 0) return;
+
+  for (const snapshot of snapshots) {
+    const materials = await getSnapshotsRepo().findSnapshotMaterials(snapshot.id);
+    for (const alloc of allocations) {
+      for (const mat of materials) {
+        const vs = (mat.variantSnapshot ?? {}) as any;
+        if (vs.assortment !== true) continue;
+        if (vs.materialId !== alloc.materialId) continue;
+        if (alloc.constructionMethodId && mat.constructionMethodId &&
+            mat.constructionMethodId !== alloc.constructionMethodId) continue;
+        // Skip lines that already recorded an allocation (idempotent re-runs).
+        if (vs.allocatedVariantId) continue;
+        await getSnapshotsRepo().recordSnapshotMaterialAllocation(mat.id, alloc.variantId, {
+          variantName: alloc.variantName,
+          variantSku: alloc.variantSku,
+          variantAttributes: alloc.variantAttributes,
+          sellingRateModifier: alloc.sellingRateModifier,
+        });
       }
     }
   }
-
-  return map;
 }
 
 // ---------------------------------------------------------------------------
@@ -182,7 +322,7 @@ export async function fulfillOrderStudioReservations(
     }
 
     const items = await getReservationsRepo().findReservationItems(reservation.id);
-    const releaseMap = await buildAssortmentReleaseMap(
+    const { releaseMap, allocations } = await resolveAssortmentSelections(
       reservation,
       items,
       item.payload,
@@ -198,6 +338,8 @@ export async function fulfillOrderStudioReservations(
 
     if (consume.consumed) {
       result.consumed += 1;
+      // Record the actual allocated variant/SKU on the order snapshot(s).
+      await recordAssortmentAllocationsOnSnapshots(String(input.orderId), allocations);
     } else {
       result.skipped += 1;
     }

@@ -221,7 +221,21 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
     for (const pm of permitted) {
       const material = await getMaterialsRepo().findMaterialCustomerSafeById(pm.materialId, client);
       if (!material || !material.isActive) continue;
-      const variants = await getMaterialsRepo().findVariantsByMaterialId(material.id, true, client);
+      const selectionPolicy = pm.selectionPolicy ?? "customer_selects";
+      const activeVariants = selectionPolicy === "seller_random"
+        // Seller-random materials never expose individual variants to the
+        // customer — the seller allocates the actual SKU at fulfillment.
+        ? []
+        : await getMaterialsRepo().findVariantsByMaterialId(material.id, true, client);
+      // Customer-facing pickers only offer variants with stock available in
+      // the requirement's unit (on_hand - reserved > 0). Server-side pricing,
+      // reservation and checkout validation remain authoritative.
+      const stockUnitId = pm.unitId || material.baseUnitId;
+      const variants = [];
+      for (const v of activeVariants) {
+        const available = await getMaterialsRepo().getAvailableQuantity(v.id, stockUnitId, client);
+        if (available > 0) variants.push(v);
+      }
       materials.push({
         materialId: material.id,
         materialCode: material.materialCode,
@@ -234,6 +248,7 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
         requiredQuantity: pm.requiredQuantity,
         unitId: pm.unitId,
         positionOrder: pm.positionOrder,
+        selectionPolicy,
         variants: variants.map((v) => ({
           id: v.id,
           variantSku: v.variantSku,

@@ -1,0 +1,3134 @@
+{
+  "generatedAt": "2026-12-05T16:45:35.192Z",
+  "source": "staging",
+  "methods": [
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "methodName": "Elastic Thread Bracelet",
+      "description": "Beaded bracelet on elastic cord with clasp",
+      "componentRoleCode": "bead",
+      "internalLabourCost": 40,
+      "assemblyConfig": {
+        "layoutType": "closed_loop",
+        "closureConfig": "no_hanging",
+        "leftExtension": {
+          "enabled": false,
+          "lengthMm": 30
+        },
+        "rightExtension": {
+          "enabled": false,
+          "lengthMm": 30
+        },
+        "defaultMetalFinish": "silver",
+        "endLoopsInsideCoil": false,
+        "allowedMetalFinishes": [
+          "silver",
+          "gold"
+        ]
+      },
+      "isActive": true
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "methodName": "Memory Wire Bracelet",
+      "description": "Beaded bracelet on memory wire",
+      "componentRoleCode": "memory_wire",
+      "internalLabourCost": 60,
+      "assemblyConfig": {
+        "layoutType": "memory_wire",
+        "closureConfig": "single_chain",
+        "leftExtension": {
+          "enabled": true,
+          "lengthMm": 30
+        },
+        "rightExtension": {
+          "enabled": false,
+          "lengthMm": 30
+        },
+        "defaultMetalFinish": "silver",
+        "endLoopsInsideCoil": true,
+        "allowedMetalFinishes": [
+          "silver",
+          "gold"
+        ]
+      },
+      "isActive": true
+    }
+  ],
+  "requirements": [
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-JELLY-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 10,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CRACKLE-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 11,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CHARM-SHELL-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 12,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CHARM-ALPHABET-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 13,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CHARM-PANDA-SILVER-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 14,
+      "selectionPolicy": "seller_random"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CHARM-CLOUD-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 15,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CHARM-SWAN-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 16,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CHARM-MAPLE-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 17,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CHARM-STONE-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 18,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CHARM-UNICORN-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 19,
+      "selectionPolicy": "seller_random"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CHARM-PANDA-GOLD-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 20,
+      "selectionPolicy": "seller_random"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CHARM-BOW-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 21,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CHARM-BUTTERFLY-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 22,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CHARM-SMALL-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 23,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "ELASTIC-BRACELET",
+      "materialCode": "MAT-CHARM-SILVER-DECOR-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 24,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-JELLY-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 10,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CRACKLE-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 11,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CHARM-SHELL-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 12,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CHARM-ALPHABET-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 13,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CHARM-PANDA-SILVER-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 14,
+      "selectionPolicy": "seller_random"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CHARM-CLOUD-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 15,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CHARM-SWAN-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 16,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CHARM-MAPLE-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 17,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CHARM-STONE-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 18,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CHARM-UNICORN-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 19,
+      "selectionPolicy": "seller_random"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CHARM-PANDA-GOLD-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 20,
+      "selectionPolicy": "seller_random"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CHARM-BOW-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 21,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CHARM-BUTTERFLY-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 22,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CHARM-SMALL-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 23,
+      "selectionPolicy": "customer_selects"
+    },
+    {
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "materialCode": "MAT-CHARM-SILVER-DECOR-01",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isOptional": true,
+      "positionOrder": 24,
+      "selectionPolicy": "customer_selects"
+    }
+  ],
+  "designs": [
+    {
+      "designCode": "EL-NOHANG-GOLD",
+      "methodCode": "ELASTIC-BRACELET",
+      "designName": "Elastic Thread Bracelet — No Hanging · Gold",
+      "description": "A soft continuous elastic thread bracelet with delicate gold finishing hardware — light, flexible and fully customizable.",
+      "additionalBaseCharge": 0,
+      "basePriceOverride": null,
+      "isActive": true,
+      "assemblyConfig": {
+        "layoutType": "closed_loop",
+        "metalFinish": "gold",
+        "closureConfig": "no_hanging",
+        "assemblyStructure": {
+          "id": "asm-EL-NOHANG-GOLD",
+          "name": "Elastic Thread — No Hanging (Gold) Assembly",
+          "nodes": [
+            {
+              "x": 250,
+              "y": 378,
+              "id": "el-nohang-gold-loop",
+              "role": "strand_loop",
+              "zIndex": 0,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-ELASTIC-THREAD-01-TRANSPARENT",
+              "displayName": "Elastic Thread Loop",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 250,
+              "y": 390,
+              "id": "el-nohang-gold-conn",
+              "role": "connector",
+              "zIndex": 1,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Bottom Connector",
+              "rotationDeg": 90,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 245.5,
+              "y": 404,
+              "id": "el-nohang-gold-jr1",
+              "role": "jump_ring",
+              "zIndex": 2,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Bottom Jump Ring 1",
+              "rotationDeg": 90,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 2
+              }
+            },
+            {
+              "x": 254.5,
+              "y": 404,
+              "id": "el-nohang-gold-jr2",
+              "role": "jump_ring",
+              "zIndex": 3,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Bottom Jump Ring 2",
+              "rotationDeg": 90,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 2
+              }
+            },
+            {
+              "x": 250,
+              "y": 424,
+              "id": "el-nohang-gold-charm",
+              "role": "charm_attachment",
+              "zIndex": 4,
+              "visible": true,
+              "isAnchor": true,
+              "displayName": "Bottom Charm Attachment",
+              "rotationDeg": 0
+            }
+          ],
+          "isActive": true,
+          "connections": [
+            {
+              "id": "el-nohang-gold-c0",
+              "toNodeId": "el-nohang-gold-conn",
+              "fromNodeId": "el-nohang-gold-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "el-nohang-gold-c1",
+              "toNodeId": "el-nohang-gold-jr1",
+              "fromNodeId": "el-nohang-gold-conn",
+              "connectionType": "finding"
+            },
+            {
+              "id": "el-nohang-gold-c2",
+              "toNodeId": "el-nohang-gold-jr2",
+              "fromNodeId": "el-nohang-gold-jr1",
+              "connectionType": "finding"
+            },
+            {
+              "id": "el-nohang-gold-c3",
+              "toNodeId": "el-nohang-gold-charm",
+              "fromNodeId": "el-nohang-gold-jr2",
+              "connectionType": "charm_anchor"
+            }
+          ],
+          "isPublished": true,
+          "canvasConfig": {
+            "width": 500,
+            "height": 500,
+            "viewBox": "0 0 500 500",
+            "layoutType": "closed_loop",
+            "metalFinish": "gold",
+            "closureConfig": "no_hanging"
+          },
+          "attachmentPoints": [
+            {
+              "nodeId": "el-nohang-gold-charm",
+              "charmSlot": "A"
+            }
+          ],
+          "constructionMethodCode": "ELASTIC-BRACELET"
+        }
+      }
+    },
+    {
+      "designCode": "EL-NOHANG-SILVER",
+      "methodCode": "ELASTIC-BRACELET",
+      "designName": "Elastic Thread Bracelet — No Hanging · Silver",
+      "description": "A soft continuous elastic thread bracelet with delicate silver finishing hardware — light, flexible and fully customizable.",
+      "additionalBaseCharge": 0,
+      "basePriceOverride": null,
+      "isActive": true,
+      "assemblyConfig": {
+        "layoutType": "closed_loop",
+        "metalFinish": "silver",
+        "closureConfig": "no_hanging",
+        "assemblyStructure": {
+          "id": "asm-EL-NOHANG-SILVER",
+          "name": "Elastic Thread — No Hanging (Silver) Assembly",
+          "nodes": [
+            {
+              "x": 250,
+              "y": 378,
+              "id": "el-nohang-silver-loop",
+              "role": "strand_loop",
+              "zIndex": 0,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-ELASTIC-THREAD-01-TRANSPARENT",
+              "displayName": "Elastic Thread Loop",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 250,
+              "y": 390,
+              "id": "el-nohang-silver-conn",
+              "role": "connector",
+              "zIndex": 1,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Bottom Connector",
+              "rotationDeg": 90,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 245.5,
+              "y": 404,
+              "id": "el-nohang-silver-jr1",
+              "role": "jump_ring",
+              "zIndex": 2,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Bottom Jump Ring 1",
+              "rotationDeg": 90,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 2
+              }
+            },
+            {
+              "x": 254.5,
+              "y": 404,
+              "id": "el-nohang-silver-jr2",
+              "role": "jump_ring",
+              "zIndex": 3,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Bottom Jump Ring 2",
+              "rotationDeg": 90,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 2
+              }
+            },
+            {
+              "x": 250,
+              "y": 424,
+              "id": "el-nohang-silver-charm",
+              "role": "charm_attachment",
+              "zIndex": 4,
+              "visible": true,
+              "isAnchor": true,
+              "displayName": "Bottom Charm Attachment",
+              "rotationDeg": 0
+            }
+          ],
+          "isActive": true,
+          "connections": [
+            {
+              "id": "el-nohang-silver-c0",
+              "toNodeId": "el-nohang-silver-conn",
+              "fromNodeId": "el-nohang-silver-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "el-nohang-silver-c1",
+              "toNodeId": "el-nohang-silver-jr1",
+              "fromNodeId": "el-nohang-silver-conn",
+              "connectionType": "finding"
+            },
+            {
+              "id": "el-nohang-silver-c2",
+              "toNodeId": "el-nohang-silver-jr2",
+              "fromNodeId": "el-nohang-silver-jr1",
+              "connectionType": "finding"
+            },
+            {
+              "id": "el-nohang-silver-c3",
+              "toNodeId": "el-nohang-silver-charm",
+              "fromNodeId": "el-nohang-silver-jr2",
+              "connectionType": "charm_anchor"
+            }
+          ],
+          "isPublished": true,
+          "canvasConfig": {
+            "width": 500,
+            "height": 500,
+            "viewBox": "0 0 500 500",
+            "layoutType": "closed_loop",
+            "metalFinish": "silver",
+            "closureConfig": "no_hanging"
+          },
+          "attachmentPoints": [
+            {
+              "nodeId": "el-nohang-silver-charm",
+              "charmSlot": "A"
+            }
+          ],
+          "constructionMethodCode": "ELASTIC-BRACELET"
+        }
+      }
+    },
+    {
+      "designCode": "EL-SINGLE-GOLD",
+      "methodCode": "ELASTIC-BRACELET",
+      "designName": "Elastic Thread Bracelet — Single Hanging · Gold",
+      "description": "Elastic thread bracelet with a single extension chain and hanging charm point, finished in gold.",
+      "additionalBaseCharge": 0,
+      "basePriceOverride": null,
+      "isActive": true,
+      "assemblyConfig": {
+        "layoutType": "closed_loop",
+        "metalFinish": "gold",
+        "closureConfig": "single_chain",
+        "assemblyStructure": {
+          "id": "asm-EL-SINGLE-GOLD",
+          "name": "Elastic Thread — Single Hanging (Gold) Assembly",
+          "nodes": [
+            {
+              "x": 250,
+              "y": 378,
+              "id": "el-single-gold-loop",
+              "role": "strand_loop",
+              "zIndex": 0,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-ELASTIC-THREAD-01-TRANSPARENT",
+              "displayName": "Elastic Thread Loop",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 250,
+              "y": 390,
+              "id": "el-single-gold-conn",
+              "role": "connector",
+              "zIndex": 1,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Bottom Connector",
+              "rotationDeg": 90,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 245.5,
+              "y": 404,
+              "id": "el-single-gold-jr1",
+              "role": "jump_ring",
+              "zIndex": 2,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Bottom Jump Ring 1",
+              "rotationDeg": 90,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 2
+              }
+            },
+            {
+              "x": 254.5,
+              "y": 404,
+              "id": "el-single-gold-jr2",
+              "role": "jump_ring",
+              "zIndex": 3,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Bottom Jump Ring 2",
+              "rotationDeg": 90,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 2
+              }
+            },
+            {
+              "x": 250,
+              "y": 416,
+              "id": "el-single-gold-chain",
+              "role": "extension_chain",
+              "zIndex": 4,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-EXTENSION-CHAIN-01-GOLD-30MM",
+              "chainConfig": {
+                "lengthMm": 25,
+                "curvature": 0.4
+              },
+              "displayName": "Bottom Extension Chain",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 3
+              }
+            },
+            {
+              "x": 250,
+              "y": 494,
+              "id": "el-single-gold-charm",
+              "role": "charm_attachment",
+              "zIndex": 5,
+              "visible": true,
+              "isAnchor": true,
+              "displayName": "Bottom Charm Attachment",
+              "rotationDeg": 0
+            }
+          ],
+          "isActive": true,
+          "connections": [
+            {
+              "id": "el-single-gold-c0",
+              "toNodeId": "el-single-gold-conn",
+              "fromNodeId": "el-single-gold-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "el-single-gold-c1",
+              "toNodeId": "el-single-gold-jr1",
+              "fromNodeId": "el-single-gold-conn",
+              "connectionType": "finding"
+            },
+            {
+              "id": "el-single-gold-c2",
+              "toNodeId": "el-single-gold-jr2",
+              "fromNodeId": "el-single-gold-jr1",
+              "connectionType": "finding"
+            },
+            {
+              "id": "el-single-gold-c3",
+              "toNodeId": "el-single-gold-chain",
+              "fromNodeId": "el-single-gold-jr2",
+              "connectionType": "chain"
+            },
+            {
+              "id": "el-single-gold-c4",
+              "toNodeId": "el-single-gold-charm",
+              "fromNodeId": "el-single-gold-chain",
+              "connectionType": "charm_anchor"
+            }
+          ],
+          "isPublished": true,
+          "canvasConfig": {
+            "width": 500,
+            "height": 500,
+            "viewBox": "0 0 500 500",
+            "layoutType": "closed_loop",
+            "metalFinish": "gold",
+            "closureConfig": "single_chain"
+          },
+          "attachmentPoints": [
+            {
+              "nodeId": "el-single-gold-charm",
+              "charmSlot": "A"
+            }
+          ],
+          "constructionMethodCode": "ELASTIC-BRACELET"
+        }
+      }
+    },
+    {
+      "designCode": "EL-SINGLE-SILVER",
+      "methodCode": "ELASTIC-BRACELET",
+      "designName": "Elastic Thread Bracelet — Single Hanging · Silver",
+      "description": "Elastic thread bracelet with a single extension chain and hanging charm point, finished in silver.",
+      "additionalBaseCharge": 0,
+      "basePriceOverride": null,
+      "isActive": true,
+      "assemblyConfig": {
+        "layoutType": "closed_loop",
+        "metalFinish": "silver",
+        "closureConfig": "single_chain",
+        "assemblyStructure": {
+          "id": "asm-EL-SINGLE-SILVER",
+          "name": "Elastic Thread — Single Hanging (Silver) Assembly",
+          "nodes": [
+            {
+              "x": 250,
+              "y": 378,
+              "id": "el-single-silver-loop",
+              "role": "strand_loop",
+              "zIndex": 0,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-ELASTIC-THREAD-01-TRANSPARENT",
+              "displayName": "Elastic Thread Loop",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 250,
+              "y": 390,
+              "id": "el-single-silver-conn",
+              "role": "connector",
+              "zIndex": 1,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Bottom Connector",
+              "rotationDeg": 90,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 245.5,
+              "y": 404,
+              "id": "el-single-silver-jr1",
+              "role": "jump_ring",
+              "zIndex": 2,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Bottom Jump Ring 1",
+              "rotationDeg": 90,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 2
+              }
+            },
+            {
+              "x": 254.5,
+              "y": 404,
+              "id": "el-single-silver-jr2",
+              "role": "jump_ring",
+              "zIndex": 3,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Bottom Jump Ring 2",
+              "rotationDeg": 90,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 2
+              }
+            },
+            {
+              "x": 250,
+              "y": 416,
+              "id": "el-single-silver-chain",
+              "role": "extension_chain",
+              "zIndex": 4,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-EXTENSION-CHAIN-01-SILVER-30MM",
+              "chainConfig": {
+                "lengthMm": 25,
+                "curvature": 0.4
+              },
+              "displayName": "Bottom Extension Chain",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 3
+              }
+            },
+            {
+              "x": 250,
+              "y": 494,
+              "id": "el-single-silver-charm",
+              "role": "charm_attachment",
+              "zIndex": 5,
+              "visible": true,
+              "isAnchor": true,
+              "displayName": "Bottom Charm Attachment",
+              "rotationDeg": 0
+            }
+          ],
+          "isActive": true,
+          "connections": [
+            {
+              "id": "el-single-silver-c0",
+              "toNodeId": "el-single-silver-conn",
+              "fromNodeId": "el-single-silver-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "el-single-silver-c1",
+              "toNodeId": "el-single-silver-jr1",
+              "fromNodeId": "el-single-silver-conn",
+              "connectionType": "finding"
+            },
+            {
+              "id": "el-single-silver-c2",
+              "toNodeId": "el-single-silver-jr2",
+              "fromNodeId": "el-single-silver-jr1",
+              "connectionType": "finding"
+            },
+            {
+              "id": "el-single-silver-c3",
+              "toNodeId": "el-single-silver-chain",
+              "fromNodeId": "el-single-silver-jr2",
+              "connectionType": "chain"
+            },
+            {
+              "id": "el-single-silver-c4",
+              "toNodeId": "el-single-silver-charm",
+              "fromNodeId": "el-single-silver-chain",
+              "connectionType": "charm_anchor"
+            }
+          ],
+          "isPublished": true,
+          "canvasConfig": {
+            "width": 500,
+            "height": 500,
+            "viewBox": "0 0 500 500",
+            "layoutType": "closed_loop",
+            "metalFinish": "silver",
+            "closureConfig": "single_chain"
+          },
+          "attachmentPoints": [
+            {
+              "nodeId": "el-single-silver-charm",
+              "charmSlot": "A"
+            }
+          ],
+          "constructionMethodCode": "ELASTIC-BRACELET"
+        }
+      }
+    },
+    {
+      "designCode": "ELASTIC-BRACELET-01",
+      "methodCode": "ELASTIC-BRACELET",
+      "designName": "Elastic Thread Bracelet",
+      "description": "A soft continuous elastic thread bracelet with finishing hardware.",
+      "additionalBaseCharge": 0,
+      "basePriceOverride": null,
+      "isActive": true,
+      "assemblyConfig": null
+    },
+    {
+      "designCode": "MEMORY-WIRE-BRACELET-01",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "designName": "Memory Wire Bracelet",
+      "description": "A gently coiled memory wire bracelet, finished with a lobster clasp.",
+      "additionalBaseCharge": 0,
+      "basePriceOverride": null,
+      "isActive": true,
+      "assemblyConfig": {
+        "layoutType": "memory_wire",
+        "metalFinish": "silver",
+        "closureConfig": "double_chain",
+        "assemblyStructure": {
+          "id": "asm-MEMORY-WIRE-BRACELET-01",
+          "name": "Memory Wire Bracelet Assembly",
+          "nodes": [
+            {
+              "x": 185,
+              "y": 395,
+              "id": "n-loop-a",
+              "role": "end_loop",
+              "width": 0,
+              "height": 0,
+              "zIndex": 0,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": null,
+              "displayName": "Loop A",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "customAssetUrl": null
+            },
+            {
+              "x": 187,
+              "y": 407,
+              "id": "n-conn-a1",
+              "role": "connector",
+              "width": 0,
+              "height": 0,
+              "zIndex": 1,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": null,
+              "displayName": "Conn A1",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "customAssetUrl": null
+            },
+            {
+              "x": 191,
+              "y": 411,
+              "id": "n-chain-a",
+              "role": "extension_chain",
+              "width": 0,
+              "height": 0,
+              "zIndex": 2,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": null,
+              "chainConfig": {
+                "lengthMm": 30,
+                "curvature": 0.4
+              },
+              "displayName": "Chain A",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "customAssetUrl": null
+            },
+            {
+              "x": 205,
+              "y": 475,
+              "id": "n-conn-a2",
+              "role": "connector",
+              "width": 0,
+              "height": 0,
+              "zIndex": 3,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": null,
+              "displayName": "Conn A2",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "customAssetUrl": null
+            },
+            {
+              "x": 207,
+              "y": 485,
+              "id": "n-charm-a",
+              "role": "charm_attachment",
+              "width": 0,
+              "height": 0,
+              "zIndex": 4,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": null,
+              "displayName": "Charm A",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "customAssetUrl": null
+            },
+            {
+              "x": 315,
+              "y": 395,
+              "id": "n-loop-b",
+              "role": "end_loop",
+              "width": 0,
+              "height": 0,
+              "zIndex": 0,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": null,
+              "displayName": "Loop B",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "customAssetUrl": null
+            },
+            {
+              "x": 313,
+              "y": 407,
+              "id": "n-conn-b1",
+              "role": "connector",
+              "width": 0,
+              "height": 0,
+              "zIndex": 1,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": null,
+              "displayName": "Conn B1",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "customAssetUrl": null
+            },
+            {
+              "x": 312,
+              "y": 429,
+              "id": "n-clasp-b",
+              "role": "lobster_clasp",
+              "width": 0,
+              "height": 0,
+              "zIndex": 2,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": null,
+              "displayName": "Clasp B",
+              "rotationDeg": 18,
+              "bomComponentId": null,
+              "customAssetUrl": null
+            },
+            {
+              "x": 309,
+              "y": 449,
+              "id": "n-chain-b",
+              "role": "extension_chain",
+              "width": 0,
+              "height": 0,
+              "zIndex": 3,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": null,
+              "chainConfig": {
+                "lengthMm": 30,
+                "curvature": 0.4
+              },
+              "displayName": "Chain B",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "customAssetUrl": null
+            },
+            {
+              "x": 295,
+              "y": 513,
+              "id": "n-conn-b2",
+              "role": "connector",
+              "width": 0,
+              "height": 0,
+              "zIndex": 4,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": null,
+              "displayName": "Conn B2",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "customAssetUrl": null
+            },
+            {
+              "x": 293,
+              "y": 523,
+              "id": "n-charm-b",
+              "role": "charm_attachment",
+              "width": 0,
+              "height": 0,
+              "zIndex": 5,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": null,
+              "displayName": "Charm B",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "customAssetUrl": null
+            }
+          ],
+          "isActive": true,
+          "connections": [
+            {
+              "id": "c1",
+              "toNodeId": "n-conn-a1",
+              "fromNodeId": "n-loop-a",
+              "connectionType": "connector"
+            },
+            {
+              "id": "c2",
+              "toNodeId": "n-chain-a",
+              "fromNodeId": "n-conn-a1",
+              "connectionType": "chain"
+            },
+            {
+              "id": "c3",
+              "toNodeId": "n-conn-a2",
+              "fromNodeId": "n-chain-a",
+              "connectionType": "connector"
+            },
+            {
+              "id": "c4",
+              "toNodeId": "n-charm-a",
+              "fromNodeId": "n-conn-a2",
+              "connectionType": "charm_anchor"
+            },
+            {
+              "id": "c5",
+              "toNodeId": "n-conn-b1",
+              "fromNodeId": "n-loop-b",
+              "connectionType": "connector"
+            },
+            {
+              "id": "c6",
+              "toNodeId": "n-clasp-b",
+              "fromNodeId": "n-conn-b1",
+              "connectionType": "clasp"
+            },
+            {
+              "id": "c7",
+              "toNodeId": "n-chain-b",
+              "fromNodeId": "n-clasp-b",
+              "connectionType": "chain"
+            },
+            {
+              "id": "c8",
+              "toNodeId": "n-conn-b2",
+              "fromNodeId": "n-chain-b",
+              "connectionType": "connector"
+            },
+            {
+              "id": "c9",
+              "toNodeId": "n-charm-b",
+              "fromNodeId": "n-conn-b2",
+              "connectionType": "charm_anchor"
+            }
+          ],
+          "isPublished": true,
+          "canvasConfig": {
+            "width": 500,
+            "height": 500,
+            "viewBox": "0 0 500 500",
+            "layoutType": "memory_wire",
+            "metalFinish": "silver",
+            "closureConfig": "double_chain"
+          },
+          "constructionMethodCode": ""
+        }
+      }
+    },
+    {
+      "designCode": "MW-DOUBLE-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "designName": "Memory Wire Bracelet — Double Hanging · Gold",
+      "description": "Memory wire bracelet with twin extension chains and hanging charm points, finished in gold.",
+      "additionalBaseCharge": 0,
+      "basePriceOverride": null,
+      "isActive": true,
+      "assemblyConfig": {
+        "layoutType": "memory_wire",
+        "metalFinish": "gold",
+        "closureConfig": "double_chain",
+        "assemblyStructure": {
+          "id": "asm-MW-DOUBLE-GOLD",
+          "name": "Memory Wire — Double Hanging (Gold) Assembly",
+          "nodes": [
+            {
+              "x": 185,
+              "y": 395,
+              "id": "mw-double-gold-la-loop",
+              "role": "end_loop",
+              "zIndex": 0,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-MEMORY-WIRE-01-GOLD",
+              "displayName": "Loop A",
+              "rotationDeg": -8,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 187,
+              "y": 407,
+              "id": "mw-double-gold-la-c1",
+              "role": "connector",
+              "zIndex": 1,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Conn A1",
+              "rotationDeg": 10,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 191,
+              "y": 411,
+              "id": "mw-double-gold-la-chain",
+              "role": "extension_chain",
+              "zIndex": 2,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-EXTENSION-CHAIN-01-GOLD-30MM",
+              "chainConfig": {
+                "lengthMm": 30,
+                "curvature": 0.4
+              },
+              "displayName": "Chain A",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 4
+              }
+            },
+            {
+              "x": 205,
+              "y": 478,
+              "id": "mw-double-gold-la-c2",
+              "role": "connector",
+              "zIndex": 3,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Conn A2",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 207,
+              "y": 488,
+              "id": "mw-double-gold-la-charm",
+              "role": "charm_attachment",
+              "zIndex": 4,
+              "visible": true,
+              "isAnchor": true,
+              "displayName": "Charm A",
+              "rotationDeg": 0
+            },
+            {
+              "x": 315,
+              "y": 395,
+              "id": "mw-double-gold-lb-loop",
+              "role": "end_loop",
+              "zIndex": 5,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-MEMORY-WIRE-01-GOLD",
+              "displayName": "Loop B",
+              "rotationDeg": 8,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 313,
+              "y": 407,
+              "id": "mw-double-gold-lb-c1",
+              "role": "connector",
+              "zIndex": 6,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Conn B1",
+              "rotationDeg": -10,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 312,
+              "y": 429,
+              "id": "mw-double-gold-lb-clasp",
+              "role": "lobster_clasp",
+              "zIndex": 7,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-LOBSTER-CLASP-01-GOLD-12MM",
+              "displayName": "Clasp B",
+              "rotationDeg": 18,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 3
+              }
+            },
+            {
+              "x": 309,
+              "y": 449,
+              "id": "mw-double-gold-lb-chain",
+              "role": "extension_chain",
+              "zIndex": 8,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-EXTENSION-CHAIN-01-GOLD-30MM",
+              "chainConfig": {
+                "lengthMm": 30,
+                "curvature": 0.4
+              },
+              "displayName": "Chain B",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 4
+              }
+            },
+            {
+              "x": 295,
+              "y": 513,
+              "id": "mw-double-gold-lb-c2",
+              "role": "connector",
+              "zIndex": 9,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Conn B2",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 293,
+              "y": 523,
+              "id": "mw-double-gold-lb-charm",
+              "role": "charm_attachment",
+              "zIndex": 10,
+              "visible": true,
+              "isAnchor": true,
+              "displayName": "Charm B",
+              "rotationDeg": 0
+            }
+          ],
+          "isActive": true,
+          "connections": [
+            {
+              "id": "mw-double-gold-c0",
+              "toNodeId": "mw-double-gold-la-c1",
+              "fromNodeId": "mw-double-gold-la-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-double-gold-c1",
+              "toNodeId": "mw-double-gold-la-chain",
+              "fromNodeId": "mw-double-gold-la-c1",
+              "connectionType": "chain"
+            },
+            {
+              "id": "mw-double-gold-c2",
+              "toNodeId": "mw-double-gold-la-c2",
+              "fromNodeId": "mw-double-gold-la-chain",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-double-gold-c3",
+              "toNodeId": "mw-double-gold-la-charm",
+              "fromNodeId": "mw-double-gold-la-c2",
+              "connectionType": "charm_anchor"
+            },
+            {
+              "id": "mw-double-gold-c4",
+              "toNodeId": "mw-double-gold-lb-c1",
+              "fromNodeId": "mw-double-gold-lb-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-double-gold-c5",
+              "toNodeId": "mw-double-gold-lb-clasp",
+              "fromNodeId": "mw-double-gold-lb-c1",
+              "connectionType": "clasp"
+            },
+            {
+              "id": "mw-double-gold-c6",
+              "toNodeId": "mw-double-gold-lb-chain",
+              "fromNodeId": "mw-double-gold-lb-clasp",
+              "connectionType": "chain"
+            },
+            {
+              "id": "mw-double-gold-c7",
+              "toNodeId": "mw-double-gold-lb-c2",
+              "fromNodeId": "mw-double-gold-lb-chain",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-double-gold-c8",
+              "toNodeId": "mw-double-gold-lb-charm",
+              "fromNodeId": "mw-double-gold-lb-c2",
+              "connectionType": "charm_anchor"
+            }
+          ],
+          "isPublished": true,
+          "canvasConfig": {
+            "width": 500,
+            "height": 500,
+            "viewBox": "0 0 500 500",
+            "layoutType": "memory_wire",
+            "metalFinish": "gold",
+            "closureConfig": "double_chain"
+          },
+          "attachmentPoints": [
+            {
+              "nodeId": "mw-double-gold-la-charm",
+              "charmSlot": "A"
+            },
+            {
+              "nodeId": "mw-double-gold-lb-charm",
+              "charmSlot": "A"
+            }
+          ],
+          "constructionMethodCode": "MEMORY-WIRE-BRACELET"
+        }
+      }
+    },
+    {
+      "designCode": "MW-DOUBLE-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "designName": "Memory Wire Bracelet — Double Hanging · Silver",
+      "description": "Memory wire bracelet with twin extension chains and hanging charm points, finished in silver.",
+      "additionalBaseCharge": 0,
+      "basePriceOverride": null,
+      "isActive": true,
+      "assemblyConfig": {
+        "layoutType": "memory_wire",
+        "metalFinish": "silver",
+        "closureConfig": "double_chain",
+        "assemblyStructure": {
+          "id": "asm-MW-DOUBLE-SILVER",
+          "name": "Memory Wire — Double Hanging (Silver) Assembly",
+          "nodes": [
+            {
+              "x": 185,
+              "y": 395,
+              "id": "mw-double-silver-la-loop",
+              "role": "end_loop",
+              "zIndex": 0,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-MEMORY-WIRE-01-SILVER",
+              "displayName": "Loop A",
+              "rotationDeg": -8,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 187,
+              "y": 407,
+              "id": "mw-double-silver-la-c1",
+              "role": "connector",
+              "zIndex": 1,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Conn A1",
+              "rotationDeg": 10,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 191,
+              "y": 411,
+              "id": "mw-double-silver-la-chain",
+              "role": "extension_chain",
+              "zIndex": 2,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-EXTENSION-CHAIN-01-SILVER-30MM",
+              "chainConfig": {
+                "lengthMm": 30,
+                "curvature": 0.4
+              },
+              "displayName": "Chain A",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 4
+              }
+            },
+            {
+              "x": 205,
+              "y": 478,
+              "id": "mw-double-silver-la-c2",
+              "role": "connector",
+              "zIndex": 3,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Conn A2",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 207,
+              "y": 488,
+              "id": "mw-double-silver-la-charm",
+              "role": "charm_attachment",
+              "zIndex": 4,
+              "visible": true,
+              "isAnchor": true,
+              "displayName": "Charm A",
+              "rotationDeg": 0
+            },
+            {
+              "x": 315,
+              "y": 395,
+              "id": "mw-double-silver-lb-loop",
+              "role": "end_loop",
+              "zIndex": 5,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-MEMORY-WIRE-01-SILVER",
+              "displayName": "Loop B",
+              "rotationDeg": 8,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 313,
+              "y": 407,
+              "id": "mw-double-silver-lb-c1",
+              "role": "connector",
+              "zIndex": 6,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Conn B1",
+              "rotationDeg": -10,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 312,
+              "y": 429,
+              "id": "mw-double-silver-lb-clasp",
+              "role": "lobster_clasp",
+              "zIndex": 7,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-LOBSTER-CLASP-01-SILVER-12MM",
+              "displayName": "Clasp B",
+              "rotationDeg": 18,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 3
+              }
+            },
+            {
+              "x": 309,
+              "y": 449,
+              "id": "mw-double-silver-lb-chain",
+              "role": "extension_chain",
+              "zIndex": 8,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-EXTENSION-CHAIN-01-SILVER-30MM",
+              "chainConfig": {
+                "lengthMm": 30,
+                "curvature": 0.4
+              },
+              "displayName": "Chain B",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 4
+              }
+            },
+            {
+              "x": 295,
+              "y": 513,
+              "id": "mw-double-silver-lb-c2",
+              "role": "connector",
+              "zIndex": 9,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Conn B2",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 293,
+              "y": 523,
+              "id": "mw-double-silver-lb-charm",
+              "role": "charm_attachment",
+              "zIndex": 10,
+              "visible": true,
+              "isAnchor": true,
+              "displayName": "Charm B",
+              "rotationDeg": 0
+            }
+          ],
+          "isActive": true,
+          "connections": [
+            {
+              "id": "mw-double-silver-c0",
+              "toNodeId": "mw-double-silver-la-c1",
+              "fromNodeId": "mw-double-silver-la-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-double-silver-c1",
+              "toNodeId": "mw-double-silver-la-chain",
+              "fromNodeId": "mw-double-silver-la-c1",
+              "connectionType": "chain"
+            },
+            {
+              "id": "mw-double-silver-c2",
+              "toNodeId": "mw-double-silver-la-c2",
+              "fromNodeId": "mw-double-silver-la-chain",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-double-silver-c3",
+              "toNodeId": "mw-double-silver-la-charm",
+              "fromNodeId": "mw-double-silver-la-c2",
+              "connectionType": "charm_anchor"
+            },
+            {
+              "id": "mw-double-silver-c4",
+              "toNodeId": "mw-double-silver-lb-c1",
+              "fromNodeId": "mw-double-silver-lb-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-double-silver-c5",
+              "toNodeId": "mw-double-silver-lb-clasp",
+              "fromNodeId": "mw-double-silver-lb-c1",
+              "connectionType": "clasp"
+            },
+            {
+              "id": "mw-double-silver-c6",
+              "toNodeId": "mw-double-silver-lb-chain",
+              "fromNodeId": "mw-double-silver-lb-clasp",
+              "connectionType": "chain"
+            },
+            {
+              "id": "mw-double-silver-c7",
+              "toNodeId": "mw-double-silver-lb-c2",
+              "fromNodeId": "mw-double-silver-lb-chain",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-double-silver-c8",
+              "toNodeId": "mw-double-silver-lb-charm",
+              "fromNodeId": "mw-double-silver-lb-c2",
+              "connectionType": "charm_anchor"
+            }
+          ],
+          "isPublished": true,
+          "canvasConfig": {
+            "width": 500,
+            "height": 500,
+            "viewBox": "0 0 500 500",
+            "layoutType": "memory_wire",
+            "metalFinish": "silver",
+            "closureConfig": "double_chain"
+          },
+          "attachmentPoints": [
+            {
+              "nodeId": "mw-double-silver-la-charm",
+              "charmSlot": "A"
+            },
+            {
+              "nodeId": "mw-double-silver-lb-charm",
+              "charmSlot": "A"
+            }
+          ],
+          "constructionMethodCode": "MEMORY-WIRE-BRACELET"
+        }
+      }
+    },
+    {
+      "designCode": "MW-NOHANG-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "designName": "Memory Wire Bracelet — No Hanging · Gold",
+      "description": "A gently coiled memory wire bracelet finished with a lobster clasp — clean, comfortable and endlessly customizable with beads and charms.",
+      "additionalBaseCharge": 0,
+      "basePriceOverride": null,
+      "isActive": true,
+      "assemblyConfig": {
+        "layoutType": "memory_wire",
+        "metalFinish": "gold",
+        "closureConfig": "no_hanging",
+        "assemblyStructure": {
+          "id": "asm-MW-NOHANG-GOLD",
+          "name": "Memory Wire — No Hanging (Gold) Assembly",
+          "nodes": [
+            {
+              "x": 185,
+              "y": 395,
+              "id": "mw-nohang-gold-la-loop",
+              "role": "end_loop",
+              "zIndex": 0,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-MEMORY-WIRE-01-GOLD",
+              "displayName": "Loop A",
+              "rotationDeg": -8,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 187,
+              "y": 407,
+              "id": "mw-nohang-gold-la-c1",
+              "role": "connector",
+              "zIndex": 1,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Conn A1",
+              "rotationDeg": 10,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 207,
+              "y": 488,
+              "id": "mw-nohang-gold-la-charm",
+              "role": "charm_attachment",
+              "zIndex": 2,
+              "visible": true,
+              "isAnchor": true,
+              "displayName": "Charm A",
+              "rotationDeg": 0
+            },
+            {
+              "x": 315,
+              "y": 395,
+              "id": "mw-nohang-gold-lb-loop",
+              "role": "end_loop",
+              "zIndex": 3,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-MEMORY-WIRE-01-GOLD",
+              "displayName": "Loop B",
+              "rotationDeg": 8,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 313,
+              "y": 407,
+              "id": "mw-nohang-gold-lb-c1",
+              "role": "connector",
+              "zIndex": 4,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Conn B1",
+              "rotationDeg": -10,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 312,
+              "y": 429,
+              "id": "mw-nohang-gold-lb-clasp",
+              "role": "lobster_clasp",
+              "zIndex": 5,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-LOBSTER-CLASP-01-GOLD-12MM",
+              "displayName": "Clasp B",
+              "rotationDeg": 18,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 3
+              }
+            }
+          ],
+          "isActive": true,
+          "connections": [
+            {
+              "id": "mw-nohang-gold-c0",
+              "toNodeId": "mw-nohang-gold-la-c1",
+              "fromNodeId": "mw-nohang-gold-la-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-nohang-gold-c1",
+              "toNodeId": "mw-nohang-gold-la-charm",
+              "fromNodeId": "mw-nohang-gold-la-c1",
+              "connectionType": "charm_anchor"
+            },
+            {
+              "id": "mw-nohang-gold-c2",
+              "toNodeId": "mw-nohang-gold-lb-c1",
+              "fromNodeId": "mw-nohang-gold-lb-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-nohang-gold-c3",
+              "toNodeId": "mw-nohang-gold-lb-clasp",
+              "fromNodeId": "mw-nohang-gold-lb-c1",
+              "connectionType": "clasp"
+            }
+          ],
+          "isPublished": true,
+          "canvasConfig": {
+            "width": 500,
+            "height": 500,
+            "viewBox": "0 0 500 500",
+            "layoutType": "memory_wire",
+            "metalFinish": "gold",
+            "closureConfig": "no_hanging"
+          },
+          "attachmentPoints": [
+            {
+              "nodeId": "mw-nohang-gold-la-charm",
+              "charmSlot": "A"
+            }
+          ],
+          "constructionMethodCode": "MEMORY-WIRE-BRACELET"
+        }
+      }
+    },
+    {
+      "designCode": "MW-NOHANG-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "designName": "Memory Wire Bracelet — No Hanging · Silver",
+      "description": "A gently coiled memory wire bracelet finished with a lobster clasp — clean, comfortable and endlessly customizable with beads and charms.",
+      "additionalBaseCharge": 0,
+      "basePriceOverride": null,
+      "isActive": true,
+      "assemblyConfig": {
+        "layoutType": "memory_wire",
+        "metalFinish": "silver",
+        "closureConfig": "no_hanging",
+        "assemblyStructure": {
+          "id": "asm-MW-NOHANG-SILVER",
+          "name": "Memory Wire — No Hanging (Silver) Assembly",
+          "nodes": [
+            {
+              "x": 185,
+              "y": 395,
+              "id": "mw-nohang-silver-la-loop",
+              "role": "end_loop",
+              "zIndex": 0,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-MEMORY-WIRE-01-SILVER",
+              "displayName": "Loop A",
+              "rotationDeg": -8,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 187,
+              "y": 407,
+              "id": "mw-nohang-silver-la-c1",
+              "role": "connector",
+              "zIndex": 1,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Conn A1",
+              "rotationDeg": 10,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 207,
+              "y": 488,
+              "id": "mw-nohang-silver-la-charm",
+              "role": "charm_attachment",
+              "zIndex": 2,
+              "visible": true,
+              "isAnchor": true,
+              "displayName": "Charm A",
+              "rotationDeg": 0
+            },
+            {
+              "x": 315,
+              "y": 395,
+              "id": "mw-nohang-silver-lb-loop",
+              "role": "end_loop",
+              "zIndex": 3,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-MEMORY-WIRE-01-SILVER",
+              "displayName": "Loop B",
+              "rotationDeg": 8,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 313,
+              "y": 407,
+              "id": "mw-nohang-silver-lb-c1",
+              "role": "connector",
+              "zIndex": 4,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Conn B1",
+              "rotationDeg": -10,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 312,
+              "y": 429,
+              "id": "mw-nohang-silver-lb-clasp",
+              "role": "lobster_clasp",
+              "zIndex": 5,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-LOBSTER-CLASP-01-SILVER-12MM",
+              "displayName": "Clasp B",
+              "rotationDeg": 18,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 3
+              }
+            }
+          ],
+          "isActive": true,
+          "connections": [
+            {
+              "id": "mw-nohang-silver-c0",
+              "toNodeId": "mw-nohang-silver-la-c1",
+              "fromNodeId": "mw-nohang-silver-la-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-nohang-silver-c1",
+              "toNodeId": "mw-nohang-silver-la-charm",
+              "fromNodeId": "mw-nohang-silver-la-c1",
+              "connectionType": "charm_anchor"
+            },
+            {
+              "id": "mw-nohang-silver-c2",
+              "toNodeId": "mw-nohang-silver-lb-c1",
+              "fromNodeId": "mw-nohang-silver-lb-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-nohang-silver-c3",
+              "toNodeId": "mw-nohang-silver-lb-clasp",
+              "fromNodeId": "mw-nohang-silver-lb-c1",
+              "connectionType": "clasp"
+            }
+          ],
+          "isPublished": true,
+          "canvasConfig": {
+            "width": 500,
+            "height": 500,
+            "viewBox": "0 0 500 500",
+            "layoutType": "memory_wire",
+            "metalFinish": "silver",
+            "closureConfig": "no_hanging"
+          },
+          "attachmentPoints": [
+            {
+              "nodeId": "mw-nohang-silver-la-charm",
+              "charmSlot": "A"
+            }
+          ],
+          "constructionMethodCode": "MEMORY-WIRE-BRACELET"
+        }
+      }
+    },
+    {
+      "designCode": "MW-SINGLE-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "designName": "Memory Wire Bracelet — Single Hanging · Gold",
+      "description": "Memory wire bracelet with a single extension chain and hanging charm point, finished in gold.",
+      "additionalBaseCharge": 0,
+      "basePriceOverride": null,
+      "isActive": true,
+      "assemblyConfig": {
+        "layoutType": "memory_wire",
+        "metalFinish": "gold",
+        "closureConfig": "single_chain",
+        "assemblyStructure": {
+          "id": "asm-MW-SINGLE-GOLD",
+          "name": "Memory Wire — Single Hanging (Gold) Assembly",
+          "nodes": [
+            {
+              "x": 185,
+              "y": 395,
+              "id": "mw-single-gold-la-loop",
+              "role": "end_loop",
+              "zIndex": 0,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-MEMORY-WIRE-01-GOLD",
+              "displayName": "Loop A",
+              "rotationDeg": -8,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 187,
+              "y": 407,
+              "id": "mw-single-gold-la-c1",
+              "role": "connector",
+              "zIndex": 1,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Conn A1",
+              "rotationDeg": 10,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 191,
+              "y": 411,
+              "id": "mw-single-gold-la-chain",
+              "role": "extension_chain",
+              "zIndex": 2,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-EXTENSION-CHAIN-01-GOLD-30MM",
+              "chainConfig": {
+                "lengthMm": 30,
+                "curvature": 0.4
+              },
+              "displayName": "Chain A",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 4
+              }
+            },
+            {
+              "x": 205,
+              "y": 478,
+              "id": "mw-single-gold-la-c2",
+              "role": "connector",
+              "zIndex": 3,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Conn A2",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 207,
+              "y": 488,
+              "id": "mw-single-gold-la-charm",
+              "role": "charm_attachment",
+              "zIndex": 4,
+              "visible": true,
+              "isAnchor": true,
+              "displayName": "Charm A",
+              "rotationDeg": 0
+            },
+            {
+              "x": 315,
+              "y": 395,
+              "id": "mw-single-gold-lb-loop",
+              "role": "end_loop",
+              "zIndex": 5,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-MEMORY-WIRE-01-GOLD",
+              "displayName": "Loop B",
+              "rotationDeg": 8,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 313,
+              "y": 407,
+              "id": "mw-single-gold-lb-c1",
+              "role": "connector",
+              "zIndex": 6,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+              "displayName": "Conn B1",
+              "rotationDeg": -10,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 312,
+              "y": 429,
+              "id": "mw-single-gold-lb-clasp",
+              "role": "lobster_clasp",
+              "zIndex": 7,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-LOBSTER-CLASP-01-GOLD-12MM",
+              "displayName": "Clasp B",
+              "rotationDeg": 18,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 3
+              }
+            }
+          ],
+          "isActive": true,
+          "connections": [
+            {
+              "id": "mw-single-gold-c0",
+              "toNodeId": "mw-single-gold-la-c1",
+              "fromNodeId": "mw-single-gold-la-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-single-gold-c1",
+              "toNodeId": "mw-single-gold-la-chain",
+              "fromNodeId": "mw-single-gold-la-c1",
+              "connectionType": "chain"
+            },
+            {
+              "id": "mw-single-gold-c2",
+              "toNodeId": "mw-single-gold-la-c2",
+              "fromNodeId": "mw-single-gold-la-chain",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-single-gold-c3",
+              "toNodeId": "mw-single-gold-la-charm",
+              "fromNodeId": "mw-single-gold-la-c2",
+              "connectionType": "charm_anchor"
+            },
+            {
+              "id": "mw-single-gold-c4",
+              "toNodeId": "mw-single-gold-lb-c1",
+              "fromNodeId": "mw-single-gold-lb-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-single-gold-c5",
+              "toNodeId": "mw-single-gold-lb-clasp",
+              "fromNodeId": "mw-single-gold-lb-c1",
+              "connectionType": "clasp"
+            }
+          ],
+          "isPublished": true,
+          "canvasConfig": {
+            "width": 500,
+            "height": 500,
+            "viewBox": "0 0 500 500",
+            "layoutType": "memory_wire",
+            "metalFinish": "gold",
+            "closureConfig": "single_chain"
+          },
+          "attachmentPoints": [
+            {
+              "nodeId": "mw-single-gold-la-charm",
+              "charmSlot": "A"
+            }
+          ],
+          "constructionMethodCode": "MEMORY-WIRE-BRACELET"
+        }
+      }
+    },
+    {
+      "designCode": "MW-SINGLE-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "designName": "Memory Wire Bracelet — Single Hanging · Silver",
+      "description": "Memory wire bracelet with a single extension chain and hanging charm point, finished in silver.",
+      "additionalBaseCharge": 0,
+      "basePriceOverride": null,
+      "isActive": true,
+      "assemblyConfig": {
+        "layoutType": "memory_wire",
+        "metalFinish": "silver",
+        "closureConfig": "single_chain",
+        "assemblyStructure": {
+          "id": "asm-MW-SINGLE-SILVER",
+          "name": "Memory Wire — Single Hanging (Silver) Assembly",
+          "nodes": [
+            {
+              "x": 185,
+              "y": 395,
+              "id": "mw-single-silver-la-loop",
+              "role": "end_loop",
+              "zIndex": 0,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-MEMORY-WIRE-01-SILVER",
+              "displayName": "Loop A",
+              "rotationDeg": -8,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 187,
+              "y": 407,
+              "id": "mw-single-silver-la-c1",
+              "role": "connector",
+              "zIndex": 1,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Conn A1",
+              "rotationDeg": 10,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 191,
+              "y": 411,
+              "id": "mw-single-silver-la-chain",
+              "role": "extension_chain",
+              "zIndex": 2,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-EXTENSION-CHAIN-01-SILVER-30MM",
+              "chainConfig": {
+                "lengthMm": 30,
+                "curvature": 0.4
+              },
+              "displayName": "Chain A",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 4
+              }
+            },
+            {
+              "x": 205,
+              "y": 478,
+              "id": "mw-single-silver-la-c2",
+              "role": "connector",
+              "zIndex": 3,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Conn A2",
+              "rotationDeg": 0,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 207,
+              "y": 488,
+              "id": "mw-single-silver-la-charm",
+              "role": "charm_attachment",
+              "zIndex": 4,
+              "visible": true,
+              "isAnchor": true,
+              "displayName": "Charm A",
+              "rotationDeg": 0
+            },
+            {
+              "x": 315,
+              "y": 395,
+              "id": "mw-single-silver-lb-loop",
+              "role": "end_loop",
+              "zIndex": 5,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-MEMORY-WIRE-01-SILVER",
+              "displayName": "Loop B",
+              "rotationDeg": 8,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 0
+              }
+            },
+            {
+              "x": 313,
+              "y": 407,
+              "id": "mw-single-silver-lb-c1",
+              "role": "connector",
+              "zIndex": 6,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+              "displayName": "Conn B1",
+              "rotationDeg": -10,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 1
+              }
+            },
+            {
+              "x": 312,
+              "y": 429,
+              "id": "mw-single-silver-lb-clasp",
+              "role": "lobster_clasp",
+              "zIndex": 7,
+              "visible": true,
+              "variantId": null,
+              "materialId": null,
+              "variantSku": "MAT-LOBSTER-CLASP-01-SILVER-12MM",
+              "displayName": "Clasp B",
+              "rotationDeg": 18,
+              "bomComponentId": null,
+              "bomComponent": {
+                "positionOrder": 3
+              }
+            }
+          ],
+          "isActive": true,
+          "connections": [
+            {
+              "id": "mw-single-silver-c0",
+              "toNodeId": "mw-single-silver-la-c1",
+              "fromNodeId": "mw-single-silver-la-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-single-silver-c1",
+              "toNodeId": "mw-single-silver-la-chain",
+              "fromNodeId": "mw-single-silver-la-c1",
+              "connectionType": "chain"
+            },
+            {
+              "id": "mw-single-silver-c2",
+              "toNodeId": "mw-single-silver-la-c2",
+              "fromNodeId": "mw-single-silver-la-chain",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-single-silver-c3",
+              "toNodeId": "mw-single-silver-la-charm",
+              "fromNodeId": "mw-single-silver-la-c2",
+              "connectionType": "charm_anchor"
+            },
+            {
+              "id": "mw-single-silver-c4",
+              "toNodeId": "mw-single-silver-lb-c1",
+              "fromNodeId": "mw-single-silver-lb-loop",
+              "connectionType": "connector"
+            },
+            {
+              "id": "mw-single-silver-c5",
+              "toNodeId": "mw-single-silver-lb-clasp",
+              "fromNodeId": "mw-single-silver-lb-c1",
+              "connectionType": "clasp"
+            }
+          ],
+          "isPublished": true,
+          "canvasConfig": {
+            "width": 500,
+            "height": 500,
+            "viewBox": "0 0 500 500",
+            "layoutType": "memory_wire",
+            "metalFinish": "silver",
+            "closureConfig": "single_chain"
+          },
+          "attachmentPoints": [
+            {
+              "nodeId": "mw-single-silver-la-charm",
+              "charmSlot": "A"
+            }
+          ],
+          "constructionMethodCode": "MEMORY-WIRE-BRACELET"
+        }
+      }
+    }
+  ],
+  "components": [
+    {
+      "designCode": "EL-NOHANG-GOLD",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-ELASTIC-THREAD-01-TRANSPARENT",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": true,
+      "positionOrder": 0
+    },
+    {
+      "designCode": "EL-NOHANG-GOLD",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 1
+    },
+    {
+      "designCode": "EL-NOHANG-GOLD",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+      "requiredQuantity": 2,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 2
+    },
+    {
+      "designCode": "EL-NOHANG-SILVER",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-ELASTIC-THREAD-01-TRANSPARENT",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": true,
+      "positionOrder": 0
+    },
+    {
+      "designCode": "EL-NOHANG-SILVER",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 1
+    },
+    {
+      "designCode": "EL-NOHANG-SILVER",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+      "requiredQuantity": 2,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 2
+    },
+    {
+      "designCode": "EL-SINGLE-GOLD",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-ELASTIC-THREAD-01-TRANSPARENT",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": true,
+      "positionOrder": 0
+    },
+    {
+      "designCode": "EL-SINGLE-GOLD",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+      "requiredQuantity": 2,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 1
+    },
+    {
+      "designCode": "EL-SINGLE-GOLD",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+      "requiredQuantity": 2,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 2
+    },
+    {
+      "designCode": "EL-SINGLE-GOLD",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-EXTENSION-CHAIN-01-GOLD-30MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 3
+    },
+    {
+      "designCode": "EL-SINGLE-SILVER",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-ELASTIC-THREAD-01-TRANSPARENT",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": true,
+      "positionOrder": 0
+    },
+    {
+      "designCode": "EL-SINGLE-SILVER",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+      "requiredQuantity": 2,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 1
+    },
+    {
+      "designCode": "EL-SINGLE-SILVER",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+      "requiredQuantity": 2,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 2
+    },
+    {
+      "designCode": "EL-SINGLE-SILVER",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-EXTENSION-CHAIN-01-SILVER-30MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 3
+    },
+    {
+      "designCode": "ELASTIC-BRACELET-01",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-ELASTIC-THREAD-01-TRANSPARENT",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": true,
+      "positionOrder": 0
+    },
+    {
+      "designCode": "ELASTIC-BRACELET-01",
+      "methodCode": "ELASTIC-BRACELET",
+      "variantSku": "MAT-LOBSTER-CLASP-01-SILVER-12MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 1
+    },
+    {
+      "designCode": "MEMORY-WIRE-BRACELET-01",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-MEMORY-WIRE-01-SILVER",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": true,
+      "positionOrder": 0
+    },
+    {
+      "designCode": "MEMORY-WIRE-BRACELET-01",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-LOBSTER-CLASP-01-SILVER-12MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 1
+    },
+    {
+      "designCode": "MW-DOUBLE-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-MEMORY-WIRE-01-GOLD",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": true,
+      "positionOrder": 0
+    },
+    {
+      "designCode": "MW-DOUBLE-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+      "requiredQuantity": 4,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 1
+    },
+    {
+      "designCode": "MW-DOUBLE-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+      "requiredQuantity": 6,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 2
+    },
+    {
+      "designCode": "MW-DOUBLE-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-LOBSTER-CLASP-01-GOLD-12MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 3
+    },
+    {
+      "designCode": "MW-DOUBLE-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-EXTENSION-CHAIN-01-GOLD-30MM",
+      "requiredQuantity": 2,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 4
+    },
+    {
+      "designCode": "MW-DOUBLE-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-MEMORY-WIRE-01-SILVER",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": true,
+      "positionOrder": 0
+    },
+    {
+      "designCode": "MW-DOUBLE-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+      "requiredQuantity": 4,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 1
+    },
+    {
+      "designCode": "MW-DOUBLE-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+      "requiredQuantity": 6,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 2
+    },
+    {
+      "designCode": "MW-DOUBLE-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-LOBSTER-CLASP-01-SILVER-12MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 3
+    },
+    {
+      "designCode": "MW-DOUBLE-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-EXTENSION-CHAIN-01-SILVER-30MM",
+      "requiredQuantity": 2,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 4
+    },
+    {
+      "designCode": "MW-NOHANG-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-MEMORY-WIRE-01-GOLD",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": true,
+      "positionOrder": 0
+    },
+    {
+      "designCode": "MW-NOHANG-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+      "requiredQuantity": 2,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 1
+    },
+    {
+      "designCode": "MW-NOHANG-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+      "requiredQuantity": 4,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 2
+    },
+    {
+      "designCode": "MW-NOHANG-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-LOBSTER-CLASP-01-GOLD-12MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 3
+    },
+    {
+      "designCode": "MW-NOHANG-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-MEMORY-WIRE-01-SILVER",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": true,
+      "positionOrder": 0
+    },
+    {
+      "designCode": "MW-NOHANG-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+      "requiredQuantity": 2,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 1
+    },
+    {
+      "designCode": "MW-NOHANG-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+      "requiredQuantity": 4,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 2
+    },
+    {
+      "designCode": "MW-NOHANG-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-LOBSTER-CLASP-01-SILVER-12MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 3
+    },
+    {
+      "designCode": "MW-SINGLE-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-MEMORY-WIRE-01-GOLD",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": true,
+      "positionOrder": 0
+    },
+    {
+      "designCode": "MW-SINGLE-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+      "requiredQuantity": 3,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 1
+    },
+    {
+      "designCode": "MW-SINGLE-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-GOLD-4MM",
+      "requiredQuantity": 4,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 2
+    },
+    {
+      "designCode": "MW-SINGLE-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-LOBSTER-CLASP-01-GOLD-12MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 3
+    },
+    {
+      "designCode": "MW-SINGLE-GOLD",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-EXTENSION-CHAIN-01-GOLD-30MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 4
+    },
+    {
+      "designCode": "MW-SINGLE-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-MEMORY-WIRE-01-SILVER",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": true,
+      "positionOrder": 0
+    },
+    {
+      "designCode": "MW-SINGLE-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+      "requiredQuantity": 3,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 1
+    },
+    {
+      "designCode": "MW-SINGLE-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-JUMP-RING-01-SILVER-4MM",
+      "requiredQuantity": 4,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 2
+    },
+    {
+      "designCode": "MW-SINGLE-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-LOBSTER-CLASP-01-SILVER-12MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 3
+    },
+    {
+      "designCode": "MW-SINGLE-SILVER",
+      "methodCode": "MEMORY-WIRE-BRACELET",
+      "variantSku": "MAT-EXTENSION-CHAIN-01-SILVER-30MM",
+      "requiredQuantity": 1,
+      "unitCode": "piece",
+      "isPrimaryMethod": false,
+      "positionOrder": 4
+    }
+  ],
+  "jelly": {
+    "material": {
+      "materialCode": "MAT-JELLY-01",
+      "materialName": "Jelly Beads",
+      "description": "Decorative glossy jelly-finish beads available in multiple colours for bracelet designs.",
+      "materialTypeCode": "bead",
+      "baseUnitCode": "piece",
+      "baseSellingRate": 1,
+      "purchaseCost": null,
+      "isActive": true
+    },
+    "variants": [
+      {
+        "variantSku": "MAT-JELLY-01-8MM-BPK",
+        "variantName": "Baby Pink",
+        "variantAttributes": {
+          "color": "Baby Pink",
+          "sizeMm": 8,
+          "diameterMm": 8,
+          "drillHoleMm": 1,
+          "finishLabel": "Glossy",
+          "assortmentWeight": 20
+        },
+        "sellingRateModifier": 0,
+        "isActive": true,
+        "lowStockThreshold": 30,
+        "openingStock": 80,
+        "stockUnitCode": "piece"
+      },
+      {
+        "variantSku": "MAT-JELLY-01-8MM-LAV",
+        "variantName": "Lavender",
+        "variantAttributes": {
+          "color": "Lavender",
+          "sizeMm": 8,
+          "diameterMm": 8,
+          "drillHoleMm": 1,
+          "finishLabel": "Glossy",
+          "assortmentWeight": 20
+        },
+        "sellingRateModifier": 0,
+        "isActive": true,
+        "lowStockThreshold": 30,
+        "openingStock": 80,
+        "stockUnitCode": "piece"
+      },
+      {
+        "variantSku": "MAT-JELLY-01-8MM-RPK",
+        "variantName": "Raspberry Pink",
+        "variantAttributes": {
+          "color": "Raspberry Pink",
+          "sizeMm": 8,
+          "diameterMm": 8,
+          "drillHoleMm": 1,
+          "finishLabel": "Glossy",
+          "assortmentWeight": 20
+        },
+        "sellingRateModifier": 0,
+        "isActive": true,
+        "lowStockThreshold": 30,
+        "openingStock": 80,
+        "stockUnitCode": "piece"
+      },
+      {
+        "variantSku": "MAT-JELLY-01-8MM-TBL",
+        "variantName": "Turquoise Blue",
+        "variantAttributes": {
+          "color": "Turquoise Blue",
+          "sizeMm": 8,
+          "diameterMm": 8,
+          "drillHoleMm": 1,
+          "finishLabel": "Glossy",
+          "assortmentWeight": 20
+        },
+        "sellingRateModifier": 0,
+        "isActive": true,
+        "lowStockThreshold": 30,
+        "openingStock": 80,
+        "stockUnitCode": "piece"
+      },
+      {
+        "variantSku": "MAT-JELLY-01-8MM-TGN",
+        "variantName": "Teal Green",
+        "variantAttributes": {
+          "color": "Teal Green",
+          "sizeMm": 8,
+          "diameterMm": 8,
+          "drillHoleMm": 1,
+          "finishLabel": "Glossy",
+          "assortmentWeight": 20
+        },
+        "sellingRateModifier": 0,
+        "isActive": true,
+        "lowStockThreshold": 30,
+        "openingStock": 80,
+        "stockUnitCode": "piece"
+      }
+    ]
+  },
+  "pricing": {
+    "charges": [
+      {
+        "chargeCode": "MAKING-BRACELET",
+        "chargeName": "Bracelet Making Charge",
+        "description": null,
+        "behaviorCode": "fixed",
+        "chargeValue": 50,
+        "isTaxable": false,
+        "isActive": true
+      }
+    ],
+    "rules": [
+      {
+        "ruleCode": "STD-BRACELET-MAKING",
+        "ruleName": "Standard Bracelet Making Charge",
+        "description": null,
+        "behaviorCode": "add_charge",
+        "scopeType": "global",
+        "priority": 1,
+        "isActive": true
+      }
+    ],
+    "ruleCharges": [
+      {
+        "ruleCode": "STD-BRACELET-MAKING",
+        "chargeCode": "MAKING-BRACELET"
+      }
+    ],
+    "ruleConditions": [
+      {
+        "ruleCode": "STD-BRACELET-MAKING",
+        "conditionType": "always",
+        "conditionValue": null,
+        "materialCode": null
+      }
+    ]
+  },
+  "compatibility": [
+    {
+      "ruleCode": "BEADS-CHARMS-OK",
+      "ruleName": "Beads and charms are compatible",
+      "description": null,
+      "behaviorCode": "allow",
+      "priority": 1,
+      "isActive": true,
+      "materialCodes": [
+        "MAT-JELLY-01",
+        "MAT-CRACKLE-01",
+        "MAT-CHARM-SHELL-01",
+        "MAT-CHARM-ALPHABET-01",
+        "MAT-CHARM-PANDA-SILVER-01",
+        "MAT-CHARM-CLOUD-01",
+        "MAT-CHARM-SWAN-01",
+        "MAT-CHARM-MAPLE-01",
+        "MAT-CHARM-STONE-01",
+        "MAT-CHARM-UNICORN-01",
+        "MAT-CHARM-PANDA-GOLD-01",
+        "MAT-CHARM-BOW-01",
+        "MAT-CHARM-BUTTERFLY-01",
+        "MAT-CHARM-SMALL-01",
+        "MAT-CHARM-SILVER-DECOR-01"
+      ]
+    },
+    {
+      "ruleCode": "NO-ELASTIC-WIRE",
+      "ruleName": "Elastic cord and memory wire cannot mix",
+      "description": null,
+      "behaviorCode": "deny",
+      "priority": 10,
+      "isActive": true,
+      "materialCodes": [
+        "MAT-ELASTIC-THREAD-01",
+        "MAT-MEMORY-WIRE-01"
+      ]
+    }
+  ]
+}

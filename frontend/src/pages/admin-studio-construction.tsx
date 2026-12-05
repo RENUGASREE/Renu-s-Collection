@@ -54,6 +54,7 @@ const EMPTY_REQ = {
   requiredQuantity: 1,
   unitId: "",
   isOptional: false,
+  selectionPolicy: "customer_selects",
 };
 
 const EMPTY_LAYOUT = {
@@ -212,6 +213,7 @@ export default function AdminStudioConstruction() {
       requiredQuantity: r.requiredQuantity,
       unitId: r.unitId,
       isOptional: r.isOptional ?? false,
+      selectionPolicy: r.selectionPolicy ?? "customer_selects",
     });
     setReqDialog(true);
   };
@@ -226,6 +228,7 @@ export default function AdminStudioConstruction() {
         requiredQuantity: Number(reqForm.requiredQuantity) || 1,
         unitId: reqForm.unitId || null,
         isOptional: reqForm.isOptional,
+        selectionPolicy: reqForm.selectionPolicy,
       };
       if (editingReq) {
         const { constructionMethodId: _omit, ...rest } = body;
@@ -360,6 +363,7 @@ export default function AdminStudioConstruction() {
                                 </span>
                                 <span className="text-xs text-[#756861] ml-2">
                                   {r.requiredQuantity} {unitName(r.unitId)}{r.isOptional ? " · optional" : ""}
+                                  {r.selectionPolicy === "seller_random" ? " · seller chooses variant" : ""}
                                 </span>
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
@@ -641,6 +645,19 @@ export default function AdminStudioConstruction() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+            <div>
+              <Label>Customer selection</Label>
+              <Select value={reqForm.selectionPolicy} onValueChange={(v) => setReqForm({ ...reqForm, selectionPolicy: v })}>
+                <SelectTrigger><SelectValue placeholder="Customer selects" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="customer_selects">Customer selects variant</SelectItem>
+                  <SelectItem value="seller_random">Seller chooses variant (random assortment)</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-[#756861] mt-1">
+                Seller-random hides individual variants from the customer; the actual SKU is allocated at fulfillment.
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <Switch checked={reqForm.isOptional} onCheckedChange={(v) => setReqForm({ ...reqForm, isOptional: v })} />

@@ -188,6 +188,7 @@ export async function createVariant(
       variantName: data.variantName ?? null,
       variantAttributes: data.variantAttributes ?? {},
       sellingRateModifier: data.sellingRateModifier ?? 0,
+      lowStockThreshold: data.lowStockThreshold ?? null,
       isActive: data.isActive ?? true,
     },
     client

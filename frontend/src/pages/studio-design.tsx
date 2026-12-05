@@ -53,6 +53,59 @@ const ASSORTMENT = "__assortment__";
 const inr = (n: number) =>
   `₹${(Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
+// ---------------------------------------------------------------------------
+// In-category style/finish switching. The ten customer-facing configurations
+// are addressed by design_code (MW-*/EL-*); toggles resolve to real records.
+// ---------------------------------------------------------------------------
+
+interface CategoryToggle {
+  key: string;
+  label: string;
+}
+
+interface BraceletCategory {
+  /** design_code prefix: MW or EL */
+  prefix: "MW" | "EL";
+  subs: CategoryToggle[];
+}
+
+const BRACELET_CATEGORIES: BraceletCategory[] = [
+  {
+    prefix: "MW",
+    subs: [
+      { key: "NOHANG", label: "No Hanging" },
+      { key: "SINGLE", label: "Single Hanging" },
+      { key: "DOUBLE", label: "Double Hanging" },
+    ],
+  },
+  {
+    prefix: "EL",
+    subs: [
+      { key: "NOHANG", label: "No Hanging" },
+      { key: "SINGLE", label: "Single Hanging" },
+    ],
+  },
+];
+
+const FINISH_TOGGLES: CategoryToggle[] = [
+  { key: "SILVER", label: "Silver" },
+  { key: "GOLD", label: "Gold" },
+];
+
+/** Parses "MW-NOHANG-GOLD" -> { prefix: "MW", sub: "NOHANG", finish: "GOLD" }. */
+function parseDesignCode(code?: string | null) {
+  const parts = (code ?? "").split("-");
+  if (parts.length === 3 && (parts[0] === "MW" || parts[0] === "EL")) {
+    return { prefix: parts[0] as "MW" | "EL", sub: parts[1], finish: parts[2] };
+  }
+  return null;
+}
+
+function categoryOfDesignCode(code?: string | null): string | null {
+  const p = parseDesignCode(code);
+  return p ? p.prefix : null;
+}
+
 function variantAttrs(v: { variantAttributes?: Record<string, any> }) {
   const attrs = v.variantAttributes ?? {};
   return Object.entries(attrs)
@@ -81,11 +134,14 @@ export default function StudioDesignCustomize() {
   const [selectedBeadId, setSelectedBeadId] = useState<string | null>(null);
   const beadSeqRef = useRef(0);
   const seededRef = useRef<string | null>(null);
-  const [finishOverride, setFinishOverride] = useState<"silver" | "gold" | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [selections, setSelections] = useState<Record<string, SlotSelection>>({});
+  const [allDesigns, setAllDesigns] = useState<Array<{ id: string; designCode: string; isActive?: boolean }>>([]);
+  // Tracks the bracelet family (MW/EL/other) of the currently loaded design so
+  // in-category switches preserve bead placements and material selections.
+  const categoryRef = useRef<string | null>(null);
   const [quote, setQuote] = useState<StudioPriceQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
@@ -102,15 +158,29 @@ export default function StudioDesignCustomize() {
       studioApi.getCustomizationOptions(designId),
       studioApi.listMaterialTypes().catch(() => [] as Array<{ id: string; typeCode?: string; typeName?: string }>),
       studioApi.listMaterials().catch(() => [] as any[]),
+      studioApi.listBaseDesigns().catch(() => [] as Array<{ id: string; designCode: string; isActive?: boolean }>),
     ])
-      .then(([d, o, types, mats]) => {
+      .then(([d, o, types, mats, designs]) => {
         if (cancelled) return;
         setDetail(d);
         setOptions(o);
-        setPlacements([]);
-        setSelectedBeadId(null);
-        seededRef.current = null;
-        beadSeqRef.current = 0;
+        setAllDesigns(designs ?? []);
+        // Same bracelet family (MW↔MW, EL↔EL): keep the customer's bead
+        // placements and material selections — every design in a family
+        // shares the same construction method and permitted materials.
+        // Different family (or first load): start clean.
+        const newCategory = categoryOfDesignCode(o.designCode ?? d.design.designCode);
+        if (newCategory !== null && newCategory === categoryRef.current) {
+          // Prevent the required-bead seeder from wiping preserved placements.
+          seededRef.current = designId;
+        } else {
+          setPlacements([]);
+          setSelectedBeadId(null);
+          seededRef.current = null;
+          beadSeqRef.current = 0;
+          setSelections({});
+        }
+        categoryRef.current = newCategory;
         const map: Record<string, { code?: string; name: string }> = {};
         for (const t of types ?? [])
           map[t.id] = { code: t.typeCode, name: t.typeName || t.typeCode || "Options" };
@@ -273,6 +343,13 @@ export default function StudioDesignCustomize() {
     return map;
   }, [options]);
 
+  // design_code -> record, for in-category style/finish switching.
+  const designsByCode = useMemo(() => {
+    const map = new Map<string, { id: string; isActive?: boolean }>();
+    for (const d of allDesigns) map.set(d.designCode, d);
+    return map;
+  }, [allDesigns]);
+
   // Fetch variants for recipe materials that are not part of the
   // customization options (their attributes drive bead colors).
   useEffect(() => {
@@ -415,7 +492,7 @@ export default function StudioDesignCustomize() {
         if (!isBeadKind(typeKeyOfMaterial(mat))) continue;
         if (mat.isOptional || !(mat.requiredQuantity > 0)) continue;
         const count = Math.min(Math.round(mat.requiredQuantity), 72);
-        const assortment = mat.variants.length > 1;
+        const assortment = mat.selectionPolicy === "seller_random" || mat.variants.length > 1;
         for (let i = 0; i < count; i++) {
           seeds.push({
             id: `bp-${beadSeqRef.current++}`,
@@ -647,7 +724,9 @@ export default function StudioDesignCustomize() {
       assemblyConfig.defaultMetalFinish === "gold" || assemblyConfig.defaultMetalFinish === "silver"
         ? assemblyConfig.defaultMetalFinish
         : detectedFinish;
-    const metalFinish = finishOverride ?? defaultFinish;
+    // Finish comes from the loaded base design's actual BOM variants — the
+    // in-category finish toggle switches designs, it never just recolours.
+    const metalFinish = defaultFinish;
 
     const configuredClosure = String(assemblyConfig.closureConfig ?? "");
     const closureConfig: "double_chain" | "single_chain" | "no_hanging" =
@@ -701,7 +780,7 @@ export default function StudioDesignCustomize() {
       allowedFinishes,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [componentVisuals, placements, selectedBeadId, assemblyConfig, canvasLayout, finishOverride, materialById, extraVariants, materialTypes, catalogMaterials]);
+  }, [componentVisuals, placements, selectedBeadId, assemblyConfig, canvasLayout, materialById, extraVariants, materialTypes, catalogMaterials]);
 
   // Drag-reorder: only customer placements move; fixed recipe beads keep
   // their construction positions (indices below recipeCount are off-limits).
@@ -722,7 +801,7 @@ export default function StudioDesignCustomize() {
   // ---- Individual bead placement operations ----
   const addBead = (material: StudioCustomizationMaterial, methodId: string) => {
     if (placements.length >= 72) return;
-    const assortment = material.variants.length > 1;
+    const assortment = material.selectionPolicy === "seller_random" || material.variants.length > 1;
     const p: BeadPlacement = {
       id: `bp-${beadSeqRef.current++}`,
       methodId,
@@ -770,6 +849,8 @@ export default function StudioDesignCustomize() {
       let variantId: string | null = null;
       if (variants.length === 1) variantId = variants[0].id;
       else if (variants.length > 1) variantId = ASSORTMENT;
+      // seller_random materials expose no variants — null variantId resolves
+      // to seller assortment server-side.
       next[key] = { materialId: material.materialId, variantId };
       return next;
     });
@@ -864,6 +945,19 @@ export default function StudioDesignCustomize() {
     ? materialById.get(selectedPlacement.materialId)
     : undefined;
 
+  // ---- In-category style/finish switching ----
+  // Resolves sibling base designs (same bracelet family) by design_code and
+  // navigates to them — bead placements and material selections are preserved
+  // because every design in a family shares the same construction method.
+  const parsedCode = parseDesignCode(options.designCode ?? detail.design.designCode);
+  const categoryCfg = parsedCode
+    ? BRACELET_CATEGORIES.find((c) => c.prefix === parsedCode.prefix) ?? null
+    : null;
+  const switchDesign = (sub: string, fin: string) => {
+    const target = designsByCode.get(`${parsedCode!.prefix}-${sub}-${fin}`);
+    if (target && target.isActive !== false) navigate(`/studio/${target.id}`);
+  };
+
   return (
     <div className="min-h-screen bg-[#FBF7F4] dark:bg-background">
       <SEO
@@ -924,23 +1018,62 @@ export default function StudioDesignCustomize() {
               )}
             </div>
 
-            {canvasModel.allowedFinishes.length > 1 && (
-              <div className="mt-3 flex items-center gap-2">
-                <span className="text-xs text-[#756861] dark:text-muted-foreground">Finish:</span>
-                {canvasModel.allowedFinishes.map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => setFinishOverride(f)}
-                    className={`px-3 py-1 rounded-lg text-xs border transition-all capitalize ${
-                      canvasModel.metalFinish === f
-                        ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
-                        : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
-                    }`}
-                  >
-                    {f}
-                  </button>
-                ))}
+            {categoryCfg && parsedCode && (
+              <div className="mt-3 space-y-2.5 rounded-xl border border-[#E6D8D0] dark:border-border bg-white/70 dark:bg-card/60 px-3 py-2.5">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-[#756861] dark:text-muted-foreground">
+                    Style
+                  </span>
+                  {categoryCfg.subs.map((s) => {
+                    const target = designsByCode.get(`${parsedCode.prefix}-${s.key}-${parsedCode.finish}`);
+                    const active = parsedCode.sub === s.key;
+                    const disabled = !target || target.isActive === false;
+                    return (
+                      <button
+                        key={s.key}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => switchDesign(s.key, parsedCode.finish)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] border transition-all ${
+                          active
+                            ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72] font-medium"
+                            : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
+                        } ${disabled ? "opacity-40 cursor-not-allowed" : ""}`}
+                      >
+                        {s.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-[#756861] dark:text-muted-foreground">
+                    Finish
+                  </span>
+                  {FINISH_TOGGLES.map((f) => {
+                    const finKey = f.key.toUpperCase();
+                    const target = designsByCode.get(`${parsedCode.prefix}-${parsedCode.sub}-${finKey}`);
+                    const active = parsedCode.finish === finKey;
+                    const disabled = !target || target.isActive === false;
+                    return (
+                      <button
+                        key={f.key}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => switchDesign(parsedCode.sub, finKey)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] border transition-all capitalize ${
+                          active
+                            ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72] font-medium"
+                            : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
+                        } ${disabled ? "opacity-40 cursor-not-allowed" : ""}`}
+                      >
+                        {f.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10px] text-[#756861]/70">
+                  Switching style or finish keeps your bead and charm selections.
+                </p>
               </div>
             )}
 
@@ -1079,6 +1212,11 @@ export default function StudioDesignCustomize() {
                                       <X className="w-3 h-3" /> Remove bead
                                     </button>
                                   </div>
+                                  {selMat.selectionPolicy === "seller_random" ? (
+                                    <p className="text-[11px] text-[#756861] dark:text-muted-foreground">
+                                      The exact variant will be selected by our team when your piece is crafted.
+                                    </p>
+                                  ) : (
                                   <div className="flex flex-wrap gap-1.5">
                                     {selMat.variants.length > 1 && (
                                       <button
@@ -1109,6 +1247,7 @@ export default function StudioDesignCustomize() {
                                       </button>
                                     ))}
                                   </div>
+                                  )}
                                   <p className="text-[10px] text-[#756861]/70 mt-2">
                                     Tap a bead on the bracelet preview to select it, drag to reorder.
                                   </p>
@@ -1168,7 +1307,14 @@ export default function StudioDesignCustomize() {
                             </div>
 
                             {/* Variant options for selected material */}
-                            {selectedMaterial && selectedMaterial.variants.length > 0 && (
+                            {selectedMaterial?.selectionPolicy === "seller_random" && (
+                              <div className="mt-3 rounded-xl border border-[#B66F72]/30 bg-[#B66F72]/5 px-3 py-2.5">
+                                <p className="text-xs text-[#3E2F2A] dark:text-foreground">
+                                  The exact variant will be selected by our team when your piece is crafted.
+                                </p>
+                              </div>
+                            )}
+                            {selectedMaterial && selectedMaterial.selectionPolicy !== "seller_random" && selectedMaterial.variants.length > 0 && (
                               <div className="mt-3">
                                 <p className="text-xs font-medium text-[#756861] dark:text-muted-foreground mb-2">
                                   Variant

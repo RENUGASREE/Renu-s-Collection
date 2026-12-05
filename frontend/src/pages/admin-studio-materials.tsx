@@ -46,6 +46,7 @@ const EMPTY_VARIANT = {
   variantName: "",
   variantAttributes: "",
   sellingRateModifier: 0,
+  lowStockThreshold: "",
   isActive: true,
 };
 
@@ -200,6 +201,7 @@ export default function AdminStudioMaterials() {
       variantName: v.variantName ?? "",
       variantAttributes: v.variantAttributes ? JSON.stringify(v.variantAttributes, null, 2) : "",
       sellingRateModifier: v.sellingRateModifier ?? 0,
+      lowStockThreshold: v.lowStockThreshold != null ? String(v.lowStockThreshold) : "",
       isActive: v.isActive,
     });
     setVariantDialog(true);
@@ -217,6 +219,7 @@ export default function AdminStudioMaterials() {
         variantName: variantForm.variantName,
         variantAttributes: attrs,
         sellingRateModifier: Number(variantForm.sellingRateModifier) || 0,
+        lowStockThreshold: variantForm.lowStockThreshold === "" ? null : Number(variantForm.lowStockThreshold),
         isActive: variantForm.isActive,
       };
       if (editingVariant) {
@@ -462,6 +465,16 @@ export default function AdminStudioMaterials() {
             <div>
               <Label>Selling rate modifier (₹)</Label>
               <Input type="number" value={variantForm.sellingRateModifier} onChange={(e) => setVariantForm({ ...variantForm, sellingRateModifier: e.target.value })} />
+            </div>
+            <div>
+              <Label>Low-stock threshold</Label>
+              <Input
+                type="number"
+                min={0}
+                value={variantForm.lowStockThreshold}
+                onChange={(e) => setVariantForm({ ...variantForm, lowStockThreshold: e.target.value })}
+                placeholder="e.g. 30 — warn when available stock is at or below this"
+              />
             </div>
             <div>
               <Label>Variant attributes (JSON)</Label>

@@ -1849,6 +1849,7 @@ export interface IStudioV2MaterialVariantDbRow {
   variant_name: string | null;
   variant_attributes: any;
   selling_rate_modifier: number | string;
+  low_stock_threshold: number | string | null;
   is_active: boolean;
   created_at: Date | string;
   updated_at: Date | string;
@@ -1862,6 +1863,7 @@ export interface IStudioV2MaterialVariantRecord {
   variantName: string | null;
   variantAttributes: any;
   sellingRateModifier: number;
+  lowStockThreshold: number | null;
   isActive: boolean;
   createdAt: Date | string;
   updatedAt: Date | string;
@@ -1929,6 +1931,7 @@ export interface IStudioV2ConstructionMaterialDbRow {
   unit_id: string;
   is_optional: boolean;
   position_order: number | string;
+  selection_policy: string;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -1942,6 +1945,7 @@ export interface IStudioV2ConstructionMaterialRecord {
   unitId: string;
   isOptional: boolean;
   positionOrder: number;
+  selectionPolicy: "customer_selects" | "seller_random";
   createdAt: Date | string;
   updatedAt: Date | string;
 }

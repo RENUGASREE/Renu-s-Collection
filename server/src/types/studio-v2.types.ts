@@ -39,6 +39,12 @@ export interface IStudioV2ComponentSelection {
   eligibleVariantIds?: string[];
   /** Whether the customer picks the variant or the seller assigns it. */
   assortment?: boolean;
+  /**
+   * Selection policy that produced this component. `seller_random` means the
+   * customer must NOT pick a variant and fulfillment REQUIRES an explicit
+   * admin variant choice — there is no silent default.
+   */
+  selectionPolicy?: "customer_selects" | "seller_random";
   /** Quantity required (already multiplied by cart quantity where relevant). */
   quantity: number;
   /** Measurement unit UUID. */

@@ -556,6 +556,7 @@ export const studioV2AdminVariantSchema = z.object({
   variantName: z.string().min(1).max(200),
   variantAttributes: z.record(z.any()).optional(),
   sellingRateModifier: z.number().optional(),
+  lowStockThreshold: z.number().min(0).nullable().optional(),
   isActive: z.boolean().optional(),
 });
 export const studioV2AdminVariantUpdateSchema = studioV2AdminVariantSchema.partial().omit({ materialId: true });
@@ -586,6 +587,7 @@ export const studioV2AdminConstructionMaterialSchema = z.object({
   unitId: z.string().uuid(),
   isOptional: z.boolean().optional(),
   positionOrder: z.number().int().optional(),
+  selectionPolicy: z.enum(["customer_selects", "seller_random"]).optional(),
 });
 export const studioV2AdminConstructionMaterialUpdateSchema = studioV2AdminConstructionMaterialSchema.partial().omit({ constructionMethodId: true });
 

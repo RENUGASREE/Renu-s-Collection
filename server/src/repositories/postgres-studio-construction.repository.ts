@@ -57,6 +57,7 @@ export function mapRowToConstructionMaterial(row: IStudioV2ConstructionMaterialD
     unitId: String(row.unit_id),
     isOptional: Boolean(row.is_optional),
     positionOrder: Number(row.position_order ?? 0),
+    selectionPolicy: (row.selection_policy === "seller_random" ? "seller_random" : "customer_selects"),
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
     updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
   };
@@ -230,7 +231,7 @@ export class PostgresStudioConstructionRepository {
 
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2ConstructionMaterialDbRow>(
-      `SELECT id, construction_method_id, material_id, required_quantity, unit_id, is_optional, position_order, created_at, updated_at
+      `SELECT id, construction_method_id, material_id, required_quantity, unit_id, is_optional, position_order, selection_policy, created_at, updated_at
        FROM studio_construction_materials
        WHERE id = $1
        LIMIT 1;`,
@@ -249,7 +250,7 @@ export class PostgresStudioConstructionRepository {
 
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2ConstructionMaterialDbRow>(
-      `SELECT id, construction_method_id, material_id, required_quantity, unit_id, is_optional, position_order, created_at, updated_at
+      `SELECT id, construction_method_id, material_id, required_quantity, unit_id, is_optional, position_order, selection_policy, created_at, updated_at
        FROM studio_construction_materials
        WHERE construction_method_id = $1
        ORDER BY position_order ASC;`,
@@ -267,11 +268,11 @@ export class PostgresStudioConstructionRepository {
 
     const result = await executor.query<IStudioV2ConstructionMaterialDbRow>(
       `INSERT INTO studio_construction_materials (
-         construction_method_id, material_id, required_quantity, unit_id, is_optional, position_order, created_at, updated_at
+         construction_method_id, material_id, required_quantity, unit_id, is_optional, position_order, selection_policy, created_at, updated_at
        ) VALUES (
-         $1, $2, $3, $4, $5, $6, NOW(), NOW()
+         $1, $2, $3, $4, $5, $6, $7, NOW(), NOW()
        )
-       RETURNING id, construction_method_id, material_id, required_quantity, unit_id, is_optional, position_order, created_at, updated_at;`,
+       RETURNING id, construction_method_id, material_id, required_quantity, unit_id, is_optional, position_order, selection_policy, created_at, updated_at;`,
       [
         data.constructionMethodId,
         data.materialId,
@@ -279,6 +280,7 @@ export class PostgresStudioConstructionRepository {
         data.unitId,
         data.isOptional,
         data.positionOrder,
+        data.selectionPolicy ?? "customer_selects",
       ]
     );
 
@@ -304,6 +306,7 @@ export class PostgresStudioConstructionRepository {
       unitId: "unit_id",
       isOptional: "is_optional",
       positionOrder: "position_order",
+      selectionPolicy: "selection_policy",
     };
 
     for (const [propKey, colName] of Object.entries(fieldMap)) {
@@ -325,7 +328,7 @@ export class PostgresStudioConstructionRepository {
       `UPDATE studio_construction_materials
        SET ${setClauses.join(", ")}
        WHERE id = $${paramIndex}
-       RETURNING id, construction_method_id, material_id, required_quantity, unit_id, is_optional, position_order, created_at, updated_at;`,
+       RETURNING id, construction_method_id, material_id, required_quantity, unit_id, is_optional, position_order, selection_policy, created_at, updated_at;`,
       params
     );
 

@@ -98,6 +98,9 @@ export interface StudioCustomizationMaterial {
   requiredQuantity: number;
   unitId: string;
   positionOrder: number;
+  /** 'customer_selects' (default) or 'seller_random' — seller_random materials
+   *  return an empty variants array; the seller allocates the SKU at fulfillment. */
+  selectionPolicy?: "customer_selects" | "seller_random";
   variants: StudioVariantOption[];
 }
 
@@ -204,6 +207,7 @@ export interface StudioVariantRecord {
   variantName: string | null;
   variantAttributes: Record<string, any>;
   sellingRateModifier: number;
+  lowStockThreshold: number | null;
   isActive: boolean;
 }
 
@@ -228,6 +232,7 @@ export interface StudioConstructionMaterial {
   unitId: string;
   isOptional?: boolean;
   positionOrder?: number;
+  selectionPolicy?: "customer_selects" | "seller_random";
 }
 
 export interface StudioLookups {

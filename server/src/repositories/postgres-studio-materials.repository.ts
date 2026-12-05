@@ -111,6 +111,7 @@ export function mapRowToMaterialVariant(row: IStudioV2MaterialVariantDbRow): ISt
     variantName: row.variant_name ?? null,
     variantAttributes: row.variant_attributes,
     sellingRateModifier: Number(row.selling_rate_modifier),
+    lowStockThreshold: row.low_stock_threshold == null ? null : Number(row.low_stock_threshold),
     isActive: Boolean(row.is_active),
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
     updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
@@ -371,7 +372,7 @@ export class PostgresStudioMaterialsRepository {
 
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2MaterialVariantDbRow>(
-      `SELECT id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, is_active, created_at, updated_at
+      `SELECT id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, created_at, updated_at
        FROM studio_material_variants
        WHERE id = $1
        LIMIT 1;`,
@@ -387,7 +388,7 @@ export class PostgresStudioMaterialsRepository {
 
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2MaterialVariantDbRow>(
-      `SELECT id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, is_active, created_at, updated_at
+      `SELECT id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, created_at, updated_at
        FROM studio_material_variants
        WHERE variant_sku = $1
        LIMIT 1;`,
@@ -407,7 +408,7 @@ export class PostgresStudioMaterialsRepository {
 
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2MaterialVariantDbRow>(
-      `SELECT id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, is_active, created_at, updated_at
+      `SELECT id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, created_at, updated_at
        FROM studio_material_variants
        WHERE material_id = $1 ${activeOnly ? "AND is_active = true" : ""}
        ORDER BY variant_name ASC NULLS LAST;`,
@@ -425,17 +426,18 @@ export class PostgresStudioMaterialsRepository {
 
     const result = await executor.query<IStudioV2MaterialVariantDbRow>(
       `INSERT INTO studio_material_variants (
-         material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, is_active, created_at, updated_at
+         material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, created_at, updated_at
        ) VALUES (
-         $1, $2, $3, $4, $5, $6, NOW(), NOW()
+         $1, $2, $3, $4, $5, $6, $7, NOW(), NOW()
        )
-       RETURNING id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, is_active, created_at, updated_at;`,
+       RETURNING id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, created_at, updated_at;`,
       [
         data.materialId,
         data.variantSku,
         data.variantName,
         data.variantAttributes,
         data.sellingRateModifier,
+        data.lowStockThreshold ?? null,
         data.isActive,
       ]
     );
@@ -461,6 +463,7 @@ export class PostgresStudioMaterialsRepository {
       variantName: "variant_name",
       variantAttributes: "variant_attributes",
       sellingRateModifier: "selling_rate_modifier",
+      lowStockThreshold: "low_stock_threshold",
       isActive: "is_active",
     };
 
@@ -483,7 +486,7 @@ export class PostgresStudioMaterialsRepository {
       `UPDATE studio_material_variants
        SET ${setClauses.join(", ")}
        WHERE id = $${paramIndex}
-       RETURNING id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, is_active, created_at, updated_at;`,
+       RETURNING id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, created_at, updated_at;`,
       params
     );
 
