@@ -304,17 +304,19 @@ export function resolveCustomerAssemblyHardware(
   };
 
   // Elastic bottom-middle assembly anchored at bottom-center of the loop.
-  // Every physical BOM component is emitted as a node: connector(s), jump
-  // rings, lobster clasp (finishing component — never breaks the transparent
-  // strand), extension chain and the charm anchor, all stacked downward.
+  // Spec (mirrors the memory-wire construction, adapted for a closed elastic
+  // loop — no end loops, no clasp, no connector stack):
+  //   Single Hanging: thread loop → jump ring → extension chain → jump ring → charm
+  //   No Hanging:     thread loop → jump ring → charm (inside the ring)
   const buildBottomAssembly = () => {
     const bh = bottomHardware ?? { clasp: 0, jumpRings: 0, chains: 0 };
     const bottomX = assembly?.endpointA?.x ?? 250;
     const bottomY = (assembly?.endpointA?.y ?? 372) + 6;
+    const hasExtension = closureConfig !== "no_hanging" || bh.chains > 0;
     let cursor = { x: bottomX, y: bottomY };
     let prevId = "node-thread-loop";
     assemblyNodes.push(mk("node-thread-loop", "strand_loop", "Elastic Thread Loop",
-      { x: bottomX, y: bottomY - 46 }));
+      { x: bottomX, y: bottomY - 8 }));
     let seq = 0;
     const pushNode = (
       role: "connector" | "jump_ring" | "lobster_clasp" | "extension_chain" | "charm_attachment",
@@ -333,46 +335,23 @@ export function resolveCustomerAssemblyHardware(
       return node;
     };
 
-    // 1. Bottom-middle connector (joins the thread ends).
-    const adminConn = takeAdminNode("connector", "bottom");
-    pushNode("connector", "Bottom Connector",
-      adminConn ? { x: adminConn.x, y: adminConn.y } : { x: cursor.x, y: cursor.y + 6 },
+    // 1. Jump ring at the bottom-middle of the circle — the elastic thread
+    //    loop passes through it; everything else hangs from this ring.
+    const adminRing = takeAdminNode("jump_ring", "bottom");
+    pushNode("jump_ring", "Bottom Jump Ring",
+      adminRing ? { x: adminRing.x, y: adminRing.y } : { x: cursor.x, y: cursor.y + 4 },
       {
-        rotationDeg: 90, finish: connFinish,
-        variantSku: adminConn?.variantSku ?? null, materialId: adminConn?.materialId ?? null,
-      });
+        rotationDeg: adminRing?.rotationDeg ?? 90, finish: connFinish,
+        variantSku: adminRing?.variantSku ?? null, materialId: adminRing?.materialId ?? null,
+      }, "finding");
+    cursor = { x: cursor.x, y: cursor.y + 10 };
 
-    // 2. Jump rings from the BOM (stacked findings below the connector).
-    const ringCount = Math.min(Math.max(bh.jumpRings, 0), 4);
-    for (let i = 0; i < ringCount; i++) {
-      const adminRing = takeAdminNode("jump_ring", "bottom");
-      pushNode("jump_ring", `Bottom Jump Ring ${i + 1}`,
-        adminRing ? { x: adminRing.x, y: adminRing.y } : { x: cursor.x + (i - (ringCount - 1) / 2) * 9, y: cursor.y + 10 },
-        {
-          rotationDeg: adminRing?.rotationDeg ?? 90, finish: connFinish,
-          variantSku: adminRing?.variantSku ?? null, materialId: adminRing?.materialId ?? null,
-        }, "finding");
-    }
-    if (ringCount > 0) cursor = { x: bottomX, y: cursor.y + 10 };
-
-    // 3. Lobster clasp — finishing component attached to the bottom assembly.
-    if (bh.clasp > 0) {
-      const adminClasp = takeAdminNode("lobster_clasp", "bottom");
-      pushNode("lobster_clasp", "Bottom Lobster Clasp",
-        adminClasp ? { x: adminClasp.x, y: adminClasp.y } : { x: cursor.x, y: cursor.y + 8 },
-        {
-          rotationDeg: 0, finish: claspFinish,
-          variantSku: adminClasp?.variantSku ?? null, materialId: adminClasp?.materialId ?? null,
-        }, "clasp");
-      cursor = { x: cursor.x, y: cursor.y + 20 };
-    }
-
-    // 4. Extension chain only for hanging constructions.
-    if (closureConfig !== "no_hanging" || bh.chains > 0) {
+    // 2. Extension chain (Single Hanging only) — hangs from the bottom ring.
+    if (hasExtension) {
       const adminChain = takeAdminNode("extension_chain", "bottom");
       const start = adminChain ? { x: adminChain.x, y: adminChain.y } : { x: cursor.x, y: cursor.y + 4 };
       const lenMm = adminChain?.chainConfig?.lengthMm || 25;
-      const hang = Math.max(60, lenMm * 2.2);
+      const hang = Math.max(56, lenMm * 2.0);
       const node = pushNode("extension_chain", "Bottom Extension Chain", start, {
         finish: chainFinish,
         variantSku: adminChain?.variantSku ?? null,
@@ -381,18 +360,28 @@ export function resolveCustomerAssemblyHardware(
       }, "chain");
       extensionChains.push({
         id: node.id, nodeId: node.id, startX: start.x, startY: start.y,
-        endX: start.x - 12, endY: start.y + hang,
+        endX: start.x - 10, endY: start.y + hang,
         lengthMm: lenMm, curveDirection: "left", endWithClasp: false,
         finish: chainFinish,
       });
-      cursor = { x: node.x, y: node.y + hang };
+      cursor = { x: node.x - 10, y: node.y + hang };
+
+      // 3. Jump ring on the last chain link — the charm hangs inside it.
+      const adminRing2 = takeAdminNode("jump_ring", "bottom");
+      pushNode("jump_ring", "Chain End Jump Ring",
+        adminRing2 ? { x: adminRing2.x, y: adminRing2.y } : { x: cursor.x, y: cursor.y + 4 },
+        {
+          rotationDeg: adminRing2?.rotationDeg ?? 90, finish: connFinish,
+          variantSku: adminRing2?.variantSku ?? null, materialId: adminRing2?.materialId ?? null,
+        }, "finding");
+      cursor = { x: cursor.x, y: cursor.y + 10 };
     }
 
-    // 5. Charm attachment anchor — logical, no inventory. A saved admin node
-    // overrides the derived hanging position.
+    // 4. Charm attachment anchor — logical, no inventory. For No Hanging the
+    //    charm sits just inside/below the bottom jump ring.
     const adminAnchor = takeAdminNode("charm", "bottom");
     pushNode("charm_attachment", "Bottom Charm Attachment",
-      adminAnchor ? { x: adminAnchor.x, y: adminAnchor.y } : { x: cursor.x, y: cursor.y + 8 },
+      adminAnchor ? { x: adminAnchor.x, y: adminAnchor.y } : { x: cursor.x, y: cursor.y + 4 },
       {
         isAnchor: true,
         rotationDeg: adminAnchor?.rotationDeg ?? 0,

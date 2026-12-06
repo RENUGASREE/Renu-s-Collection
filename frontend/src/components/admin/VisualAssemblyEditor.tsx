@@ -112,8 +112,19 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
         if (!struct?.nodes?.length) {
           // No saved structure — materialise the spec template so the editor
           // always starts from the verified construction, never a blank canvas.
+          const cfgClosure = String(cfg.closureConfig ?? cfg.canvasConfig?.closureConfig ?? "");
+          const tplClosure =
+            cfgClosure === "double_chain" || cfgClosure === "single_chain" || cfgClosure === "no_hanging"
+              ? cfgClosure
+              : /double/i.test(design.designCode ?? "")
+                ? "double_chain"
+                : /no-?hang/i.test(design.designCode ?? "")
+                  ? "no_hanging"
+                  : "single_chain";
+          const tplFinish =
+            String(cfg.canvasConfig?.metalFinish ?? "") === "gold" ? "gold" : "silver";
           const tpl = resolveCustomerAssemblyHardware(
-            null, "single_chain", "silver", undefined, undefined,
+            null, tplClosure as any, tplFinish as any, undefined, undefined,
             /elastic|EL-/i.test(design.designCode ?? "") ? "closed_loop" : "memory_wire",
           );
           struct = {
@@ -123,7 +134,7 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
             canvasConfig: {
               width: VIEW, height: VIEW, viewBox: `0 0 ${VIEW} ${VIEW}`,
               layoutType: /elastic|EL-/i.test(design.designCode ?? "") ? "closed_loop" : "memory_wire",
-              closureConfig: "single_chain", metalFinish: "silver",
+              closureConfig: tplClosure, metalFinish: tplFinish,
             },
             nodes: tpl.assemblyNodes.map((n) => ({
               id: n.id, role: n.role, displayName: n.displayName,
