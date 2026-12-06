@@ -464,10 +464,32 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
               })}
 
               {/* Nodes */}
-              {nodes.filter((n) => n.visible !== false).map((n) => (
+              {nodes.filter((n) => n.visible !== false).map((n) => {
+                // end_loop glyphs render at the same offset position the
+                // customer canvas uses so edits are WYSIWYG.
+                let gx = n.x;
+                let gy = n.y;
+                if (n.role === "end_loop") {
+                  const theta = Math.atan2(n.y - 232, n.x - 250);
+                  const sideSign = n.x < 250 ? 1 : -1;
+                  let tx = -Math.sin(theta) * sideSign;
+                  let ty = Math.cos(theta) * sideSign;
+                  const tilt = (((n.loopTiltDeg ?? 72) * sideSign) * Math.PI) / 180;
+                  if (tilt !== 0) {
+                    const c = Math.cos(tilt);
+                    const s = Math.sin(tilt);
+                    const rx = tx * c - ty * s;
+                    ty = tx * s + ty * c;
+                    tx = rx;
+                  }
+                  const off = n.loopOffsetPx ?? 6.2;
+                  gx += tx * off;
+                  gy += ty * off;
+                }
+                return (
                 <g
                   key={n.id}
-                  transform={`translate(${n.x} ${n.y}) rotate(${n.rotationDeg ?? 0})`}
+                  transform={`translate(${gx} ${gy}) rotate(${n.rotationDeg ?? 0})`}
                   onPointerDown={(e) => onNodePointerDown(e, n)}
                   onPointerMove={onNodePointerMove}
                   onPointerUp={onNodePointerUp}
@@ -489,7 +511,8 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
                     </text>
                   )}
                 </g>
-              ))}
+                );
+              })}
 
               {/* Hover tooltip — material/BOM name + role, follows the node */}
               {!preview && hoveredId && (() => {
