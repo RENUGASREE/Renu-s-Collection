@@ -35,7 +35,7 @@ import {
   type StudioLookups,
   type StudioMedia,
 } from "@/lib/studioApi";
-import { Plus, Pencil, Loader2, Gem, Trash2, CheckCircle2, XCircle, Image as ImageIcon, Boxes } from "lucide-react";
+import { Plus, Pencil, Loader2, Gem, Trash2, CheckCircle2, XCircle, Image as ImageIcon, Boxes, ChevronDown } from "lucide-react";
 import { AssemblyGraphEditor } from "@/components/admin/AssemblyGraphEditor";
 import { VisualAssemblyEditor } from "@/components/admin/VisualAssemblyEditor";
 
@@ -56,6 +56,38 @@ const EMPTY_COMPONENT = {
   isPrimaryMethod: false,
   positionOrder: 0,
 };
+
+// ---------------------------------------------------------------------------
+// Design grouping: category (Memory Wire / Elastic Thread) -> subcategory
+// (style) -> finish (Silver / Gold), parsed from design_code
+// (MW-NOHANG-SILVER, ELASTIC-BRACELET-01, ...).
+// ---------------------------------------------------------------------------
+const SUB_LABELS: Record<string, string> = {
+  NOHANG: "No Hanging",
+  SINGLE: "Single Hanging",
+  DOUBLE: "Double Hanging",
+};
+const FIN_LABELS: Record<string, string> = { SILVER: "Silver", GOLD: "Gold" };
+const CATEGORY_ORDER = ["Memory Wire Bracelet", "Elastic Thread Bracelet", "Other Designs"];
+const SUB_ORDER = ["No Hanging", "Single Hanging", "Double Hanging", "General"];
+const FIN_ORDER = ["Silver", "Gold", "Other"];
+
+function categorizeDesign(d: StudioBaseDesign) {
+  const code = d.designCode ?? "";
+  const parts = code.split("-");
+  let cat = "Other Designs";
+  let sub = "General";
+  let fin = "Other";
+  const isMw = parts[0] === "MW" || code.startsWith("MEMORY-WIRE");
+  const isEl = parts[0] === "EL" || code.startsWith("ELASTIC");
+  if (isMw) cat = "Memory Wire Bracelet";
+  else if (isEl) cat = "Elastic Thread Bracelet";
+  if ((isMw || isEl) && parts.length === 3) {
+    sub = SUB_LABELS[parts[1]] ?? parts[1];
+    fin = FIN_LABELS[parts[2]] ?? "Other";
+  }
+  return { cat, sub, fin };
+}
 
 export default function AdminStudioDesigns() {
   const { toast } = useToast();
@@ -82,6 +114,10 @@ export default function AdminStudioDesigns() {
   const [savingComp, setSavingComp] = useState(false);
 
   const [visualDesign, setVisualDesign] = useState<StudioBaseDesign | null>(null);
+
+  // Collapsible group state for the category -> subcategory -> finish tree.
+  const [openLevels, setOpenLevels] = useState<Record<string, boolean>>({});
+  const toggleLevel = (k: string) => setOpenLevels((p) => ({ ...p, [k]: !p[k] }));
 
   const load = async () => {
     try {
@@ -295,6 +331,24 @@ export default function AdminStudioDesigns() {
     }
   };
 
+  // Category -> subcategory -> finish -> designs tree.
+  const designTree = new Map<string, Map<string, Map<string, StudioBaseDesign[]>>>();
+  for (const d of designs) {
+    const { cat, sub, fin } = categorizeDesign(d);
+    if (!designTree.has(cat)) designTree.set(cat, new Map());
+    const subs = designTree.get(cat)!;
+    if (!subs.has(sub)) subs.set(sub, new Map());
+    const fins = subs.get(sub)!;
+    if (!fins.has(fin)) fins.set(fin, []);
+    fins.get(fin)!.push(d);
+  }
+  const byOrder = <T,>(keys: string[], order: string[]) =>
+    [...keys].sort((a, b) => {
+      const ia = order.indexOf(a);
+      const ib = order.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+
   return (
     <div className="min-h-screen bg-[#FBF7F4] dark:bg-background">
       <SEO title="Base Designs | Studio Admin" />
@@ -325,7 +379,70 @@ export default function AdminStudioDesigns() {
           </Card>
         ) : (
           <div className="space-y-3">
-            {designs.map((d) => (
+            {CATEGORY_ORDER.map((cat) => {
+              const subs = designTree.get(cat);
+              if (!subs || subs.size === 0) return null;
+              const catKey = `cat:${cat}`;
+              const catOpen = !!openLevels[catKey];
+              const catCount = [...subs.values()].reduce(
+                (n, fins) => n + [...fins.values()].reduce((m, ds) => m + ds.length, 0),
+                0
+              );
+              return (
+                <Card key={cat} className="border-[#E6D8D0] dark:border-border bg-white dark:bg-card overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleLevel(catKey)}
+                    className="w-full flex items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-[#F6EFEA]/60 transition-colors"
+                  >
+                    <span className="min-w-0">
+                      <span className="font-serif text-lg text-[#3E2F2A] dark:text-foreground">{cat}</span>
+                      <span className="ml-2 text-[11px] text-[#756861]">
+                        {catCount} design{catCount === 1 ? "" : "s"}
+                      </span>
+                    </span>
+                    <ChevronDown className={`w-4 h-4 text-[#756861] shrink-0 transition-transform ${catOpen ? "rotate-180" : ""}`} />
+                  </button>
+                  {catOpen && (
+                    <div className="px-4 pb-4 pt-3 border-t border-[#F1E6DF] dark:border-border space-y-2">
+                      {byOrder([...subs.keys()], SUB_ORDER).map((sub) => {
+                        const fins = subs.get(sub)!;
+                        const subKey = `sub:${cat}|${sub}`;
+                        const subOpen = !!openLevels[subKey];
+                        const subCount = [...fins.values()].reduce((n, ds) => n + ds.length, 0);
+                        return (
+                          <div key={sub} className="rounded-xl border border-[#E6D8D0] dark:border-border overflow-hidden">
+                            <button
+                              type="button"
+                              onClick={() => toggleLevel(subKey)}
+                              className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-[#F6EFEA]/60 transition-colors"
+                            >
+                              <span className="text-sm font-medium text-[#3E2F2A] dark:text-foreground">{sub}</span>
+                              <span className="flex items-center gap-2 shrink-0">
+                                <span className="text-[10px] text-[#756861]">{subCount} design{subCount === 1 ? "" : "s"}</span>
+                                <ChevronDown className={`w-3.5 h-3.5 text-[#756861] transition-transform ${subOpen ? "rotate-180" : ""}`} />
+                              </span>
+                            </button>
+                            {subOpen && (
+                              <div className="border-t border-[#F1E6DF] dark:border-border px-3 py-3 space-y-4">
+                                {byOrder([...fins.keys()], FIN_ORDER).map((fin) => {
+                                  const finDesigns = fins.get(fin)!;
+                                  const finKey = `fin:${cat}|${sub}|${fin}`;
+                                  const finOpen = !!openLevels[finKey];
+                                  return (
+                                    <div key={fin}>
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleLevel(finKey)}
+                                        className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#756861] hover:text-[#B66F72] transition-colors mb-2"
+                                      >
+                                        <span>{fin}</span>
+                                        <span className="font-normal normal-case">({finDesigns.length})</span>
+                                        <ChevronDown className={`w-3 h-3 transition-transform ${finOpen ? "rotate-180" : ""}`} />
+                                      </button>
+                                      {finOpen && (
+                                        <div className="space-y-3">
+                                          {finDesigns.map((d) => (
               <Card key={d.id} className="border-[#E6D8D0] dark:border-border bg-white dark:bg-card">
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between gap-3">
@@ -467,7 +584,22 @@ export default function AdminStudioDesigns() {
                   )}
                 </CardContent>
               </Card>
-            ))}
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </Card>
+              );
+            })}
           </div>
         )}
       </div>
