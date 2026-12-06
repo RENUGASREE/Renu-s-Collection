@@ -272,7 +272,10 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     y: CENTER_Y + WIRE_RADIUS * Math.sin((72 * Math.PI) / 180),
   }), [WIRE_RADIUS]);
 
-  // Wire arc SVG path (dynamic radius spanning 108° clockwise to 72°)
+  // Wire arc SVG path (dynamic radius spanning ~108° clockwise to ~72°).
+  // The cut tips are pulled ~5px back along the arc so they end hidden under
+  // the terminal-loop rings (drawn on top) — the wire reads as entering the
+  // loop instead of stopping visibly inside the eyelet.
   const wireArcPath = useMemo(() => {
     if (isClosedLoop) {
       const r = Math.round(WIRE_RADIUS);
@@ -282,13 +285,16 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
       const ry = CENTER_Y;
       return `M ${lx} ${ly} A ${r} ${r} 0 1 1 ${rx} ${ry} A ${r} ${r} 0 1 1 ${lx} ${ly}`;
     }
-    const lx = Math.round(arcEndpointLeft.x);
-    const ly = Math.round(arcEndpointLeft.y);
-    const rx = Math.round(arcEndpointRight.x);
-    const ry = Math.round(arcEndpointRight.y);
-    const r = Math.round(WIRE_RADIUS);
-    return `M ${lx} ${ly} A ${r} ${r} 0 1 1 ${rx} ${ry}`;
-  }, [WIRE_RADIUS, isClosedLoop, arcEndpointLeft, arcEndpointRight]);
+    const pullDeg = (5 / WIRE_RADIUS) * (180 / Math.PI);
+    const pt = (deg: number) => ({
+      x: CENTER_X + WIRE_RADIUS * Math.cos((deg * Math.PI) / 180),
+      y: CENTER_Y + WIRE_RADIUS * Math.sin((deg * Math.PI) / 180),
+    });
+    const l = pt(108 - pullDeg);
+    const rr = pt(72 + pullDeg);
+    const radius = Math.round(WIRE_RADIUS);
+    return `M ${Math.round(l.x)} ${Math.round(l.y)} A ${radius} ${radius} 0 1 1 ${Math.round(rr.x)} ${Math.round(rr.y)}`;
+  }, [WIRE_RADIUS, isClosedLoop]);
 
   // Precompute between-bead midpoint spaces along the wire for optional charms
   const betweenBeadSpaces = useMemo(() => {
