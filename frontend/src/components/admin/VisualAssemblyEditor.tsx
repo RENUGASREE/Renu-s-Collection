@@ -45,6 +45,17 @@ const LOCKED_HINT: Record<string, string> = {
   strand_loop: "Thread loop — part of the continuous band",
 };
 
+const ROLE_LABELS: Record<string, string> = {
+  end_loop: "Wire End Loop",
+  strand_loop: "Thread Loop",
+  connector: "Connector",
+  jump_ring: "Jump Ring",
+  extension_chain: "Extension Chain",
+  lobster_clasp: "Lobster Clasp",
+  charm_attachment: "Charm Point",
+  charm: "Charm",
+};
+
 type Closure = "double_chain" | "single_chain" | "no_hanging";
 type Layout = "memory_wire" | "closed_loop";
 
@@ -73,6 +84,7 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
   const [snapshot, setSnapshot] = useState<string>("");
   const [dirty, setDirty] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const [previewZoom, setPreviewZoom] = useState(1);
   const dragRef = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
@@ -155,6 +167,10 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
 
   const nodeBomLabel = (n: any) =>
     n.bomComponentId ? bomLabel.get(n.bomComponentId) ?? n.bomComponentId.slice(0, 8) : null;
+
+  // Name shown for a node — BOM material name when linked, else its label.
+  const nodeTitle = (n: any) =>
+    nodeBomLabel(n) ?? n.displayName ?? ROLE_LABELS[n.role] ?? n.role;
 
   // ---- Recipe-driven bottom-hardware counts for the live preview ---------
   const bottomHardware = useMemo(() => {
@@ -448,6 +464,8 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
                   onPointerDown={(e) => onNodePointerDown(e, n)}
                   onPointerMove={onNodePointerMove}
                   onPointerUp={onNodePointerUp}
+                  onPointerEnter={() => setHoveredId(n.id)}
+                  onPointerLeave={() => setHoveredId((h) => (h === n.id ? null : h))}
                   style={{ cursor: editable(n) ? "grab" : "default" }}
                 >
                   <NodeGlyph role={n.role} selected={selectedId === n.id} locked={!editable(n)} />
@@ -465,12 +483,33 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
                   )}
                 </g>
               ))}
+
+              {/* Hover tooltip — material/BOM name + role, follows the node */}
+              {!preview && hoveredId && (() => {
+                const hn = nodeById.get(hoveredId);
+                if (!hn || hn.visible === false) return null;
+                const title = nodeTitle(hn);
+                const subtitle = `${ROLE_LABELS[hn.role] ?? hn.role}${DRAGGABLE_ROLES.has(hn.role) ? "" : " · auto-positioned"}`;
+                const w = Math.max(title.length, subtitle.length) * 5.4 + 16;
+                const below = hn.y < 70;
+                return (
+                  <g transform={`translate(${hn.x} ${below ? hn.y + 30 : hn.y - 26})`} style={{ pointerEvents: "none" }}>
+                    <rect x={-w / 2} y={below ? 0 : -30} width={w} height="40" rx="6" fill="#3E2F2A" opacity="0.94" />
+                    <text y={below ? 15 : -15} textAnchor="middle" fontSize="10" fontWeight="600" fill="#FBF7F4">
+                      {title.length > 34 ? `${title.slice(0, 33)}…` : title}
+                    </text>
+                    <text y={below ? 30 : 0} textAnchor="middle" fontSize="8.5" fill="#D8C4BC">
+                      {subtitle}
+                    </text>
+                  </g>
+                );
+              })()}
             </svg>
           )}
           {!preview && (
             <p className="text-[10px] text-[#756861]/80 text-center mt-1">
               <Magnet className="w-3 h-3 inline -mt-0.5 mr-1" />
-              Drag hardware nodes to reposition · click a node to inspect its BOM component · grey nodes are derived automatically
+              Drag hardware nodes to reposition · hover a node to see its material · click to inspect · grey nodes are derived automatically
             </p>
           )}
         </div>
