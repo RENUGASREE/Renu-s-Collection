@@ -217,9 +217,15 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
   };
 
   const onNodePointerDown = (e: React.PointerEvent, node: any) => {
-    if (preview || !DRAGGABLE_ROLES.has(node.role)) return;
+    if (preview) return;
     e.preventDefault();
     e.stopPropagation();
+    // Locked (auto-positioned) nodes can't be dragged, but clicking one still
+    // selects it so inspector options like loop offset/tilt stay reachable.
+    if (!DRAGGABLE_ROLES.has(node.role)) {
+      setSelectedId(node.id);
+      return;
+    }
     const p = toSvgPoint(e);
     dragRef.current = { id: node.id, dx: p.x - node.x, dy: p.y - node.y, moved: false };
     setSelectedId(node.id);
@@ -533,13 +539,13 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
                   <div>
                     <Label className="text-[10px] text-[#756861]">Loop offset (px)</Label>
                     <Input className="h-8 text-xs" type="number"
-                      value={selected.loopOffsetPx ?? 6.5}
+                      value={selected.loopOffsetPx ?? 9}
                       onChange={(e) => updateNode(selected.id, { loopOffsetPx: Number(e.target.value) })} />
                   </div>
                   <div>
                     <Label className="text-[10px] text-[#756861]">Loop tilt (°)</Label>
                     <Input className="h-8 text-xs" type="number"
-                      value={selected.loopTiltDeg ?? 0}
+                      value={selected.loopTiltDeg ?? 30}
                       onChange={(e) => updateNode(selected.id, { loopTiltDeg: Number(e.target.value) })} />
                   </div>
                   <p className="col-span-2 text-[10px] text-[#756861]/70">
