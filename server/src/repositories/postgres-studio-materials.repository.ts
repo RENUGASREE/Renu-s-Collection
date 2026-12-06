@@ -549,4 +549,38 @@ export class PostgresStudioMaterialsRepository {
     if (!inventory) return 0;
     return Math.max(0, inventory.onHandQuantity - inventory.reservedQuantity);
   }
+
+  /**
+   * Batch variant of getAvailableQuantity — one query for many variants in the
+   * same stock unit. Returns a Map of variantId -> available qty (missing rows
+   * are simply absent, i.e. zero stock).
+   */
+  public async findAvailableQuantities(
+    variantIds: string[],
+    unitId: string,
+    client?: IDbClient
+  ): Promise<Map<string, number>> {
+    const result = new Map<string, number>();
+    const ids = [...new Set(variantIds.filter(isValidEntityId))];
+    if (ids.length === 0 || !isValidEntityId(unitId)) return result;
+
+    const executor = this.getExecutor(client);
+    const rows = await executor.query<{
+      variant_id: string;
+      on_hand_quantity: number | string;
+      reserved_quantity: number | string;
+    }>(
+      `SELECT variant_id, on_hand_quantity, reserved_quantity
+       FROM studio_variant_inventory
+       WHERE variant_id = ANY($1) AND unit_id = $2;`,
+      [ids, unitId]
+    );
+    for (const row of rows.rows) {
+      result.set(
+        String(row.variant_id),
+        Math.max(0, Number(row.on_hand_quantity) - Number(row.reserved_quantity))
+      );
+    }
+    return result;
+  }
 }

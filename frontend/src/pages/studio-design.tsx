@@ -1015,6 +1015,35 @@ export default function StudioDesignCustomize() {
 
   const preview = detail.media.find((m) => m.isPrimary) ?? detail.media[0];
   const customizationCount = Object.keys(selections).length + placements.length;
+
+  // Removable summary of non-bead selections, shown in the design/preview
+  // area — each chip clears just that material-type group's selection.
+  const selectionChips: Array<{
+    key: string;
+    text: string;
+    thumb?: StudioCustomizationMaterial;
+  }> = [];
+  for (const { slot, groups } of groupedSlots) {
+    for (const group of groups) {
+      if (isBeadKind(typeKeyOfMaterial(group.materials[0]))) continue;
+      const gKey = groupKey(slot.constructionMethodId, group.materials[0]);
+      const s = selections[gKey];
+      if (!s) continue;
+      const mat = group.materials.find((m) => m.materialId === s.materialId);
+      let variantLabel = "";
+      if (mat?.selectionPolicy === "seller_random") variantLabel = "Random variant";
+      else if (s.variantId === ASSORTMENT) variantLabel = "Any variant";
+      else if (s.variantId) {
+        const v = mat?.variants.find((x) => x.id === s.variantId);
+        variantLabel = v?.variantName || v?.variantSku || "Variant";
+      }
+      selectionChips.push({
+        key: gKey,
+        text: `${mat?.materialName ?? group.label}${variantLabel ? ` · ${variantLabel}` : ""}`,
+        thumb: mat,
+      });
+    }
+  }
   const selectedPlacement = placements.find((p) => p.id === selectedBeadId) ?? null;
   const selectedPlacementMat = selectedPlacement
     ? materialById.get(selectedPlacement.materialId)
@@ -1092,6 +1121,33 @@ export default function StudioDesignCustomize() {
                 </div>
               )}
             </div>
+
+            {selectionChips.length > 0 && (
+              <div className="mt-3 rounded-xl border border-[#E6D8D0] dark:border-border bg-white/70 dark:bg-card/60 px-3 py-2">
+                <p className="text-[10px] font-medium uppercase tracking-wider text-[#756861] dark:text-muted-foreground mb-1.5">
+                  Selected add-ons — tap × to remove
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {selectionChips.map((c) => (
+                    <span
+                      key={c.key}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#B66F72]/40 bg-[#B66F72]/5 pl-1 pr-1 py-0.5 text-[11px] text-[#3E2F2A] dark:text-foreground"
+                    >
+                      {c.thumb && <MaterialThumb mat={c.thumb} className="w-5 h-5 rounded-full" />}
+                      <span className="max-w-[170px] truncate">{c.text}</span>
+                      <button
+                        type="button"
+                        onClick={() => clearGroup(c.key)}
+                        aria-label={`Remove ${c.text}`}
+                        className="w-4 h-4 rounded-full inline-flex items-center justify-center text-[#B66F72] hover:bg-[#B66F72]/15"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {categoryCfg && parsedCode && (
               <div className="mt-3 space-y-2.5 rounded-xl border border-[#E6D8D0] dark:border-border bg-white/70 dark:bg-card/60 px-3 py-2.5">
@@ -1422,10 +1478,14 @@ export default function StudioDesignCustomize() {
                                       type="button"
                                       onClick={() => {
                                         toggleMatExpanded(slot.constructionMethodId, mat.materialId);
-                                        // Only (re)select when this material isn't
-                                        // already active — expanding an already-
-                                        // chosen material must not wipe its variant.
-                                        if (sel?.materialId !== mat.materialId) {
+                                        // Materials without selectable variants
+                                        // (seller-random or none) commit on row
+                                        // tap; variant materials are chosen via
+                                        // the variant chips below — one click.
+                                        if (
+                                          sel?.materialId !== mat.materialId &&
+                                          (mat.selectionPolicy === "seller_random" || mat.variants.length === 0)
+                                        ) {
                                           selectMaterial(key, mat);
                                         }
                                       }}

@@ -217,25 +217,52 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
     const role = await getConfigRepo().findComponentRoleById(method.componentRoleId, client);
 
     const permitted = await getConstructionRepo().findMaterialsByMethodId(method.id, client);
+    const materialsRepo = getMaterialsRepo();
+
+    // Pass 1 — fetch material + variants for every permitted material in
+    // parallel (pool executor when no transaction client is supplied).
+    const fetched = await Promise.all(
+      permitted.map(async (pm) => {
+        const material = await materialsRepo.findMaterialCustomerSafeById(pm.materialId, client);
+        if (!material || !material.isActive) return null;
+        const selectionPolicy = pm.selectionPolicy ?? "customer_selects";
+        const activeVariants = selectionPolicy === "seller_random"
+          // Seller-random materials never expose individual variants to the
+          // customer — the seller allocates the actual SKU at fulfillment.
+          ? []
+          : await materialsRepo.findVariantsByMaterialId(material.id, true, client);
+        return { pm, material, selectionPolicy, activeVariants };
+      })
+    );
+    const valid = fetched.filter((f): f is NonNullable<typeof f> => f !== null);
+
+    // Pass 2 — batch stock check: one inventory query per distinct stock unit
+    // instead of one query per variant (was ~90 sequential round-trips).
+    const variantIdsByUnit = new Map<string, Set<string>>();
+    for (const f of valid) {
+      const unitId = f.pm.unitId || f.material.baseUnitId;
+      const set = variantIdsByUnit.get(unitId) ?? new Set<string>();
+      for (const v of f.activeVariants) set.add(v.id);
+      variantIdsByUnit.set(unitId, set);
+    }
+    const availableByVariant = new Map<string, number>();
+    await Promise.all(
+      [...variantIdsByUnit.entries()].map(async ([unitId, ids]) => {
+        const qtys = await materialsRepo.findAvailableQuantities([...ids], unitId, client);
+        for (const [vid, qty] of qtys) availableByVariant.set(`${unitId}:${vid}`, qty);
+      })
+    );
+
+    // Customer-facing pickers only offer variants with stock available in
+    // the requirement's unit (on_hand - reserved > 0). Server-side pricing,
+    // reservation and checkout validation remain authoritative.
     const materials = [];
-    for (const pm of permitted) {
-      const material = await getMaterialsRepo().findMaterialCustomerSafeById(pm.materialId, client);
-      if (!material || !material.isActive) continue;
-      const selectionPolicy = pm.selectionPolicy ?? "customer_selects";
-      const activeVariants = selectionPolicy === "seller_random"
-        // Seller-random materials never expose individual variants to the
-        // customer — the seller allocates the actual SKU at fulfillment.
-        ? []
-        : await getMaterialsRepo().findVariantsByMaterialId(material.id, true, client);
-      // Customer-facing pickers only offer variants with stock available in
-      // the requirement's unit (on_hand - reserved > 0). Server-side pricing,
-      // reservation and checkout validation remain authoritative.
+    for (const f of valid) {
+      const { pm, material, selectionPolicy, activeVariants } = f;
       const stockUnitId = pm.unitId || material.baseUnitId;
-      const variants = [];
-      for (const v of activeVariants) {
-        const available = await getMaterialsRepo().getAvailableQuantity(v.id, stockUnitId, client);
-        if (available > 0) variants.push(v);
-      }
+      const variants = activeVariants.filter(
+        (v) => (availableByVariant.get(`${stockUnitId}:${v.id}`) ?? 0) > 0
+      );
       materials.push({
         materialId: material.id,
         materialCode: material.materialCode,
