@@ -234,7 +234,13 @@ export function resolveCustomerAssemblyHardware(
       const id = `node-${side}-${seq}`;
       if (el === "connector") {
         const adminN = takeAdminNode("connector", side);
-        const pos = adminN ? map(adminN.x, adminN.y) : { x: cursor.x + s * 2, y: cursor.y + MW_CONN_DY };
+        // First connector after an end loop sits INSIDE the loop eyelet —
+        // the jump ring nests within the curled wire end, not below it.
+        const isFirstAfterLoop = prevId.startsWith("node-endloop-");
+        const pos = adminN ? map(adminN.x, adminN.y)
+          : isFirstAfterLoop
+            ? { x: cursor.x + s * 2, y: cursor.y - 4 }
+            : { x: cursor.x + s * 2, y: cursor.y + MW_CONN_DY };
         const node = mk(id, "connector", `Connector ${side === "left" ? "A" : "B"}-${seq}`, pos, {
           rotationDeg: s * -10,
           finish: connFinish,

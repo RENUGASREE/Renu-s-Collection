@@ -1189,6 +1189,8 @@ export interface IStudioMaterialVariantRecord {
     holeDiameter?: number;
     attachmentSize?: number;
   };
+  minCount?: number | null;
+  maxCount?: number | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 }
@@ -1222,6 +1224,8 @@ export interface ICreateStudioMaterialVariantData {
     holeDiameter?: number;
     attachmentSize?: number;
   };
+  minCount?: number | null;
+  maxCount?: number | null;
 }
 
 export interface IUpdateStudioMaterialVariantData {
@@ -1251,6 +1255,8 @@ export interface IUpdateStudioMaterialVariantData {
     holeDiameter?: number;
     attachmentSize?: number;
   };
+  minCount?: number | null;
+  maxCount?: number | null;
 }
 
 export interface IStudioMaterialRecord {
@@ -1851,6 +1857,8 @@ export interface IStudioV2MaterialVariantDbRow {
   selling_rate_modifier: number | string;
   low_stock_threshold: number | string | null;
   is_active: boolean;
+  min_count: number | string | null;
+  max_count: number | string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -1865,6 +1873,8 @@ export interface IStudioV2MaterialVariantRecord {
   sellingRateModifier: number;
   lowStockThreshold: number | null;
   isActive: boolean;
+  minCount?: number | null;
+  maxCount?: number | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 }

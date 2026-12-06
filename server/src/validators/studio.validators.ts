@@ -558,6 +558,8 @@ export const studioV2AdminVariantSchema = z.object({
   sellingRateModifier: z.number().optional(),
   lowStockThreshold: z.number().min(0).nullable().optional(),
   isActive: z.boolean().optional(),
+  minCount: z.number().int().min(0).nullable().optional(),
+  maxCount: z.number().int().min(0).nullable().optional(),
 });
 export const studioV2AdminVariantUpdateSchema = studioV2AdminVariantSchema.partial().omit({ materialId: true });
 

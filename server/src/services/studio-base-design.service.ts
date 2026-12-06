@@ -282,6 +282,8 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
           variantName: v.variantName,
           variantAttributes: v.variantAttributes,
           sellingRateModifier: v.sellingRateModifier,
+          minCount: v.minCount ?? null,
+          maxCount: v.maxCount ?? null,
         })),
       });
     }

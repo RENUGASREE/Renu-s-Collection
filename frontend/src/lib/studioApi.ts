@@ -84,6 +84,9 @@ export interface StudioVariantOption {
   variantName: string | null;
   variantAttributes: Record<string, any>;
   sellingRateModifier: number;
+  /** Optional min/max units of this variant allowed in one design (NULL = unlimited). */
+  minCount?: number | null;
+  maxCount?: number | null;
   /** Optional admin-uploaded image for this variant (falls back to material image / colour swatch). */
   imageUrl?: string | null;
 }
@@ -213,6 +216,8 @@ export interface StudioVariantRecord {
   sellingRateModifier: number;
   lowStockThreshold: number | null;
   isActive: boolean;
+  minCount?: number | null;
+  maxCount?: number | null;
 }
 
 export interface StudioConstructionMethod {

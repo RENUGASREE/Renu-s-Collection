@@ -49,6 +49,23 @@ interface BeadPlacement {
   assortment: boolean;
 }
 
+/**
+ * Optional add-on charm — unlike recipe charms (fixed at chain ends or the
+ * designated spot), these have NO fixed position: they hang between beads,
+ * can be dragged to any bead gap, swapped like beads, and each renders with
+ * its own jump-ring bail. Capped so total charms on the bracelet stay
+ * within the charm variant max_count (default 3, recipe charms included).
+ */
+interface CharmPlacement {
+  id: string;
+  methodId: string;
+  materialId: string;
+  variantId: string | null;
+  assortment: boolean;
+  /** index into the canvas between-bead spaces; null = auto position */
+  betweenIndex: number | null;
+}
+
 const ASSORTMENT = "__assortment__";
 const inr = (n: number) =>
   `₹${(Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -186,11 +203,13 @@ export default function StudioDesignCustomize() {
   const [extraVariants, setExtraVariants] = useState<Record<string, StudioVariantRecord[]>>({});
   const [zoomLevel, setZoomLevel] = useState(1);
   const [placements, setPlacements] = useState<BeadPlacement[]>([]);
+  const [charmPlacements, setCharmPlacements] = useState<CharmPlacement[]>([]);
   const [selectedBeadId, setSelectedBeadId] = useState<string | null>(null);
   // Material-type group key of the charm tapped on the canvas — drives the
   // same on-canvas detail card beads use.
   const [selectedCharmKey, setSelectedCharmKey] = useState<string | null>(null);
   const beadSeqRef = useRef(0);
+  const charmSeqRef = useRef(0);
   const seededRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -239,10 +258,12 @@ export default function StudioDesignCustomize() {
           seededRef.current = designId;
         } else {
           setPlacements([]);
+          setCharmPlacements([]);
           setSelectedBeadId(null);
           setSelectedCharmKey(null);
           seededRef.current = null;
           beadSeqRef.current = 0;
+          charmSeqRef.current = 0;
           setSelections({});
           setDirty(false);
         }
@@ -303,6 +324,39 @@ export default function StudioDesignCustomize() {
     !isCharmKind(key) &&
     /bead|crystal|gem|pearl|spacer|stone|shell|coin|letter|disc/.test(key);
   const isClaspKind = (key: string) => /clasp|lobster|toggle|magnet|safety|box/i.test(key);
+
+  // ---- Per-variant min/max count limits (admin-configured columns on
+  // studio_material_variants). Beads share one strand budget; charms share
+  // one bracelet-wide cap that includes the recipe charms. ----
+  const variantLimits = useMemo(() => {
+    let beadMin: number | null = null;
+    let beadMax: number | null = null;
+    let charmMax: number | null = null;
+    for (const { groups } of groupedSlots) {
+      for (const g of groups) {
+        const tk = typeKeyOfMaterial(g.materials[0]);
+        for (const m of g.materials) {
+          for (const v of m.variants ?? []) {
+            if (isBeadKind(tk)) {
+              if (v.minCount != null)
+                beadMin = beadMin == null ? v.minCount : Math.min(beadMin, v.minCount);
+              if (v.maxCount != null)
+                beadMax = beadMax == null ? v.maxCount : Math.max(beadMax, v.maxCount);
+            } else if (isCharmKind(tk)) {
+              if (v.maxCount != null)
+                charmMax = charmMax == null ? v.maxCount : Math.max(charmMax, v.maxCount);
+            }
+          }
+        }
+      }
+    }
+    return { beadMin, beadMax, charmMax };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupedSlots, materialTypes]);
+
+  const BEAD_MIN = variantLimits.beadMin ?? 18;
+  const BEAD_MAX = variantLimits.beadMax ?? 30;
+  const CHARM_MAX_TOTAL = Math.max(1, variantLimits.charmMax ?? 3);
 
   // ---- Build price-quote choices: non-bead selections + aggregated bead
   // placements (identical variants collapse into quantity lines for pricing
@@ -372,9 +426,37 @@ export default function StudioDesignCustomize() {
         unitId: mat?.unitId || mat?.baseUnitId,
       });
     }
+
+    // Optional add-on charms — one priced unit per placement.
+    const cAgg = new Map<
+      string,
+      { methodId: string; materialId: string; variantId: string | null; assortment: boolean; qty: number }
+    >();
+    for (const p of charmPlacements) {
+      const k = `${p.methodId}|${p.materialId}|${p.variantId ?? "ANY"}`;
+      const cur = cAgg.get(k) ?? {
+        methodId: p.methodId,
+        materialId: p.materialId,
+        variantId: p.variantId,
+        assortment: p.assortment,
+        qty: 0,
+      };
+      cur.qty += 1;
+      cAgg.set(k, cur);
+    }
+    for (const a of cAgg.values()) {
+      const mat = findMat(a.materialId);
+      out.push({
+        constructionMethodId: a.methodId,
+        materialId: a.materialId,
+        variantId: a.assortment ? undefined : (a.variantId ?? undefined),
+        quantity: a.qty,
+        unitId: mat?.unitId || mat?.baseUnitId,
+      });
+    }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options, groupedSlots, selections, placements, materialTypes]);
+  }, [options, groupedSlots, selections, placements, charmPlacements, materialTypes]);
 
   // ---- Debounced price quote ----
   useEffect(() => {
@@ -549,6 +631,40 @@ export default function StudioDesignCustomize() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quote, materialById, extraVariants, materialTypes, catalogMaterials]);
 
+  // Rendered counts of the FIXED recipe construction — bead strand budget and
+  // charm cap both include these, so customer additions stay within limits.
+  const recipeTotals = useMemo(() => {
+    let beads = 0;
+    let charms = 0;
+    for (const v of componentVisuals) {
+      if (isBeadKind(v.typeKey) && v.source === "base_recipe")
+        beads += Math.min(v.quantity, 40);
+      else if (isCharmKind(v.typeKey)) charms += Math.min(v.quantity, 3);
+    }
+    return { beads, charms };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [componentVisuals]);
+
+  const totalBeads = recipeTotals.beads + placements.length;
+  // Recipe charms already occupy slots in the bracelet-wide charm cap.
+  const optionalCharmSlots = Math.max(0, CHARM_MAX_TOTAL - recipeTotals.charms);
+
+  // Visual attributes for one optional charm placement (mirrors
+  // placementVisual but also resolves the charm image for the canvas).
+  const charmPlacementVisual = (cp: CharmPlacement) => {
+    const base = placementVisual(cp);
+    const mat = materialById.get(cp.materialId);
+    const v = cp.variantId
+      ? findVariant(cp.materialId, cp.variantId)
+      : (mat?.variants?.[0] ?? extraVariants[cp.materialId]?.[0]);
+    const imageUrl =
+      (v as { imageUrl?: string | null } | undefined)?.imageUrl ??
+      mat?.imageUrl ??
+      null;
+    const price = (mat?.baseSellingRate ?? 0) + ((v as { sellingRateModifier?: number } | undefined)?.sellingRateModifier ?? 0);
+    return { ...base, imageUrl, price };
+  };
+
   // Builds the seeded placements for REQUIRED (non-optional) bead/spacer
   // materials — part of the fixed base construction, editable individually.
   const buildSeedPlacements = (): BeadPlacement[] => {
@@ -600,13 +716,17 @@ export default function StudioDesignCustomize() {
         const dPlacements = (draft.placements ?? []).filter((p: BeadPlacement) =>
           validMatIds.has(p.materialId)
         );
+        const dCharms = (draft.charmPlacements ?? []).filter((p: CharmPlacement) =>
+          validMatIds.has(p.materialId)
+        );
         const dSelections: Record<string, SlotSelection> = {};
         for (const [k, v] of Object.entries(draft.selections ?? {})) {
           if (validMatIds.has((v as SlotSelection).materialId))
             dSelections[k] = v as SlotSelection;
         }
-        if (dPlacements.length > 0 || Object.keys(dSelections).length > 0) {
+        if (dPlacements.length > 0 || dCharms.length > 0 || Object.keys(dSelections).length > 0) {
           setPlacements(dPlacements);
+          setCharmPlacements(dCharms);
           setSelections(dSelections);
           setSelectedBeadId(null);
           setDirty(true);
@@ -614,6 +734,10 @@ export default function StudioDesignCustomize() {
           for (const p of dPlacements) {
             const n = parseInt(p.id.split("-")[1] ?? "0", 10);
             if (!Number.isNaN(n) && n >= beadSeqRef.current) beadSeqRef.current = n + 1;
+          }
+          for (const p of dCharms) {
+            const n = parseInt(p.id.split("-")[1] ?? "0", 10);
+            if (!Number.isNaN(n) && n >= charmSeqRef.current) charmSeqRef.current = n + 1;
           }
           toast({
             title: "Draft restored",
@@ -638,11 +762,11 @@ export default function StudioDesignCustomize() {
     try {
       localStorage.setItem(
         draftKey(),
-        JSON.stringify({ placements, selections, savedAt: Date.now() })
+        JSON.stringify({ placements, charmPlacements, selections, savedAt: Date.now() })
       );
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placements, selections, dirty, designId, options]);
+  }, [placements, charmPlacements, selections, dirty, designId, options]);
 
   // Tap anywhere outside the on-canvas variant card (options panel, empty
   // canvas, page background) dismisses it — interactive canvas elements
@@ -759,8 +883,15 @@ export default function StudioDesignCustomize() {
     let jumpRingCount = 0;
     let chainCount = 0;
     let sawGold = false;
-    let charmUnits = 0;
     let seq = 0;
+    // Optional add-on charms arrive as priced components too — consume their
+    // quantities here so they don't render twice (they render from
+    // `charmPlacements` below at their chosen between-bead positions).
+    const optCharmRemaining = new Map<string, number>();
+    for (const cp of charmPlacements) {
+      const sig = `${cp.methodId}|${cp.materialId}|${cp.variantId ?? "ANY"}`;
+      optCharmRemaining.set(sig, (optCharmRemaining.get(sig) ?? 0) + 1);
+    }
     // Per-role finish resolved from each BOM component's actual variant
     // attributes — replaces the old global metalFinish recolouring.
     const roleFinish: Record<string, string | null> = {};
@@ -785,11 +916,14 @@ export default function StudioDesignCustomize() {
         sawGold = true;
 
       if (isCharmKind(t)) {
-        charmUnits += qty;
+        const optSig = `${v.constructionMethodId}|${v.materialId}|${v.variantId ?? "ANY"}`;
+        const optSkip = Math.min(qty, optCharmRemaining.get(optSig) ?? 0);
+        optCharmRemaining.set(optSig, (optCharmRemaining.get(optSig) ?? 0) - optSkip);
+        const renderQty = Math.max(0, qty - optSkip);
         const cmat = materialById.get(v.materialId);
         const cTypeId = cmat?.materialTypeId || v.materialId;
         const cKey = `${v.constructionMethodId}:${cTypeId}`;
-        for (let i = 0; i < Math.min(qty, 3); i++) {
+        for (let i = 0; i < Math.min(renderQty, 3); i++) {
           const cid = `charm-${v.materialId}-${charmSeq++}`;
           charms.push({
             id: cid,
@@ -876,6 +1010,27 @@ export default function StudioDesignCustomize() {
       });
     }
 
+    // Optional add-on charms — no fixed position: they hang between beads at
+    // `betweenIndex` (or evenly spaced when unset) and each renders with its
+    // own jump-ring bail via the canvas charm connector.
+    const recipeCharmRendered = charms.length;
+    for (const cp of charmPlacements) {
+      const cv = charmPlacementVisual(cp);
+      const cid = `opt-${cp.id}`;
+      charms.push({
+        id: cid,
+        materialId: cv.materialName,
+        variantSku: cv.variantSku ?? "",
+        name: cv.variantName ?? cv.materialName,
+        color: cv.color,
+        finish: cv.finish,
+        price: cv.price,
+        betweenIndex: cp.betweenIndex,
+        imageUrl: cv.imageUrl ?? undefined,
+      });
+      charmMeta[cid] = { key: `opt:${cp.id}` };
+    }
+
     const slots: CustomerBeadSlot[] = strand.map((e, i) => ({
       ...e.slot,
       index: i,
@@ -918,7 +1073,7 @@ export default function StudioDesignCustomize() {
       metalFinish,
       closureConfig,
       layout: canvasLayout,
-      maxCharmsAllowed: Math.max(charms.length, Math.min(charmUnits, 3), 1),
+      maxCharmsAllowed: Math.max(CHARM_MAX_TOTAL, recipeCharmRendered),
       hasVisual: componentVisuals.length > 0 || strand.length > 0,
       recipeCount,
       focusedSlotIndex: selectedIdx >= 0 ? recipeCount + selectedIdx : null,
@@ -948,7 +1103,7 @@ export default function StudioDesignCustomize() {
       allowedFinishes,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [componentVisuals, placements, selectedBeadId, assemblyConfig, canvasLayout, materialById, extraVariants, materialTypes, catalogMaterials]);
+  }, [componentVisuals, placements, charmPlacements, selectedBeadId, assemblyConfig, canvasLayout, materialById, extraVariants, materialTypes, catalogMaterials]);
 
   // Drag-reorder: only customer placements move; fixed recipe beads keep
   // their construction positions (indices below recipeCount are off-limits).
@@ -969,7 +1124,11 @@ export default function StudioDesignCustomize() {
 
   // ---- Individual bead placement operations ----
   const addBead = (material: StudioCustomizationMaterial, methodId: string, variantId?: string | null) => {
-    if (placements.length >= 72) return;
+    if (placements.length >= 72 || totalBeads >= BEAD_MAX) {
+      if (totalBeads >= BEAD_MAX)
+        toast({ title: "Bead limit reached", description: `This design holds a maximum of ${BEAD_MAX} beads.` });
+      return;
+    }
     setDirty(true);
     const explicit = variantId && variantId !== ASSORTMENT;
     const assortment = !explicit && (material.selectionPolicy === "seller_random" || material.variants.length > 1);
@@ -1010,6 +1169,10 @@ export default function StudioDesignCustomize() {
   };
 
   const removeBead = (placementId: string) => {
+    if (totalBeads - 1 < BEAD_MIN) {
+      toast({ title: "Minimum beads", description: `This design requires at least ${BEAD_MIN} beads.` });
+      return;
+    }
     setDirty(true);
     setPlacements((prev) => prev.filter((p) => p.id !== placementId));
     setSelectedBeadId((cur) => (cur === placementId ? null : cur));
@@ -1022,6 +1185,16 @@ export default function StudioDesignCustomize() {
     variantId: string | null,
     assortment: boolean
   ) => {
+    const removing = placements.filter(
+      (p) =>
+        p.materialId === materialId &&
+        p.assortment === assortment &&
+        (p.variantId ?? null) === variantId
+    ).length;
+    if (totalBeads - removing < BEAD_MIN) {
+      toast({ title: "Minimum beads", description: `This design requires at least ${BEAD_MIN} beads.` });
+      return;
+    }
     setDirty(true);
     setPlacements((prev) => {
       const next = prev.filter(
@@ -1050,6 +1223,66 @@ export default function StudioDesignCustomize() {
         p.assortment === assortment &&
         (p.variantId ?? null) === variantId
     ).length;
+
+  // ---- Optional add-on charm operations ----
+  // Charms are free-positioned like beads: no fixed slot, hang between
+  // beads, draggable to any bead gap, each rendered with its own jump ring.
+  const addCharm = (material: StudioCustomizationMaterial, methodId: string, variantId?: string | null) => {
+    if (charmPlacements.length >= optionalCharmSlots) {
+      toast({
+        title: "Charm limit reached",
+        description: `This design holds a maximum of ${CHARM_MAX_TOTAL} charms.`,
+      });
+      return;
+    }
+    setDirty(true);
+    const explicit = variantId && variantId !== ASSORTMENT;
+    const assortment =
+      !explicit &&
+      (material.selectionPolicy === "seller_random" || material.variants.length > 1);
+    const cp: CharmPlacement = {
+      id: `cp-${charmSeqRef.current++}`,
+      methodId,
+      materialId: material.materialId,
+      variantId: explicit ? variantId : assortment ? null : (material.variants[0]?.id ?? null),
+      assortment,
+      betweenIndex: null,
+    };
+    setCharmPlacements((prev) => [...prev, cp]);
+  };
+
+  const updateCharmVariant = (charmId: string, variantId: string) => {
+    setDirty(true);
+    setCharmPlacements((prev) =>
+      prev.map((cp) =>
+        cp.id === charmId
+          ? variantId === ASSORTMENT
+            ? { ...cp, variantId: null, assortment: true }
+            : { ...cp, variantId, assortment: false }
+          : cp
+      )
+    );
+  };
+
+  const removeCharmPlacement = (charmId: string) => {
+    setDirty(true);
+    setCharmPlacements((prev) => prev.filter((cp) => cp.id !== charmId));
+    setSelectedCharmKey((cur) => (cur === `opt:${charmId}` ? null : cur));
+  };
+
+  // Canvas drag: only optional (`opt-`) charms move; recipe charms keep their
+  // fixed construction positions.
+  const moveCharmToBetween = (charmId: string, betweenIndex: number) => {
+    if (!charmId.startsWith("opt-")) return;
+    const cpId = charmId.slice(4);
+    setDirty(true);
+    setCharmPlacements((prev) =>
+      prev.map((cp) => (cp.id === cpId ? { ...cp, betweenIndex } : cp))
+    );
+  };
+
+  const charmCountFor = (materialId: string) =>
+    charmPlacements.filter((cp) => cp.materialId === materialId).length;
 
   // Human label for a selection's variant ("Blue", "Any variant", ...).
   const variantLabelOf = (
@@ -1113,6 +1346,7 @@ export default function StudioDesignCustomize() {
   // beads re-seeded, every material/variant selection cleared, draft removed.
   const resetToBase = () => {
     setPlacements(buildSeedPlacements());
+    setCharmPlacements([]);
     setSelections({});
     setSelectedBeadId(null);
     setSelectedCharmKey(null);
@@ -1189,7 +1423,7 @@ export default function StudioDesignCustomize() {
   }
 
   const preview = detail.media.find((m) => m.isPrimary) ?? detail.media[0];
-  const customizationCount = Object.keys(selections).length + placements.length;
+  const customizationCount = Object.keys(selections).length + placements.length + charmPlacements.length;
   const selectedPlacement = placements.find((p) => p.id === selectedBeadId) ?? null;
   const selectedPlacementMat = selectedPlacement
     ? materialById.get(selectedPlacement.materialId)
@@ -1201,13 +1435,26 @@ export default function StudioDesignCustomize() {
     ? placements.findIndex((p) => p.id === selectedPlacement.id) + 1
     : 0;
 
+  // Optional add-on charm tapped on the canvas — keyed `opt:<placementId>`.
+  let optCharmCard: {
+    cp: CharmPlacement;
+    mat: StudioCustomizationMaterial;
+    visual: ReturnType<typeof charmPlacementVisual>;
+  } | null = null;
+  if (selectedCharmKey?.startsWith("opt:")) {
+    const cpId = selectedCharmKey.slice(4);
+    const cp = charmPlacements.find((x) => x.id === cpId);
+    const mat = cp ? materialById.get(cp.materialId) : undefined;
+    if (cp && mat) optCharmCard = { cp, mat, visual: charmPlacementVisual(cp) };
+  }
+
   // Resolve the tapped charm back to its material-type group selection.
   let charmCard: {
     key: string;
     mat: StudioCustomizationMaterial;
     sel: SlotSelection;
   } | null = null;
-  if (selectedCharmKey) {
+  if (selectedCharmKey && !selectedCharmKey.startsWith("opt:")) {
     for (const { slot, groups } of groupedSlots) {
       for (const group of groups) {
         const k = groupKey(slot.constructionMethodId, group.materials[0]);
@@ -1218,7 +1465,7 @@ export default function StudioDesignCustomize() {
       }
     }
   }
-  const showCanvasCard = Boolean(beadCardVisual || charmCard);
+  const showCanvasCard = Boolean(beadCardVisual || charmCard || optCharmCard);
 
   // ---- In-category style/finish switching ----
   // Resolves sibling base designs (same bracelet family) by design_code and
@@ -1285,6 +1532,7 @@ export default function StudioDesignCustomize() {
                     }
                   }}
                   onReorderSlots={handleReorderSlots}
+                  onMoveCharmToBetweenIndex={moveCharmToBetween}
                   layout={canvasModel.layout}
                   assemblyStructure={(assemblyConfig.assemblyStructure ??
                     (assemblyConfig.nodes ? assemblyConfig : null)) as any}
@@ -1395,6 +1643,85 @@ export default function StudioDesignCustomize() {
                         <button
                           type="button"
                           onClick={() => setSelectedBeadId(null)}
+                          className="text-[11px] text-[#756861] dark:text-muted-foreground hover:text-[#B66F72]"
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </>
+                  ) : optCharmCard ? (
+                    <>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="flex items-center gap-2 min-w-0">
+                          <MaterialThumb mat={optCharmCard.mat} className="w-7 h-7 rounded-lg" />
+                          <span className="min-w-0">
+                            <span className="text-xs font-medium text-[#3E2F2A] dark:text-foreground truncate block">
+                              Optional charm — {optCharmCard.mat.materialName}
+                            </span>
+                            <span className="text-[10px] text-[#756861] dark:text-muted-foreground truncate block">
+                              {optCharmCard.visual.variantName ?? variantLabelOf(optCharmCard.mat, optCharmCard.cp.variantId)}
+                              {" · drag on bracelet to move"}
+                            </span>
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCharmKey(null)}
+                          className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[#756861] hover:bg-[#F1E6DF] shrink-0"
+                          aria-label="Close"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      {optCharmCard.mat.selectionPolicy === "seller_random" ? (
+                        <p className="text-[10px] text-[#756861] dark:text-muted-foreground">
+                          Variant chosen by our team when your piece is crafted.
+                        </p>
+                      ) : optCharmCard.mat.variants.length === 0 ? (
+                        <p className="text-[10px] text-[#756861] dark:text-muted-foreground">No variants available.</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1 mb-2">
+                          {optCharmCard.mat.variants.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => updateCharmVariant(optCharmCard.cp.id, ASSORTMENT)}
+                              className={`px-2 py-0.5 rounded-md text-[10px] border ${
+                                optCharmCard.cp.assortment
+                                  ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                                  : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground"
+                              }`}
+                            >
+                              Any variant
+                            </button>
+                          )}
+                          {optCharmCard.mat.variants.map((v) => (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => updateCharmVariant(optCharmCard.cp.id, v.id)}
+                              className={`px-2 py-0.5 rounded-md text-[10px] border inline-flex items-center gap-1 ${
+                                !optCharmCard.cp.assortment && optCharmCard.cp.variantId === v.id
+                                  ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                                  : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground"
+                              }`}
+                            >
+                              <VariantDot variant={v} />
+                              {v.variantName || v.variantSku || "Variant"}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between border-t border-[#F1E6DF] dark:border-border pt-1.5">
+                        <button
+                          type="button"
+                          onClick={() => removeCharmPlacement(optCharmCard.cp.id)}
+                          className="text-[11px] text-red-500 hover:text-red-700 font-medium"
+                        >
+                          Remove charm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCharmKey(null)}
                           className="text-[11px] text-[#756861] dark:text-muted-foreground hover:text-[#B66F72]"
                         >
                           Done
@@ -1974,6 +2301,24 @@ export default function StudioDesignCustomize() {
                                               );
                                             })}
                                             </div>
+                                          </div>
+                                        )}
+                                        {isCharmKind(typeKeyOfMaterial(mat)) && (
+                                          <div className="mt-2 pt-2 border-t border-[#F1E6DF] dark:border-border flex items-center justify-between gap-2">
+                                            <span className="text-[10px] text-[#756861] dark:text-muted-foreground">
+                                              {charmCountFor(mat.materialId) > 0
+                                                ? `×${charmCountFor(mat.materialId)} optional charm${charmCountFor(mat.materialId) === 1 ? "" : "s"} added — hangs between beads, drag on the bracelet to move`
+                                                : "Optional — add as an extra charm between beads (each comes with its own jump ring)"}
+                                            </span>
+                                            <Button
+                                              variant="outline"
+                                              size="sm"
+                                              className="h-7 px-2 text-xs shrink-0"
+                                              disabled={charmPlacements.length >= optionalCharmSlots}
+                                              onClick={() => addCharm(mat, slot.constructionMethodId)}
+                                            >
+                                              <Plus className="w-3.5 h-3.5 mr-1" /> Add charm
+                                            </Button>
                                           </div>
                                         )}
                                       </div>

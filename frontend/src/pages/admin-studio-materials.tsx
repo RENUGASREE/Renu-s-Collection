@@ -51,6 +51,8 @@ const EMPTY_VARIANT = {
   sizeMm: "",
   sellingRateModifier: 0,
   lowStockThreshold: "",
+  minCount: "",
+  maxCount: "",
   isActive: true,
 };
 
@@ -260,6 +262,8 @@ export default function AdminStudioMaterials() {
       sizeMm: vAttrs.sizeMm ?? vAttrs.diameterMm ?? "",
       sellingRateModifier: v.sellingRateModifier ?? 0,
       lowStockThreshold: v.lowStockThreshold != null ? String(v.lowStockThreshold) : "",
+      minCount: v.minCount != null ? String(v.minCount) : "",
+      maxCount: v.maxCount != null ? String(v.maxCount) : "",
       isActive: v.isActive,
     });
     setVariantDialog(true);
@@ -286,6 +290,8 @@ export default function AdminStudioMaterials() {
         variantAttributes: attrs,
         sellingRateModifier: Number(variantForm.sellingRateModifier) || 0,
         lowStockThreshold: variantForm.lowStockThreshold === "" ? null : Number(variantForm.lowStockThreshold),
+        minCount: variantForm.minCount === "" ? null : Number(variantForm.minCount),
+        maxCount: variantForm.maxCount === "" ? null : Number(variantForm.maxCount),
         isActive: variantForm.isActive,
       };
       if (editingVariant) {
@@ -693,6 +699,28 @@ export default function AdminStudioMaterials() {
                 onChange={(e) => setVariantForm({ ...variantForm, lowStockThreshold: e.target.value })}
                 placeholder="e.g. 30 — warn when available stock is at or below this"
               />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Min count (optional)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={variantForm.minCount}
+                  onChange={(e) => setVariantForm({ ...variantForm, minCount: e.target.value })}
+                  placeholder="e.g. 18 for beads"
+                />
+              </div>
+              <div>
+                <Label>Max count (optional)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={variantForm.maxCount}
+                  onChange={(e) => setVariantForm({ ...variantForm, maxCount: e.target.value })}
+                  placeholder="e.g. 30 beads / 3 charms"
+                />
+              </div>
             </div>
             <div>
               <Label>Variant attributes (JSON)</Label>
