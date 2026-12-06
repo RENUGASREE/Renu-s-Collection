@@ -118,15 +118,40 @@ export function resolveCustomerAssemblyHardware(
     y: Math.round(epB.y + (adminY - adminEpB.y)),
   });
 
-  // Admin-authored node lookup by role + side (position/variant overrides).
-  const adminNode = (role: string, side?: "left" | "right" | "bottom") => {
+  // Admin-authored node lookup by role + side, consumed IN ARRAY ORDER so
+  // repeated roles on one side (e.g. two connectors on a Single Hanging
+  // memory-wire end) each resolve to their own saved node instead of every
+  // spec element collapsing onto the first match. Positions, variants and
+  // chain configs saved by the visual editor are honoured per node.
+  const consumedAdmin = new Set<string>();
+  const ROLE_MATCH: Record<string, RegExp[]> = {
+    connector: [/^connector$/, /^jump_ring$/],
+    jump_ring: [/^jump_ring$/],
+    extension_chain: [/^extension_chain$/],
+    lobster_clasp: [/^lobster_clasp$/],
+    charm: [/^charm_attachment$/, /^charm$/],
+  };
+  const takeAdminNode = (role: string, side?: "left" | "right" | "bottom") => {
+    const res = ROLE_MATCH[role];
+    if (!res) return undefined;
     const nodes = assembly?.nodes ?? [];
-    return nodes.find((n) => {
-      if (n.role !== role || n.visible === false) return false;
-      if (!side) return true;
-      if (side === "bottom") return n.x > 200 && n.x < 300;
-      return side === "left" ? n.x < 250 : n.x >= 250;
-    });
+    // Two passes: exact primary role first, then fallback roles — so a saved
+    // "connector" node is never stolen by a "jump_ring" spec element.
+    for (const pass of [0, 1]) {
+      for (const n of nodes) {
+        if (consumedAdmin.has(n.id) || n.visible === false) continue;
+        if (!res[pass === 0 ? 0 : res.length - 1].test(n.role)) continue;
+        if (side === "bottom") {
+          if (!(n.x > 200 && n.x < 300)) continue;
+        } else if (side) {
+          if (side === "left" ? n.x >= 250 : n.x < 250) continue;
+        }
+        consumedAdmin.add(n.id);
+        return n;
+      }
+      if (res.length === 1) break;
+    }
+    return undefined;
   };
 
   const mk = (
@@ -191,7 +216,7 @@ export function resolveCustomerAssemblyHardware(
       seq += 1;
       const id = `node-${side}-${seq}`;
       if (el === "connector") {
-        const adminN = adminNode("connector", side) ?? adminNode("jump_ring", side);
+        const adminN = takeAdminNode("connector", side);
         const pos = adminN ? map(adminN.x, adminN.y) : { x: cursor.x + s * 2, y: cursor.y + MW_CONN_DY };
         const node = mk(id, "connector", `Connector ${side === "left" ? "A" : "B"}-${seq}`, pos, {
           rotationDeg: s * -10,
@@ -204,7 +229,7 @@ export function resolveCustomerAssemblyHardware(
         cursor = { x: node.x, y: node.y };
         prevId = id;
       } else if (el === "extension_chain") {
-        const adminN = adminNode("extension_chain", side);
+        const adminN = takeAdminNode("extension_chain", side);
         const start = adminN ? map(adminN.x, adminN.y) : { x: cursor.x + s * 4, y: cursor.y + 4 };
         const lenMm = adminN?.chainConfig?.lengthMm || 30;
         const hang = Math.max(MW_CHAIN_HANG, lenMm * 2.1);
@@ -227,7 +252,7 @@ export function resolveCustomerAssemblyHardware(
         cursor = { x: node.x, y: node.y + hang };
         prevId = id;
       } else if (el === "lobster_clasp") {
-        const adminN = adminNode("lobster_clasp", side);
+        const adminN = takeAdminNode("lobster_clasp", side);
         const pos = adminN ? map(adminN.x, adminN.y) : { x: cursor.x + s * 3, y: cursor.y + MW_CLASP_DY };
         const node = mk(id, "lobster_clasp", `Lobster Clasp ${side === "left" ? "A" : "B"}`, pos, {
           rotationDeg: s * 18,
@@ -240,9 +265,13 @@ export function resolveCustomerAssemblyHardware(
         cursor = { x: node.x, y: node.y + 20 };
         prevId = id;
       } else {
-        // charm attachment point — logical anchor, consumes no inventory
+        // charm attachment point — logical anchor, consumes no inventory.
+        // A saved admin node (role charm_attachment/charm) overrides the
+        // derived position so the visual editor can move attachment points.
+        const adminN = takeAdminNode("charm", side);
         const node = mk(id, "charm_attachment", `Charm Attachment ${side === "left" ? "A" : "B"}`,
-          { x: cursor.x + s * 2, y: cursor.y + MW_ANCHOR_DY }, { isAnchor: true });
+          adminN ? map(adminN.x, adminN.y) : { x: cursor.x + s * 2, y: cursor.y + MW_ANCHOR_DY },
+          { isAnchor: true, variantSku: adminN?.variantSku ?? null, materialId: adminN?.materialId ?? null });
         assemblyNodes.push(node);
         conn(`conn-${prevId}-to-${id}`, prevId, id, "charm_anchor");
         cursor = { x: node.x, y: node.y };
@@ -282,7 +311,7 @@ export function resolveCustomerAssemblyHardware(
     };
 
     // 1. Bottom-middle connector (joins the thread ends).
-    const adminConn = adminNode("connector", "bottom") ?? adminNode("jump_ring", "bottom");
+    const adminConn = takeAdminNode("connector", "bottom");
     pushNode("connector", "Bottom Connector",
       adminConn ? { x: adminConn.x, y: adminConn.y } : { x: cursor.x, y: cursor.y + 6 },
       {
@@ -293,15 +322,19 @@ export function resolveCustomerAssemblyHardware(
     // 2. Jump rings from the BOM (stacked findings below the connector).
     const ringCount = Math.min(Math.max(bh.jumpRings, 0), 4);
     for (let i = 0; i < ringCount; i++) {
+      const adminRing = takeAdminNode("jump_ring", "bottom");
       pushNode("jump_ring", `Bottom Jump Ring ${i + 1}`,
-        { x: cursor.x + (i - (ringCount - 1) / 2) * 9, y: cursor.y + 10 },
-        { rotationDeg: 90, finish: connFinish }, "finding");
+        adminRing ? { x: adminRing.x, y: adminRing.y } : { x: cursor.x + (i - (ringCount - 1) / 2) * 9, y: cursor.y + 10 },
+        {
+          rotationDeg: adminRing?.rotationDeg ?? 90, finish: connFinish,
+          variantSku: adminRing?.variantSku ?? null, materialId: adminRing?.materialId ?? null,
+        }, "finding");
     }
     if (ringCount > 0) cursor = { x: bottomX, y: cursor.y + 10 };
 
     // 3. Lobster clasp — finishing component attached to the bottom assembly.
     if (bh.clasp > 0) {
-      const adminClasp = adminNode("lobster_clasp", "bottom");
+      const adminClasp = takeAdminNode("lobster_clasp", "bottom");
       pushNode("lobster_clasp", "Bottom Lobster Clasp",
         adminClasp ? { x: adminClasp.x, y: adminClasp.y } : { x: cursor.x, y: cursor.y + 8 },
         {
@@ -313,7 +346,7 @@ export function resolveCustomerAssemblyHardware(
 
     // 4. Extension chain only for hanging constructions.
     if (closureConfig !== "no_hanging" || bh.chains > 0) {
-      const adminChain = adminNode("extension_chain", "bottom");
+      const adminChain = takeAdminNode("extension_chain", "bottom");
       const start = adminChain ? { x: adminChain.x, y: adminChain.y } : { x: cursor.x, y: cursor.y + 4 };
       const lenMm = adminChain?.chainConfig?.lengthMm || 25;
       const hang = Math.max(60, lenMm * 2.2);
@@ -332,9 +365,16 @@ export function resolveCustomerAssemblyHardware(
       cursor = { x: node.x, y: node.y + hang };
     }
 
-    // 5. Charm attachment anchor — logical, no inventory.
+    // 5. Charm attachment anchor — logical, no inventory. A saved admin node
+    // overrides the derived hanging position.
+    const adminAnchor = takeAdminNode("charm", "bottom");
     pushNode("charm_attachment", "Bottom Charm Attachment",
-      { x: cursor.x, y: cursor.y + 8 }, { isAnchor: true }, "charm_anchor");
+      adminAnchor ? { x: adminAnchor.x, y: adminAnchor.y } : { x: cursor.x, y: cursor.y + 8 },
+      {
+        isAnchor: true,
+        rotationDeg: adminAnchor?.rotationDeg ?? 0,
+        variantSku: adminAnchor?.variantSku ?? null, materialId: adminAnchor?.materialId ?? null,
+      }, "charm_anchor");
   };
 
   // ---- Build the spec sequence ------------------------------------------

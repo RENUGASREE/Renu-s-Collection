@@ -104,6 +104,8 @@ export interface IUploadStudioMediaInput {
   altText?: string;
   isPrimary?: boolean;
   materialId?: string;
+  /** Optional variant-level link: image applies to one variant of materialId. */
+  variantId?: string;
   baseDesignId?: string;
   customerDesignId?: string;
   displayOrder?: number;
@@ -164,9 +166,13 @@ export async function uploadMedia(input: IUploadStudioMediaInput): Promise<{
 
     if (input.materialId) {
       if (!isValidEntityId(input.materialId)) throw new AppError("Invalid material id", 400);
+      if (input.variantId && !isValidEntityId(input.variantId)) {
+        throw new AppError("Invalid variant id", 400);
+      }
       link = await getRepo().createMaterialMedia({
         mediaId: media.id,
         materialId: input.materialId,
+        variantId: input.variantId ?? null,
         displayOrder: input.displayOrder ?? 0,
       });
     } else if (input.baseDesignId || input.customerDesignId) {
@@ -232,18 +238,25 @@ export async function linkMediaToMaterial(
   mediaId: string,
   materialId: string,
   displayOrder = 0,
+  variantId?: string | null,
   client?: IDbClient
 ): Promise<IStudioV2MaterialMediaRecord> {
   if (!isValidEntityId(mediaId)) throw new AppError("Invalid media id", 400);
   if (!isValidEntityId(materialId)) throw new AppError("Invalid material id", 400);
+  if (variantId && !isValidEntityId(variantId)) throw new AppError("Invalid variant id", 400);
   const media = await getRepo().findMediaById(mediaId, client);
   if (!media) throw new AppError("Media not found", 404);
-  return getRepo().createMaterialMedia({ mediaId, materialId, displayOrder }, client);
+  return getRepo().createMaterialMedia({ mediaId, materialId, variantId: variantId ?? null, displayOrder }, client);
 }
 
-export async function unlinkMediaFromMaterial(mediaId: string, materialId: string, client?: IDbClient): Promise<boolean> {
+export async function unlinkMediaFromMaterial(
+  mediaId: string,
+  materialId: string,
+  variantId?: string | null,
+  client?: IDbClient
+): Promise<boolean> {
   if (!isValidEntityId(mediaId) || !isValidEntityId(materialId)) throw new AppError("Invalid id", 400);
-  return getRepo().deleteMaterialMedia(mediaId, materialId, client);
+  return getRepo().deleteMaterialMedia(mediaId, materialId, variantId ?? null, client);
 }
 
 export async function linkMediaToBaseDesign(
@@ -268,6 +281,28 @@ export async function unlinkMediaFromBaseDesign(mediaId: string, baseDesignId: s
 // Customer-safe listing helpers
 // ---------------------------------------------------------------------------
 
+/** Admin: all material-media links (material- and variant-level) with media details. */
+export async function getMaterialMediaLinks(materialId: string, client?: IDbClient) {
+  if (!isValidEntityId(materialId)) return [];
+  const links = await getRepo().findMaterialMediaByMaterialId(materialId, client);
+  const mediaRows = await getRepo().findMediaByIds(links.map((l) => l.mediaId), client);
+  const mediaById = new Map(mediaRows.map((m) => [m.id, m]));
+  return links.map((l) => {
+    const m = mediaById.get(l.mediaId);
+    return {
+      linkId: l.id,
+      mediaId: l.mediaId,
+      materialId: l.materialId,
+      variantId: l.variantId,
+      displayOrder: l.displayOrder,
+      storageUrl: m?.storageUrl ?? null,
+      storagePath: m?.storagePath ?? null,
+      altText: m?.altText ?? null,
+      isPrimary: m?.isPrimary ?? false,
+    };
+  });
+}
+
 /** Returns media records (with public URLs) linked to a material. */
 export async function getMaterialMediaList(materialId: string, client?: IDbClient) {
   if (!isValidEntityId(materialId)) return [];
@@ -279,6 +314,72 @@ export async function getMaterialMediaList(materialId: string, client?: IDbClien
     })
   );
   return media.filter(Boolean);
+}
+
+/**
+ * Batch-resolve the primary image URL for a set of materials and variants.
+ * Material-level links have variant_id NULL; variant-level links target one
+ * variant. First link by display_order wins; returns public storage URLs.
+ */
+export async function getMaterialImageUrlMaps(
+  materialIds: string[],
+  variantIds: string[],
+  client?: IDbClient
+): Promise<{ materialImages: Map<string, string>; variantImages: Map<string, string> }> {
+  const materialImages = new Map<string, string>();
+  const variantImages = new Map<string, string>();
+  const repo = getRepo();
+
+  const [matLinks, varLinks] = await Promise.all([
+    repo.findMaterialMediaByMaterialIds(materialIds, client),
+    repo.findMaterialMediaByVariantIds(variantIds, client),
+  ]);
+
+  const mediaIds = [...new Set([...matLinks, ...varLinks].map((l) => l.mediaId))];
+  const mediaRows = await repo.findMediaByIds(mediaIds, client);
+  const mediaById = new Map(mediaRows.map((m) => [m.id, m]));
+
+  // Prefer is_primary media, then lowest display_order (links arrive sorted
+  // by display_order within each material/variant group).
+  const pick = (links: IStudioV2MaterialMediaRecord[], key: (l: IStudioV2MaterialMediaRecord) => string | null) => {
+    const sorted = [...links].sort((a, b) => {
+      const ap = mediaById.get(a.mediaId)?.isPrimary ? 0 : 1;
+      const bp = mediaById.get(b.mediaId)?.isPrimary ? 0 : 1;
+      return ap - bp || a.displayOrder - b.displayOrder;
+    });
+    for (const link of sorted) {
+      const k = key(link);
+      const url = k ? mediaById.get(link.mediaId)?.storageUrl : null;
+      if (k && url) return [k, url] as const;
+    }
+    return null;
+  };
+
+  const byMaterial = new Map<string, IStudioV2MaterialMediaRecord[]>();
+  for (const l of matLinks) {
+    if (l.variantId) continue;
+    const arr = byMaterial.get(l.materialId) ?? [];
+    arr.push(l);
+    byMaterial.set(l.materialId, arr);
+  }
+  for (const [materialId, links] of byMaterial) {
+    const hit = pick(links, () => materialId);
+    if (hit) materialImages.set(hit[0], hit[1]);
+  }
+
+  const byVariant = new Map<string, IStudioV2MaterialMediaRecord[]>();
+  for (const l of varLinks) {
+    if (!l.variantId) continue;
+    const arr = byVariant.get(l.variantId) ?? [];
+    arr.push(l);
+    byVariant.set(l.variantId, arr);
+  }
+  for (const [variantId, links] of byVariant) {
+    const hit = pick(links, () => variantId);
+    if (hit) variantImages.set(hit[0], hit[1]);
+  }
+
+  return { materialImages, variantImages };
 }
 
 /** Returns media records linked to a base design. */

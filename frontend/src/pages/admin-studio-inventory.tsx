@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import AdminNav from "@/components/AdminNav";
+import StudioAdminNav from "@/components/StudioAdminNav";
 import { useToast } from "@/hooks/use-toast";
 import { formatApiErrorMessage } from "@/lib/queryClient";
 import { adminStudioApi, type StudioMaterial, type StudioVariantRecord, type StudioLookups } from "@/lib/studioApi";
@@ -148,6 +149,7 @@ export default function AdminStudioInventory() {
       <SEO title="Studio Inventory | Admin" />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-16">
         <AdminNav />
+        <StudioAdminNav className="mt-3" />
         <div className="mt-6 mb-6">
           <h1 className="font-serif text-2xl text-[#3E2F2A] dark:text-foreground">Studio Inventory</h1>
           <p className="text-sm text-[#756861] dark:text-muted-foreground mt-1">

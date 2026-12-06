@@ -57,6 +57,7 @@ export function mapRowToMaterialMedia(row: IStudioV2MaterialMediaDbRow): IStudio
     _id: idStr,
     mediaId: String(row.media_id),
     materialId: String(row.material_id),
+    variantId: row.variant_id != null ? String(row.variant_id) : null,
     displayOrder: row.display_order ?? 0,
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
     updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
@@ -246,11 +247,51 @@ export class PostgresStudioMediaRepository {
 
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2MaterialMediaDbRow>(
-      `SELECT id, media_id, material_id, display_order, created_at, updated_at
+      `SELECT id, media_id, material_id, variant_id, display_order, created_at, updated_at
        FROM studio_material_media
        WHERE material_id = $1
        ORDER BY display_order ASC;`,
       [materialId]
+    );
+
+    return result.rows.map(mapRowToMaterialMedia);
+  }
+
+  /** Batch: all material-media links for a set of materials. */
+  public async findMaterialMediaByMaterialIds(
+    materialIds: string[],
+    client?: IDbClient
+  ): Promise<IStudioV2MaterialMediaRecord[]> {
+    const valid = materialIds.filter(isValidEntityId);
+    if (valid.length === 0) return [];
+
+    const executor = this.getExecutor(client);
+    const result = await executor.query<IStudioV2MaterialMediaDbRow>(
+      `SELECT id, media_id, material_id, variant_id, display_order, created_at, updated_at
+       FROM studio_material_media
+       WHERE material_id = ANY($1::uuid[])
+       ORDER BY material_id, display_order ASC;`,
+      [valid]
+    );
+
+    return result.rows.map(mapRowToMaterialMedia);
+  }
+
+  /** Batch: all variant-media links for a set of variants. */
+  public async findMaterialMediaByVariantIds(
+    variantIds: string[],
+    client?: IDbClient
+  ): Promise<IStudioV2MaterialMediaRecord[]> {
+    const valid = variantIds.filter(isValidEntityId);
+    if (valid.length === 0) return [];
+
+    const executor = this.getExecutor(client);
+    const result = await executor.query<IStudioV2MaterialMediaDbRow>(
+      `SELECT id, media_id, material_id, variant_id, display_order, created_at, updated_at
+       FROM studio_material_media
+       WHERE variant_id = ANY($1::uuid[])
+       ORDER BY variant_id, display_order ASC;`,
+      [valid]
     );
 
     return result.rows.map(mapRowToMaterialMedia);
@@ -263,12 +304,13 @@ export class PostgresStudioMediaRepository {
     const executor = this.getExecutor(client);
 
     const result = await executor.query<IStudioV2MaterialMediaDbRow>(
-      `INSERT INTO studio_material_media (media_id, material_id, display_order, created_at, updated_at)
-       VALUES ($1, $2, $3, NOW(), NOW())
-       RETURNING id, media_id, material_id, display_order, created_at, updated_at;`,
+      `INSERT INTO studio_material_media (media_id, material_id, variant_id, display_order, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, NOW(), NOW())
+       RETURNING id, media_id, material_id, variant_id, display_order, created_at, updated_at;`,
       [
         data.mediaId,
         data.materialId,
+        data.variantId ?? null,
         data.displayOrder,
       ]
     );
@@ -276,13 +318,20 @@ export class PostgresStudioMediaRepository {
     return mapRowToMaterialMedia(result.rows[0]);
   }
 
-  public async deleteMaterialMedia(mediaId: string, materialId: string, client?: IDbClient): Promise<boolean> {
+  public async deleteMaterialMedia(
+    mediaId: string,
+    materialId: string,
+    variantId?: string | null,
+    client?: IDbClient
+  ): Promise<boolean> {
     if (!isValidEntityId(mediaId) || !isValidEntityId(materialId)) return false;
 
     const executor = this.getExecutor(client);
     const result = await executor.query(
-      `DELETE FROM studio_material_media WHERE media_id = $1 AND material_id = $2;`,
-      [mediaId, materialId]
+      `DELETE FROM studio_material_media
+       WHERE media_id = $1 AND material_id = $2
+         AND variant_id IS NOT DISTINCT FROM $3::uuid;`,
+      [mediaId, materialId, variantId ?? null]
     );
 
     return (result.rowCount ?? 0) > 0;

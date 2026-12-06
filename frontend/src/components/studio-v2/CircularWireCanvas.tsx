@@ -196,19 +196,23 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     // available arc (full 360° for closed loops, 288° for memory wire).
     // Iterated because chord length is nonlinear in radius; clamped so
     // extreme bead counts can't produce absurd sizes.
+    // Cap the growth factor so a bracelet with only a few beads doesn't
+    // render comically large spheres — bead size stays proportional to mm.
+    const maxSlot = Math.max(...slotRadii, 1);
+    const fCap = Math.min(5, 17 / maxSlot);
     let f = 1;
     {
       let neededLen = 0;
       for (let i = 0; i < pairCount; i++) neededLen += slotRadii[i] + slotRadii[(i + 1) % n];
       f = neededLen > 0 ? availLen / neededLen : 1;
-      f = Math.min(5, Math.max(0.4, f));
+      f = Math.min(fCap, Math.max(0.4, f));
     }
     let radii = slotRadii.map((r) => r * f);
     for (let k = 0; k < 4; k++) {
       const ts = stepSum(radii);
       if (ts <= 0) break;
       const adj = spanRad / ts;
-      const f2 = Math.min(5, Math.max(0.4, f * adj));
+      const f2 = Math.min(fCap, Math.max(0.4, f * adj));
       if (Math.abs(f2 - f) < 0.0005) break;
       f = f2;
       radii = slotRadii.map((r) => r * f);

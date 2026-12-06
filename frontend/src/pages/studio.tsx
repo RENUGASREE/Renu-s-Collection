@@ -191,7 +191,7 @@ function BraceletCard({
             {quoteLoading ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin inline" />
             ) : quote ? (
-              <>from <span className="font-medium text-[#3E2F2A] dark:text-foreground">₹{quote.unitPrice.toLocaleString("en-IN")}</span></>
+              <>Base <span className="font-medium text-[#3E2F2A] dark:text-foreground">₹{quote.unitPrice.toLocaleString("en-IN")}</span></>
             ) : (
               "Price on customization"
             )}

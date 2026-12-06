@@ -3,6 +3,7 @@ import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
 import { Card, CardContent } from "@/components/ui/card";
 import AdminNav from "@/components/AdminNav";
+import StudioAdminNav from "@/components/StudioAdminNav";
 import {
   Gem,
   Layers,
@@ -80,6 +81,7 @@ export default function AdminStudio() {
       <SEO title="Studio Admin | Renu's Collections" />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-16">
         <AdminNav />
+        <StudioAdminNav className="mt-3" />
         <div className="mt-6 mb-8">
           <h1 className="font-serif text-2xl sm:text-3xl text-[#3E2F2A] dark:text-foreground">
             Studio Management

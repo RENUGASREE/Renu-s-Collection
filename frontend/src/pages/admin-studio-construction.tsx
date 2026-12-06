@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import AdminNav from "@/components/AdminNav";
+import StudioAdminNav from "@/components/StudioAdminNav";
 import {
   CircularWireCanvas,
   type CustomerBeadSlot,
@@ -297,6 +298,7 @@ export default function AdminStudioConstruction() {
       <SEO title="Construction Methods | Studio Admin" />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-16">
         <AdminNav />
+        <StudioAdminNav className="mt-3" />
         <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
           <div>
             <h1 className="font-serif text-2xl text-[#3E2F2A] dark:text-foreground">Construction Methods</h1>

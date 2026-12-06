@@ -25,7 +25,7 @@ import {
   type CustomerCharmSelection,
 } from "@/components/studio-v2/CircularWireCanvas";
 import { getVariantColorHex } from "@/lib/studio-v2/customerMaterials";
-import { ArrowLeft, Check, Gem, Loader2, Plus, ShoppingBag, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Gem, Loader2, Plus, ShoppingBag, Sparkles, X } from "lucide-react";
 
 interface SlotSelection {
   materialId: string;
@@ -114,6 +114,49 @@ function variantAttrs(v: { variantAttributes?: Record<string, any> }) {
     .join(" · ");
 }
 
+// Material thumbnail: uploaded image when present, otherwise a soft
+// colour swatch derived deterministically from the material name.
+function MaterialThumb({
+  mat,
+  className = "w-9 h-9 rounded-lg",
+}: {
+  mat: { materialName?: string; imageUrl?: string | null };
+  className?: string;
+}) {
+  if (mat.imageUrl) {
+    return (
+      <img
+        src={mat.imageUrl}
+        alt={mat.materialName ?? ""}
+        className={`${className} object-cover shrink-0 border border-[#E6D8D0] dark:border-border`}
+      />
+    );
+  }
+  let hash = 0;
+  for (const ch of mat.materialName ?? "") hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const hue = hash % 360;
+  return (
+    <span
+      className={`${className} inline-flex items-center justify-center shrink-0 text-[10px] font-semibold text-white`}
+      style={{ background: `linear-gradient(135deg, hsl(${hue} 45% 62%), hsl(${(hue + 40) % 360} 40% 45%))` }}
+    >
+      {(mat.materialName ?? "?").slice(0, 2).toUpperCase()}
+    </span>
+  );
+}
+
+// Tiny swatch for a variant chip: uploaded image, else colour-hex fallback.
+function VariantDot({ variant }: { variant: { variantName?: string; variantSku?: string; variantAttributes?: Record<string, any>; imageUrl?: string | null } }) {
+  if (variant.imageUrl) {
+    return <img src={variant.imageUrl} alt="" className="w-4 h-4 rounded-full object-cover shrink-0" />;
+  }
+  const attrs = variant.variantAttributes ?? {};
+  const color =
+    attrs.color ?? attrs.colour ?? attrs.colorName ?? attrs.name ?? variant.variantName ?? variant.variantSku ?? null;
+  const hex = getVariantColorHex(typeof color === "string" ? color : null);
+  return <span className="w-3 h-3 rounded-full shrink-0 border border-black/10" style={{ background: hex }} />;
+}
+
 export default function StudioDesignCustomize() {
   const { designId } = useParams<{ designId: string }>();
   const navigate = useNavigate();
@@ -138,6 +181,9 @@ export default function StudioDesignCustomize() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [selections, setSelections] = useState<Record<string, SlotSelection>>({});
+  // Which material cards are expanded to reveal their variant chips —
+  // keyed `${constructionMethodId}|${materialId}`.
+  const [expandedMats, setExpandedMats] = useState<Record<string, boolean>>({});
   const [allDesigns, setAllDesigns] = useState<Array<{ id: string; designCode: string; isActive?: boolean }>>([]);
   // Tracks the bracelet family (MW/EL/other) of the currently loaded design so
   // in-category switches preserve bead placements and material selections.
@@ -452,7 +498,9 @@ export default function StudioDesignCustomize() {
 
       const color = pickAttr(attrs, ["color", "colour", "gemstone", "stone"]);
       const finish = pickAttr(attrs, ["finish", "metalfinish"]);
-      const sizeLabel = pickAttr(attrs, ["size", "diameter", "diameterMm", "sizeLabel"]);
+      const sizeLabel =
+        pickAttr(attrs, ["size", "diameter", "diameterMm", "sizeLabel", "sizeMm"]) ??
+        (isBeadKind(typeKey) ? "8mm" : null);
       const colorHex = getVariantColorHex(color, finish);
       const isCrackle = /crackle/i.test(
         `${color ?? ""} ${finish ?? ""} ${variantName ?? ""} ${mat?.materialName ?? ""}`
@@ -564,7 +612,9 @@ export default function StudioDesignCustomize() {
 
     const color = pickAttr(attrs, ["color", "colour", "gemstone", "stone"]);
     const finish = pickAttr(attrs, ["finish", "metalfinish"]);
-    const sizeLabel = pickAttr(attrs, ["size", "diameter", "diameterMm", "sizeLabel"]);
+    const sizeLabel =
+      pickAttr(attrs, ["size", "diameter", "diameterMm", "sizeLabel", "sizeMm"]) ??
+      (isBeadKind(typeKey) ? "8mm" : null);
     return {
       typeKey,
       materialName: mat?.materialName ?? "Bead",
@@ -799,14 +849,15 @@ export default function StudioDesignCustomize() {
   };
 
   // ---- Individual bead placement operations ----
-  const addBead = (material: StudioCustomizationMaterial, methodId: string) => {
+  const addBead = (material: StudioCustomizationMaterial, methodId: string, variantId?: string | null) => {
     if (placements.length >= 72) return;
-    const assortment = material.selectionPolicy === "seller_random" || material.variants.length > 1;
+    const explicit = variantId && variantId !== ASSORTMENT;
+    const assortment = !explicit && (material.selectionPolicy === "seller_random" || material.variants.length > 1);
     const p: BeadPlacement = {
       id: `bp-${beadSeqRef.current++}`,
       methodId,
       materialId: material.materialId,
-      variantId: assortment ? null : (material.variants[0]?.id ?? null),
+      variantId: explicit ? variantId : assortment ? null : (material.variants[0]?.id ?? null),
       assortment,
     };
     setPlacements((prev) => {
@@ -856,13 +907,25 @@ export default function StudioDesignCustomize() {
     });
   };
 
-  const selectVariant = (key: string, variantId: string) => {
+  // One-click material+variant selection for non-bead groups: clicking a
+  // variant chip selects that exact variant without a separate material step.
+  const selectMaterialVariant = (key: string, material: StudioCustomizationMaterial, variantId: string) => {
     setSelections((prev) => {
-      const sel = prev[key];
-      if (!sel) return prev;
-      return { ...prev, [key]: { ...sel, variantId } };
+      const cur = prev[key];
+      // Clicking the already-active variant deselects the whole group —
+      // gives users a one-tap way to remove a selection.
+      if (cur && cur.materialId === material.materialId && cur.variantId === variantId) {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      }
+      return { ...prev, [key]: { materialId: material.materialId, variantId } };
     });
   };
+
+  const matKey = (methodId: string, materialId: string) => `${methodId}|${materialId}`;
+  const toggleMatExpanded = (methodId: string, materialId: string) =>
+    setExpandedMats((prev) => ({ ...prev, [matKey(methodId, materialId)]: !prev[matKey(methodId, materialId)] }));
 
   const clearGroup = (key: string) => {
     setSelections((prev) => {
@@ -976,7 +1039,7 @@ export default function StudioDesignCustomize() {
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
           {/* Left: preview + info */}
           <div className="lg:col-span-2">
-            <div className="aspect-square rounded-2xl overflow-hidden bg-[#F6EFEA] border border-[#E6D8D0] dark:border-border sticky top-24 relative">
+            <div className="aspect-square rounded-2xl overflow-hidden bg-[#F6EFEA] border border-[#E6D8D0] dark:border-border relative">
               {canvasModel.hasVisual ? (
                 <CircularWireCanvas
                   slots={canvasModel.slots}
@@ -1101,10 +1164,9 @@ export default function StudioDesignCustomize() {
             </p>
           </div>
 
-          {/* Right: customization slots — self-scrolling on large screens so
-              browsing materials doesn't scroll the whole page away from the
-              design preview. */}
-          <div className="lg:col-span-3 space-y-6 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto lg:pr-2 lg:pb-24">
+          {/* Right: customization slots — flows with normal page scroll so
+              preview and options move together. */}
+          <div className="lg:col-span-3 space-y-6">
             {options.slots.length === 0 ? (
               <Card className="border-[#E6D8D0] dark:border-border">
                 <CardContent className="p-6 text-center text-sm text-[#756861] dark:text-muted-foreground">
@@ -1140,10 +1202,6 @@ export default function StudioDesignCustomize() {
                       {groups.map((group) => {
                         const key = groupKey(slot.constructionMethodId, group.materials[0]);
                         const sel = selections[key];
-                        const selectedMaterial = sel
-                          ? group.materials.find((m) => m.materialId === sel.materialId)
-                          : undefined;
-
                         // ---- Bead / spacer groups: individual placement model ----
                         if (isBeadKind(typeKeyOfMaterial(group.materials[0]))) {
                           const groupMaterialIds = new Set(group.materials.map((m) => m.materialId));
@@ -1169,34 +1227,89 @@ export default function StudioDesignCustomize() {
                                 </span>
                               </div>
 
-                              {/* Add individual beads per approved material */}
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                {group.materials.map((mat) => (
-                                  <div
-                                    key={mat.materialId}
-                                    className="flex items-center justify-between rounded-xl border border-[#E6D8D0] dark:border-border px-3 py-2 bg-white dark:bg-card"
-                                  >
-                                    <div className="min-w-0">
-                                      <span className="text-sm font-medium text-[#3E2F2A] dark:text-foreground truncate block">
-                                        {mat.materialName}
-                                      </span>
-                                      <span className="text-[10px] text-[#756861] dark:text-muted-foreground">
-                                        {inr(mat.baseSellingRate)} / bead
-                                        {placedCount(mat.materialId) > 0 &&
-                                          ` · ${placedCount(mat.materialId)} placed`}
-                                        {!mat.isOptional && " · required"}
-                                      </span>
-                                    </div>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      className="h-7 px-2 text-xs shrink-0"
-                                      onClick={() => addBead(mat, slot.constructionMethodId)}
+                              {/* Each material expands to reveal variant chips —
+                                  tapping a variant adds that bead directly. */}
+                              <div className="space-y-2">
+                                {group.materials.map((mat) => {
+                                  const mKey = matKey(slot.constructionMethodId, mat.materialId);
+                                  const open = !!expandedMats[mKey];
+                                  const count = placedCount(mat.materialId);
+                                  return (
+                                    <div
+                                      key={mat.materialId}
+                                      className="rounded-xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card overflow-hidden"
                                     >
-                                      <Plus className="w-3.5 h-3.5 mr-1" /> Add
-                                    </Button>
-                                  </div>
-                                ))}
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleMatExpanded(slot.constructionMethodId, mat.materialId)}
+                                        className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-[#F6EFEA]/60 transition-colors"
+                                      >
+                                        <span className="flex items-center gap-2.5 min-w-0">
+                                          <MaterialThumb mat={mat} className="w-8 h-8 rounded-lg" />
+                                          <span className="min-w-0">
+                                            <span className="text-sm font-medium text-[#3E2F2A] dark:text-foreground truncate block">
+                                              {mat.materialName}
+                                            </span>
+                                            <span className="text-[10px] text-[#756861] dark:text-muted-foreground">
+                                              {inr(mat.baseSellingRate)} / bead
+                                              {count > 0 && ` · ${count} placed`}
+                                              {!mat.isOptional && " · required"}
+                                            </span>
+                                          </span>
+                                        </span>
+                                        <ChevronDown className={`w-4 h-4 text-[#756861] shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+                                      </button>
+                                      {open && (
+                                        <div className="px-3 pb-3 pt-2 border-t border-[#F1E6DF] dark:border-border">
+                                          {mat.selectionPolicy === "seller_random" ? (
+                                            <div className="flex items-center justify-between gap-2">
+                                              <p className="text-[11px] text-[#756861] dark:text-muted-foreground">
+                                                Variant chosen by our team when your piece is crafted.
+                                              </p>
+                                              <Button
+                                                variant="outline" size="sm" className="h-7 px-2 text-xs shrink-0"
+                                                onClick={() => addBead(mat, slot.constructionMethodId, ASSORTMENT)}
+                                              >
+                                                <Plus className="w-3.5 h-3.5 mr-1" /> Add bead
+                                              </Button>
+                                            </div>
+                                          ) : mat.variants.length === 0 ? (
+                                            <Button
+                                              variant="outline" size="sm" className="h-7 px-2 text-xs"
+                                              onClick={() => addBead(mat, slot.constructionMethodId, null)}
+                                            >
+                                              <Plus className="w-3.5 h-3.5 mr-1" /> Add bead
+                                            </Button>
+                                          ) : (
+                                            <div className="flex flex-wrap gap-1.5">
+                                              {mat.variants.length > 1 && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => addBead(mat, slot.constructionMethodId, ASSORTMENT)}
+                                                  className="px-2.5 py-1 rounded-lg text-[11px] border border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
+                                                >
+                                                  Any variant
+                                                </button>
+                                              )}
+                                              {mat.variants.map((v) => (
+                                                <button
+                                                  key={v.id}
+                                                  type="button"
+                                                  onClick={() => addBead(mat, slot.constructionMethodId, v.id)}
+                                                  title={variantAttrs(v)}
+                                                  className="px-2.5 py-1 rounded-lg text-[11px] border border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#B66F72] hover:text-[#B66F72] inline-flex items-center gap-1.5"
+                                                >
+                                                  <VariantDot variant={v} />
+                                                  {v.variantName || v.variantSku || "Variant"}
+                                                </button>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
                               </div>
 
                               {/* Selected bead editor — changes ONLY this bead */}
@@ -1277,87 +1390,100 @@ export default function StudioDesignCustomize() {
                               )}
                             </div>
 
-                            {/* Material options */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {/* Materials — tap to expand, then tap a variant to
+                                select it in one click. */}
+                            <div className="space-y-2">
                               {group.materials.map((mat) => {
+                                const mKey = matKey(slot.constructionMethodId, mat.materialId);
+                                const open = !!expandedMats[mKey];
                                 const active = sel?.materialId === mat.materialId;
                                 return (
-                                  <button
+                                  <div
                                     key={mat.materialId}
-                                    type="button"
-                                    onClick={() => selectMaterial(key, mat)}
-                                    className={`text-left rounded-xl border p-3 transition-all ${
+                                    className={`rounded-xl border overflow-hidden transition-all ${
                                       active
                                         ? "border-[#B66F72] bg-[#B66F72]/5 ring-1 ring-[#B66F72]"
-                                        : "border-[#E6D8D0] dark:border-border hover:border-[#D8C4BC] bg-white dark:bg-card"
+                                        : "border-[#E6D8D0] dark:border-border bg-white dark:bg-card"
                                     }`}
                                   >
-                                    <div className="flex items-center justify-between">
-                                      <span className="font-medium text-sm text-[#3E2F2A] dark:text-foreground">
-                                        {mat.materialName}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        toggleMatExpanded(slot.constructionMethodId, mat.materialId);
+                                        // Only (re)select when this material isn't
+                                        // already active — expanding an already-
+                                        // chosen material must not wipe its variant.
+                                        if (sel?.materialId !== mat.materialId) {
+                                          selectMaterial(key, mat);
+                                        }
+                                      }}
+                                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-[#F6EFEA]/60 transition-colors"
+                                    >
+                                      <span className="flex items-center gap-2.5 min-w-0">
+                                        <MaterialThumb mat={mat} className="w-9 h-9 rounded-lg" />
+                                        <span className="min-w-0">
+                                          <span className="text-sm font-medium text-[#3E2F2A] dark:text-foreground truncate block">
+                                            {mat.materialName}
+                                          </span>
+                                          <span className="text-[10px] text-[#756861] dark:text-muted-foreground">
+                                            {inr(mat.baseSellingRate)} / unit
+                                            {mat.requiredQuantity > 1 && ` · qty ${mat.requiredQuantity}`}
+                                            {!mat.isOptional && " · required"}
+                                          </span>
+                                        </span>
                                       </span>
-                                      {active && <Check className="w-4 h-4 text-[#B66F72]" />}
-                                    </div>
-                                    <div className="text-xs text-[#756861] dark:text-muted-foreground mt-1">
-                                      {inr(mat.baseSellingRate)} / unit
-                                      {mat.requiredQuantity > 1 && ` · qty ${mat.requiredQuantity}`}
-                                      {!mat.isOptional && " · required"}
-                                    </div>
-                                  </button>
+                                      <span className="flex items-center gap-1.5 shrink-0">
+                                        {active && <Check className="w-4 h-4 text-[#B66F72]" />}
+                                        <ChevronDown className={`w-4 h-4 text-[#756861] transition-transform ${open ? "rotate-180" : ""}`} />
+                                      </span>
+                                    </button>
+                                    {open && (
+                                      <div className="px-3 pb-3 pt-2 border-t border-[#F1E6DF] dark:border-border">
+                                        {mat.selectionPolicy === "seller_random" ? (
+                                          <p className="text-[11px] text-[#756861] dark:text-muted-foreground">
+                                            The exact variant will be selected by our team when your piece is crafted.
+                                          </p>
+                                        ) : mat.variants.length === 0 ? (
+                                          <p className="text-[11px] text-[#756861] dark:text-muted-foreground">No variants available.</p>
+                                        ) : (
+                                          <div className="flex flex-wrap gap-1.5">
+                                            {mat.variants.length > 1 && (
+                                              <button
+                                                type="button"
+                                                onClick={() => selectMaterialVariant(key, mat, ASSORTMENT)}
+                                                className={`px-2.5 py-1 rounded-lg text-[11px] border transition-all ${
+                                                  sel?.variantId === ASSORTMENT
+                                                    ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                                                    : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
+                                                }`}
+                                              >
+                                                Any variant
+                                              </button>
+                                            )}
+                                            {mat.variants.map((v) => (
+                                              <button
+                                                key={v.id}
+                                                type="button"
+                                                onClick={() => selectMaterialVariant(key, mat, v.id)}
+                                                title={variantAttrs(v)}
+                                                className={`px-2.5 py-1 rounded-lg text-[11px] border transition-all inline-flex items-center gap-1.5 ${
+                                                  active && sel?.variantId === v.id
+                                                    ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                                                    : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#B66F72] hover:text-[#B66F72]"
+                                                }`}
+                                              >
+                                                <VariantDot variant={v} />
+                                                {v.variantName || v.variantSku || "Variant"}
+                                              </button>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
                                 );
                               })}
                             </div>
-
-                            {/* Variant options for selected material */}
-                            {selectedMaterial?.selectionPolicy === "seller_random" && (
-                              <div className="mt-3 rounded-xl border border-[#B66F72]/30 bg-[#B66F72]/5 px-3 py-2.5">
-                                <p className="text-xs text-[#3E2F2A] dark:text-foreground">
-                                  The exact variant will be selected by our team when your piece is crafted.
-                                </p>
-                              </div>
-                            )}
-                            {selectedMaterial && selectedMaterial.selectionPolicy !== "seller_random" && selectedMaterial.variants.length > 0 && (
-                              <div className="mt-3">
-                                <p className="text-xs font-medium text-[#756861] dark:text-muted-foreground mb-2">
-                                  Variant
-                                </p>
-                                <div className="flex flex-wrap gap-2">
-                                  {selectedMaterial.variants.length > 1 && (
-                                    <button
-                                      type="button"
-                                      onClick={() => selectVariant(key, ASSORTMENT)}
-                                      className={`px-3 py-1.5 rounded-lg text-xs border transition-all ${
-                                        sel?.variantId === ASSORTMENT
-                                          ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
-                                          : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
-                                      }`}
-                                    >
-                                      Any variant
-                                    </button>
-                                  )}
-                                  {selectedMaterial.variants.map((v) => (
-                                    <button
-                                      key={v.id}
-                                      type="button"
-                                      onClick={() => selectVariant(key, v.id)}
-                                      title={variantAttrs(v)}
-                                      className={`px-3 py-1.5 rounded-lg text-xs border transition-all ${
-                                        sel?.variantId === v.id
-                                          ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
-                                          : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
-                                      }`}
-                                    >
-                                      {v.variantName || v.variantSku || "Variant"}
-                                      {variantAttrs(v) && (
-                                        <span className="block text-[10px] opacity-70">
-                                          {variantAttrs(v)}
-                                        </span>
-                                      )}
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
                           </div>
                         );
                       })}
@@ -1367,8 +1493,8 @@ export default function StudioDesignCustomize() {
               ))
             )}
 
-            {/* Price summary */}
-            <Card className="border-[#E6D8D0] dark:border-border bg-white dark:bg-card sticky bottom-4">
+            {/* Price summary — sits below the full material/variant list */}
+            <Card className="border-[#E6D8D0] dark:border-border bg-white dark:bg-card">
               <CardContent className="p-5">
                 <div className="flex items-center justify-between mb-3">
                   <div>

@@ -274,6 +274,77 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
     });
   }
 
+  // First pass builds the slots; collect ids for a batched image lookup so
+  // admins' optional material/variant images reach the customer picker
+  // without adding per-material queries.
+  const allMaterialIds: string[] = [];
+  const allVariantIds: string[] = [];
+  for (const slot of slots) {
+    for (const m of slot.materials as any[]) {
+      allMaterialIds.push(m.materialId);
+      for (const v of m.variants ?? []) allVariantIds.push(v.id);
+    }
+  }
+  const mediaRepo = getMediaRepo();
+  // Media enrichment is optional — the variant_id column arrives with
+  // migration 024. Until it is applied, degrade to no images rather than
+  // failing the whole customization-options response.
+  let matLinks: Awaited<ReturnType<typeof mediaRepo.findMaterialMediaByMaterialIds>> = [];
+  let varLinks: Awaited<ReturnType<typeof mediaRepo.findMaterialMediaByVariantIds>> = [];
+  try {
+    [matLinks, varLinks] = await Promise.all([
+      mediaRepo.findMaterialMediaByMaterialIds(allMaterialIds, client),
+      mediaRepo.findMaterialMediaByVariantIds(allVariantIds, client),
+    ]);
+  } catch {
+    matLinks = [];
+    varLinks = [];
+  }
+  const mediaRows = matLinks.length + varLinks.length
+    ? await mediaRepo.findMediaByIds(
+        [...new Set([...matLinks, ...varLinks].map((l) => l.mediaId))],
+        client
+      )
+    : [];
+  const mediaById = new Map(mediaRows.map((m) => [m.id, m]));
+  const materialImages = new Map<string, string>();
+  const variantImages = new Map<string, string>();
+  // Prefer is_primary media, then lowest display_order.
+  const byMaterial = new Map<string, typeof matLinks>();
+  const byVariant = new Map<string, typeof varLinks>();
+  for (const l of matLinks) {
+    if (l.variantId) continue;
+    const arr = byMaterial.get(l.materialId) ?? [];
+    arr.push(l);
+    byMaterial.set(l.materialId, arr);
+  }
+  for (const l of varLinks) {
+    if (!l.variantId) continue;
+    const arr = byVariant.get(l.variantId) ?? [];
+    arr.push(l);
+    byVariant.set(l.variantId, arr);
+  }
+  const rank = (l: (typeof matLinks)[number]) =>
+    (mediaById.get(l.mediaId)?.isPrimary ? 0 : 1) * 1000 + (l.displayOrder ?? 0);
+  for (const [materialId, links] of byMaterial) {
+    const best = [...links].sort((a, b) => rank(a) - rank(b))[0];
+    const url = best ? mediaById.get(best.mediaId)?.storageUrl : null;
+    if (url) materialImages.set(materialId, url);
+  }
+  for (const [variantId, links] of byVariant) {
+    const best = [...links].sort((a, b) => rank(a) - rank(b))[0];
+    const url = best ? mediaById.get(best.mediaId)?.storageUrl : null;
+    if (url) variantImages.set(variantId, url);
+  }
+  for (const slot of slots) {
+    for (const m of slot.materials as any[]) {
+      m.imageUrl = materialImages.get(m.materialId) ?? null;
+      for (const v of m.variants ?? []) {
+        v.imageUrl = variantImages.get(v.id) ?? null;
+      }
+    }
+  }
+
   return {
     baseDesignId: design.id,
     designCode: design.designCode,

@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import AdminNav from "@/components/AdminNav";
+import StudioAdminNav from "@/components/StudioAdminNav";
 import { useToast } from "@/hooks/use-toast";
 import { formatApiErrorMessage } from "@/lib/queryClient";
 import { adminStudioApi, type StudioLookups, type StudioMaterial } from "@/lib/studioApi";
@@ -216,6 +217,7 @@ export default function AdminStudioPricing() {
       <SEO title="Pricing Rules | Studio Admin" />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-16">
         <AdminNav />
+        <StudioAdminNav className="mt-3" />
         <div className="mt-6 mb-6">
           <h1 className="font-serif text-2xl text-[#3E2F2A] dark:text-foreground">Pricing Rules & Charges</h1>
           <p className="text-sm text-[#756861] dark:text-muted-foreground mt-1">
@@ -449,8 +451,34 @@ export default function AdminStudioPricing() {
                 </SelectContent>
               </Select>
             </div>
-            <div><Label>Condition type *</Label><Input value={condForm.conditionType} onChange={(e) => setCondForm({ ...condForm, conditionType: e.target.value })} placeholder="e.g. material_type, min_quantity" /></div>
-            <div><Label>Condition value (JSON, optional)</Label><Input value={condForm.conditionValue} onChange={(e) => setCondForm({ ...condForm, conditionValue: e.target.value })} placeholder='{"type":"gold"}' /></div>
+            <div>
+              <Label>Condition type *</Label>
+              <Select value={condForm.conditionType} onValueChange={(v) => setCondForm({ ...condForm, conditionType: v })}>
+                <SelectTrigger><SelectValue placeholder="Select condition type" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="always">Always applies</SelectItem>
+                  <SelectItem value="material">Material selected</SelectItem>
+                  <SelectItem value="min_quantity">Minimum quantity</SelectItem>
+                  <SelectItem value="variant_attribute">Variant attribute match</SelectItem>
+                  <SelectItem value="design_category">Design category (e.g. MW, EL)</SelectItem>
+                  <SelectItem value="design_subcategory">Design subcategory (e.g. NOHANG, SINGLE, DOUBLE)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Condition value{condForm.conditionType === "design_category" || condForm.conditionType === "design_subcategory" ? ` (${condForm.conditionType === "design_category" ? "category code" : "subcategory code"})` : condForm.conditionType ? " (JSON, optional)" : ""}</Label>
+              <Input
+                value={condForm.conditionValue}
+                onChange={(e) => setCondForm({ ...condForm, conditionValue: e.target.value })}
+                placeholder={
+                  condForm.conditionType === "design_category" ? '"MW" or "EL"'
+                  : condForm.conditionType === "design_subcategory" ? '"NOHANG", "SINGLE" or "DOUBLE"'
+                  : condForm.conditionType === "min_quantity" ? '{"min": 2}'
+                  : condForm.conditionType === "variant_attribute" ? '{"key":"color","value":"Gold"}'
+                  : '{"type":"gold"}'
+                }
+              />
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCondDialog(false)}>Cancel</Button>

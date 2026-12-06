@@ -169,7 +169,15 @@ router.get("/materials/:id", validateParams(uuidParam), async (req: Request, res
   try {
     const material = await materialService.getAdminMaterialById(req.params.id);
     const variants = await materialService.listCustomerVariantsByMaterial(material.id, false);
-    res.json({ success: true, data: { ...material, variants } });
+    // Media links depend on migration 024 (variant_id column) — degrade to an
+    // empty list until it is applied so material detail keeps working.
+    let media: any[] = [];
+    try {
+      media = await mediaService.getMaterialMediaLinks(material.id);
+    } catch {
+      media = [];
+    }
+    res.json({ success: true, data: { ...material, variants, media } });
   } catch (error) {
     next(error);
   }
@@ -616,6 +624,7 @@ router.post(
         altText: typeof req.body.altText === "string" ? req.body.altText : undefined,
         isPrimary: req.body.isPrimary === "true" || req.body.isPrimary === true,
         materialId: typeof req.body.materialId === "string" ? req.body.materialId : undefined,
+        variantId: typeof req.body.variantId === "string" ? req.body.variantId : undefined,
         baseDesignId: typeof req.body.baseDesignId === "string" ? req.body.baseDesignId : undefined,
         customerDesignId: typeof req.body.customerDesignId === "string" ? req.body.customerDesignId : undefined,
         displayOrder: req.body.displayOrder !== undefined ? Number(req.body.displayOrder) : undefined,
@@ -646,12 +655,13 @@ router.delete("/media/:id", validateParams(uuidParam), async (req: Request, res:
   }
 });
 
-router.post("/media/:mediaId/link-material", validateParams(z.object({ mediaId: z.string().uuid() })), validateBody(studioV2AdminMediaLinkSchema.extend({ materialId: z.string().uuid() })), async (req: Request, res: Response, next: NextFunction) => {
+router.post("/media/:mediaId/link-material", validateParams(z.object({ mediaId: z.string().uuid() })), validateBody(studioV2AdminMediaLinkSchema.extend({ materialId: z.string().uuid(), variantId: z.string().uuid().optional() })), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const link = await mediaService.linkMediaToMaterial(
       req.params.mediaId,
       req.body.materialId,
-      req.body.displayOrder ?? 0
+      req.body.displayOrder ?? 0,
+      req.body.variantId ?? null
     );
     res.status(201).json({ success: true, data: link });
   } catch (error) {
@@ -661,7 +671,8 @@ router.post("/media/:mediaId/link-material", validateParams(z.object({ mediaId: 
 
 router.delete("/media/:mediaId/link-material/:materialId", validateParams(z.object({ mediaId: z.string().uuid(), materialId: z.string().uuid() })), async (req: Request, res: Response, next: NextFunction) => {
   try {
-    await mediaService.unlinkMediaFromMaterial(req.params.mediaId, req.params.materialId);
+    const variantId = typeof req.query.variantId === "string" ? req.query.variantId : null;
+    await mediaService.unlinkMediaFromMaterial(req.params.mediaId, req.params.materialId, variantId);
     res.json({ success: true });
   } catch (error) {
     next(error);

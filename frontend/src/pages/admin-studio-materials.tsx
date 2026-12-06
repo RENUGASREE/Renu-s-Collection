@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
@@ -23,10 +23,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import AdminNav from "@/components/AdminNav";
+import StudioAdminNav from "@/components/StudioAdminNav";
 import { useToast } from "@/hooks/use-toast";
 import { formatApiErrorMessage } from "@/lib/queryClient";
-import { adminStudioApi, type StudioMaterial, type StudioVariantRecord, type StudioLookups } from "@/lib/studioApi";
-import { Search, Plus, Pencil, Package, Loader2 } from "lucide-react";
+import { adminStudioApi, uploadStudioMedia, type StudioMaterial, type StudioVariantRecord, type StudioLookups } from "@/lib/studioApi";
+import { getAssetUrl } from "@/lib/queryClient";
+import { Search, Plus, Pencil, Package, Loader2, ImagePlus, ImageOff } from "lucide-react";
 
 const EMPTY_MATERIAL = {
   materialCode: "",
@@ -45,6 +47,7 @@ const EMPTY_VARIANT = {
   variantSku: "",
   variantName: "",
   variantAttributes: "",
+  sizeMm: "",
   sellingRateModifier: 0,
   lowStockThreshold: "",
   isActive: true,
@@ -70,7 +73,12 @@ export default function AdminStudioMaterials() {
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [detailVariants, setDetailVariants] = useState<Record<string, StudioVariantRecord[]>>({});
+  const [detailMedia, setDetailMedia] = useState<Record<string, any[]>>({});
   const [detailLoading, setDetailLoading] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadTarget, setUploadTarget] = useState<{ materialId: string; variantId?: string } | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const load = async () => {
     try {
@@ -178,11 +186,58 @@ export default function AdminStudioMaterials() {
       try {
         const detail = await adminStudioApi.getMaterial(m.id);
         setDetailVariants((prev) => ({ ...prev, [m.id]: detail.variants ?? [] }));
+        setDetailMedia((prev) => ({ ...prev, [m.id]: (detail as any).media ?? [] }));
       } catch {
         setDetailVariants((prev) => ({ ...prev, [m.id]: [] }));
+        setDetailMedia((prev) => ({ ...prev, [m.id]: [] }));
       } finally {
         setDetailLoading(null);
       }
+    }
+  };
+
+  const reloadMaterialDetail = async (materialId: string) => {
+    try {
+      const detail = await adminStudioApi.getMaterial(materialId);
+      setDetailVariants((prev) => ({ ...prev, [materialId]: detail.variants ?? [] }));
+      setDetailMedia((prev) => ({ ...prev, [materialId]: (detail as any).media ?? [] }));
+    } catch { /* non-fatal */ }
+  };
+
+  const pickImage = (materialId: string, variantId?: string) => {
+    setUploadTarget({ materialId, variantId });
+    fileInputRef.current?.click();
+  };
+
+  const onImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !uploadTarget) return;
+    setUploading(true);
+    try {
+      await uploadStudioMedia(file, {
+        materialId: uploadTarget.materialId,
+        variantId: uploadTarget.variantId,
+        altText: file.name,
+        isPrimary: true,
+      });
+      toast({ title: uploadTarget.variantId ? "Variant image uploaded" : "Material image uploaded" });
+      await reloadMaterialDetail(uploadTarget.materialId);
+    } catch (err: any) {
+      toast({ title: "Upload failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    } finally {
+      setUploading(false);
+      setUploadTarget(null);
+    }
+  };
+
+  const removeImage = async (link: any) => {
+    try {
+      await adminStudioApi.unlinkMediaFromMaterial(link.mediaId, link.materialId, link.variantId);
+      toast({ title: "Image removed" });
+      await reloadMaterialDetail(link.materialId);
+    } catch (err: any) {
+      toast({ title: "Remove failed", description: formatApiErrorMessage(err), variant: "destructive" });
     }
   };
 
@@ -196,10 +251,12 @@ export default function AdminStudioMaterials() {
   const openEditVariant = (v: StudioVariantRecord) => {
     setVariantMaterialId(v.materialId);
     setEditingVariant(v);
+    const vAttrs = (v.variantAttributes ?? {}) as Record<string, any>;
     setVariantForm({
       variantSku: v.variantSku ?? "",
       variantName: v.variantName ?? "",
       variantAttributes: v.variantAttributes ? JSON.stringify(v.variantAttributes, null, 2) : "",
+      sizeMm: vAttrs.sizeMm ?? vAttrs.diameterMm ?? "",
       sellingRateModifier: v.sellingRateModifier ?? 0,
       lowStockThreshold: v.lowStockThreshold != null ? String(v.lowStockThreshold) : "",
       isActive: v.isActive,
@@ -213,6 +270,14 @@ export default function AdminStudioMaterials() {
       let attrs: Record<string, any> = {};
       if (variantForm.variantAttributes?.trim()) {
         attrs = JSON.parse(variantForm.variantAttributes);
+      }
+      const sizeMmNum = variantForm.sizeMm === "" ? null : Number(variantForm.sizeMm);
+      if (sizeMmNum != null && !Number.isNaN(sizeMmNum)) {
+        attrs.sizeMm = sizeMmNum;
+        attrs.diameterMm = sizeMmNum;
+      } else {
+        delete attrs.sizeMm;
+        delete attrs.diameterMm;
       }
       const body = {
         variantSku: variantForm.variantSku,
@@ -251,6 +316,7 @@ export default function AdminStudioMaterials() {
       <SEO title="Studio Materials | Admin" />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-16">
         <AdminNav />
+        <StudioAdminNav className="mt-3" />
         <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
           <div>
             <h1 className="font-serif text-2xl text-[#3E2F2A] dark:text-foreground">Materials & Variants</h1>
@@ -322,6 +388,48 @@ export default function AdminStudioMaterials() {
 
                   {expandedId === m.id && (
                     <div className="mt-4 pt-4 border-t border-[#F1E6DF] dark:border-border">
+                      {/* Images — optional; shown to customers when set */}
+                      {(() => {
+                        const links: any[] = detailMedia[m.id] ?? [];
+                        const matLink = links.find((l) => !l.variantId);
+                        const variantLink = (vid: string) => links.find((l) => l.variantId === vid);
+                        const Thumb = ({ link, onPick, onRemove, uploading }: any) => (
+                          <div className="flex items-center gap-2">
+                            <div className="w-12 h-12 rounded-lg border border-[#E6D8D0] overflow-hidden bg-[#F6EFEA] flex items-center justify-center shrink-0">
+                              {link?.storageUrl ? (
+                                <img src={getAssetUrl(link.storageUrl)} alt={link.altText ?? ""} className="w-full h-full object-cover" />
+                              ) : (
+                                <ImagePlus className="w-4 h-4 text-[#D8C4BC]" />
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={uploading} onClick={onPick}>
+                                {uploading ? <Loader2 className="w-3 h-3 animate-spin" /> : link?.storageUrl ? "Replace" : "Upload"}
+                              </Button>
+                              {link?.storageUrl && (
+                                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-red-500" onClick={onRemove}>
+                                  <ImageOff className="w-3 h-3" />
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                        return (
+                          <div className="mb-4">
+                            <div className="flex items-center justify-between mb-2">
+                              <p className="text-xs font-medium text-[#756861] uppercase tracking-wide">Material image</p>
+                              <span className="text-[10px] text-[#756861]/70">Optional — customers see this in the studio</span>
+                            </div>
+                            <Thumb
+                              link={matLink}
+                              uploading={uploading && uploadTarget?.materialId === m.id && !uploadTarget?.variantId}
+                              onPick={() => pickImage(m.id)}
+                              onRemove={() => matLink && removeImage(matLink)}
+                            />
+                          </div>
+                        );
+                      })()}
+
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-xs font-medium text-[#756861] uppercase tracking-wide">Variants</p>
                         <Button variant="outline" size="sm" onClick={() => openCreateVariant(m.id)}>
@@ -350,6 +458,28 @@ export default function AdminStudioMaterials() {
                               </div>
                               <div className="flex items-center gap-2 shrink-0">
                                 {!v.isActive && <Badge className="text-[10px] bg-red-100 text-red-700 border-0">Inactive</Badge>}
+                                {(() => {
+                                  const vLink = (detailMedia[m.id] ?? []).find((l: any) => l.variantId === v.id);
+                                  return (
+                                    <div className="flex items-center gap-1.5 mr-1">
+                                      <div className="w-8 h-8 rounded-md border border-[#E6D8D0] overflow-hidden bg-[#F6EFEA] flex items-center justify-center">
+                                        {vLink?.storageUrl ? (
+                                          <img src={getAssetUrl(vLink.storageUrl)} alt="" className="w-full h-full object-cover" />
+                                        ) : (
+                                          <ImagePlus className="w-3 h-3 text-[#D8C4BC]" />
+                                        )}
+                                      </div>
+                                      <Button variant="ghost" size="sm" className="h-7 px-1.5 text-[10px]" disabled={uploading} onClick={() => pickImage(m.id, v.id)}>
+                                        {uploading && uploadTarget?.variantId === v.id ? <Loader2 className="w-3 h-3 animate-spin" /> : vLink?.storageUrl ? "Replace" : "Img"}
+                                      </Button>
+                                      {vLink?.storageUrl && (
+                                        <Button variant="ghost" size="sm" className="h-7 px-1.5 text-red-500" onClick={() => removeImage(vLink)}>
+                                          <ImageOff className="w-3 h-3" />
+                                        </Button>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                                 <Button variant="ghost" size="sm" onClick={() => openEditVariant(v)}>
                                   <Pencil className="w-3.5 h-3.5" />
                                 </Button>
@@ -366,6 +496,14 @@ export default function AdminStudioMaterials() {
           </div>
         )}
       </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={onImageFile}
+      />
 
       {/* Material dialog */}
       <Dialog open={materialDialog} onOpenChange={setMaterialDialog}>
@@ -462,9 +600,22 @@ export default function AdminStudioMaterials() {
                 <Input value={variantForm.variantName} onChange={(e) => setVariantForm({ ...variantForm, variantName: e.target.value })} />
               </div>
             </div>
-            <div>
-              <Label>Selling rate modifier (₹)</Label>
-              <Input type="number" value={variantForm.sellingRateModifier} onChange={(e) => setVariantForm({ ...variantForm, sellingRateModifier: e.target.value })} />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Size (mm)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  value={variantForm.sizeMm}
+                  onChange={(e) => setVariantForm({ ...variantForm, sizeMm: e.target.value })}
+                  placeholder="e.g. 8 — bead diameter used for preview sizing"
+                />
+              </div>
+              <div>
+                <Label>Selling rate modifier (₹)</Label>
+                <Input type="number" value={variantForm.sellingRateModifier} onChange={(e) => setVariantForm({ ...variantForm, sellingRateModifier: e.target.value })} />
+              </div>
             </div>
             <div>
               <Label>Low-stock threshold</Label>

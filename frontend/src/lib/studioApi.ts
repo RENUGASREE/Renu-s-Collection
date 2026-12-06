@@ -84,6 +84,8 @@ export interface StudioVariantOption {
   variantName: string | null;
   variantAttributes: Record<string, any>;
   sellingRateModifier: number;
+  /** Optional admin-uploaded image for this variant (falls back to material image / colour swatch). */
+  imageUrl?: string | null;
 }
 
 export interface StudioCustomizationMaterial {
@@ -98,6 +100,8 @@ export interface StudioCustomizationMaterial {
   requiredQuantity: number;
   unitId: string;
   positionOrder: number;
+  /** Optional admin-uploaded image for this material. */
+  imageUrl?: string | null;
   /** 'customer_selects' (default) or 'seller_random' — seller_random materials
    *  return an empty variants array; the seller allocates the SKU at fulfillment. */
   selectionPolicy?: "customer_selects" | "seller_random";
@@ -425,10 +429,10 @@ export const adminStudioApi = {
   },
   updateMedia: (id: string, body: Record<string, unknown>) => patch<StudioMedia>(`${ADMIN}/media/${id}`, body),
   deleteMedia: (id: string) => del(`${ADMIN}/media/${id}`),
-  linkMediaToMaterial: (mediaId: string, materialId: string, displayOrder = 0) =>
-    post<any>(`${ADMIN}/media/${mediaId}/link-material`, { materialId, displayOrder }),
-  unlinkMediaFromMaterial: (mediaId: string, materialId: string) =>
-    del(`${ADMIN}/media/${mediaId}/link-material/${materialId}`),
+  linkMediaToMaterial: (mediaId: string, materialId: string, displayOrder = 0, variantId?: string | null) =>
+    post<any>(`${ADMIN}/media/${mediaId}/link-material`, { materialId, displayOrder, variantId: variantId ?? undefined }),
+  unlinkMediaFromMaterial: (mediaId: string, materialId: string, variantId?: string | null) =>
+    del(`${ADMIN}/media/${mediaId}/link-material/${materialId}${variantId ? `?variantId=${variantId}` : ""}`),
   linkMediaToDesign: (mediaId: string, baseDesignId: string, displayOrder = 0) =>
     post<any>(`${ADMIN}/media/${mediaId}/link-design`, { baseDesignId, displayOrder }),
   unlinkMediaFromDesign: (mediaId: string, baseDesignId: string) =>
@@ -464,6 +468,7 @@ export async function uploadStudioMedia(
     altText?: string;
     isPrimary?: boolean;
     materialId?: string;
+    variantId?: string;
     baseDesignId?: string;
     displayOrder?: number;
   } = {}
@@ -494,6 +499,7 @@ export async function uploadStudioMedia(
       if (fields.altText) fd.append("altText", fields.altText);
       if (fields.isPrimary !== undefined) fd.append("isPrimary", String(fields.isPrimary));
       if (fields.materialId) fd.append("materialId", fields.materialId);
+      if (fields.variantId) fd.append("variantId", fields.variantId);
       if (fields.baseDesignId) fd.append("baseDesignId", fields.baseDesignId);
       if (fields.displayOrder !== undefined) fd.append("displayOrder", String(fields.displayOrder));
       xhr.send(fd);

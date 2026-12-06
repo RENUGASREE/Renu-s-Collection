@@ -263,6 +263,22 @@ function conditionMatches(
         return attrs && String(attrs[key]) === String(expected);
       });
     }
+    case "design_category":
+    case "design_subcategory": {
+      // Design codes look like MW-NOHANG-SILVER / EL-SINGLE-GOLD:
+      // segment 0 = category (bracelet family), segment 1 = subcategory
+      // (style). conditionValue may be a plain string ("MW") or an object
+      // {"value"|"prefix"|"key": "MW"}.
+      const raw =
+        typeof conditionValue === "string"
+          ? conditionValue
+          : String(conditionValue?.value ?? conditionValue?.prefix ?? conditionValue?.key ?? "");
+      const token = raw.trim().toUpperCase();
+      if (!token) return true;
+      const parts = String(ctx.baseDesign.designCode ?? "").split("-");
+      const idx = conditionType.toLowerCase() === "design_category" ? 0 : 1;
+      return (parts[idx] ?? "").toUpperCase() === token;
+    }
     default:
       return true;
   }

@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import AdminNav from "@/components/AdminNav";
+import StudioAdminNav from "@/components/StudioAdminNav";
 import { useToast } from "@/hooks/use-toast";
 import { formatApiErrorMessage } from "@/lib/queryClient";
 import {
@@ -34,8 +35,9 @@ import {
   type StudioLookups,
   type StudioMedia,
 } from "@/lib/studioApi";
-import { Plus, Pencil, Loader2, Gem, Trash2, CheckCircle2, XCircle, Image as ImageIcon } from "lucide-react";
+import { Plus, Pencil, Loader2, Gem, Trash2, CheckCircle2, XCircle, Image as ImageIcon, Boxes } from "lucide-react";
 import { AssemblyGraphEditor } from "@/components/admin/AssemblyGraphEditor";
+import { VisualAssemblyEditor } from "@/components/admin/VisualAssemblyEditor";
 
 const EMPTY_DESIGN = {
   designCode: "",
@@ -78,6 +80,8 @@ export default function AdminStudioDesigns() {
   const [editingComp, setEditingComp] = useState<StudioBaseDesignComponent | null>(null);
   const [compForm, setCompForm] = useState<any>(EMPTY_COMPONENT);
   const [savingComp, setSavingComp] = useState(false);
+
+  const [visualDesign, setVisualDesign] = useState<StudioBaseDesign | null>(null);
 
   const load = async () => {
     try {
@@ -296,6 +300,7 @@ export default function AdminStudioDesigns() {
       <SEO title="Base Designs | Studio Admin" />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-16">
         <AdminNav />
+        <StudioAdminNav className="mt-3" />
         <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
           <div>
             <h1 className="font-serif text-2xl text-[#3E2F2A] dark:text-foreground">Base Designs</h1>
@@ -343,10 +348,33 @@ export default function AdminStudioDesigns() {
                       </div>
                     </button>
                     <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setVisualDesign(d)}
+                        title="Visual editor — drag hardware nodes on the bracelet canvas"
+                        className="border-[#B66F72]/40 text-[#B66F72] hover:bg-[#B66F72]/5"
+                      >
+                        <Boxes className="w-3.5 h-3.5 mr-1" /> Visual editor
+                      </Button>
+                      <Button
+                        variant={expandedId === d.id ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => toggleExpand(d)}
+                        title="Edit recipe components and assembly structure"
+                        className={expandedId === d.id ? "bg-[#B66F72] hover:bg-[#A05A5D] text-white" : ""}
+                      >
+                        <Pencil className="w-3.5 h-3.5 mr-1" /> Edit design
+                      </Button>
                       <Button variant="outline" size="sm" onClick={() => runValidate(d.id)} disabled={validating}>
                         {validating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Validate"}
                       </Button>
-                      <Button variant="outline" size="sm" onClick={() => { setEditingDesign(d); setDesignForm({ designCode: d.designCode, designName: d.designName, description: d.description ?? "", additionalBaseCharge: d.additionalBaseCharge, basePriceOverride: d.basePriceOverride ?? "", isActive: d.isActive }); setDesignDialog(true); }}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        title="Edit name, description and pricing"
+                        onClick={() => { setEditingDesign(d); setDesignForm({ designCode: d.designCode, designName: d.designName, description: d.description ?? "", additionalBaseCharge: d.additionalBaseCharge, basePriceOverride: d.basePriceOverride ?? "", isActive: d.isActive }); setDesignDialog(true); }}
+                      >
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
                     </div>
@@ -413,6 +441,8 @@ export default function AdminStudioDesigns() {
                             </div>
                           )}
 
+                          {/* Advanced fallback — the Visual editor button above is the
+                              primary way to edit positions on the bracelet canvas. */}
                           <AssemblyGraphEditor design={d} materials={materials} onSaved={load} />
 
                           {detail && detail.media.length > 0 && (
@@ -557,6 +587,29 @@ export default function AdminStudioDesigns() {
               {editingComp ? "Save changes" : "Add component"}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Visual assembly editor — drag hardware nodes on the bracelet canvas.
+          Edits the same assemblyStructure the customer renderer consumes. */}
+      <Dialog open={!!visualDesign} onOpenChange={(o) => { if (!o) setVisualDesign(null); }}>
+        <DialogContent className="max-w-6xl max-h-[92vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              Edit Visual Structure — {visualDesign?.designName}
+              <span className="block text-xs font-normal text-[#756861] mt-1">
+                Drag connector, jump ring, chain, clasp and charm-anchor nodes. Positions save into the assembly structure used by the customer preview.
+              </span>
+            </DialogTitle>
+          </DialogHeader>
+          {visualDesign && (
+            <VisualAssemblyEditor
+              key={visualDesign.id}
+              design={visualDesign}
+              materials={materials}
+              onSaved={() => { load(); }}
+            />
+          )}
         </DialogContent>
       </Dialog>
 

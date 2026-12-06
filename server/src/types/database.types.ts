@@ -2247,6 +2247,7 @@ export interface IStudioV2MaterialMediaDbRow {
   id: string;
   media_id: string;
   material_id: string;
+  variant_id: string | null;
   display_order: number;
   created_at: Date | string;
   updated_at: Date | string;
@@ -2257,6 +2258,7 @@ export interface IStudioV2MaterialMediaRecord {
   _id: string;
   mediaId: string;
   materialId: string;
+  variantId: string | null;
   displayOrder: number;
   createdAt: Date | string;
   updatedAt: Date | string;
