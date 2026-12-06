@@ -272,10 +272,9 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     y: CENTER_Y + WIRE_RADIUS * Math.sin((72 * Math.PI) / 180),
   }), [WIRE_RADIUS]);
 
-  // Wire arc SVG path (dynamic radius spanning ~108° clockwise to ~72°).
-  // The cut tips are pulled ~5px back along the arc so they end hidden under
-  // the terminal-loop rings (drawn on top) — the wire reads as entering the
-  // loop instead of stopping visibly inside the eyelet.
+  // Wire arc SVG path (dynamic radius spanning 108° clockwise to 72°).
+  // Ends exactly at the terminal-loop nodes; each loop centre is offset a
+  // few px beyond its tip so the wire end hides under the loop ring.
   const wireArcPath = useMemo(() => {
     if (isClosedLoop) {
       const r = Math.round(WIRE_RADIUS);
@@ -285,16 +284,13 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
       const ry = CENTER_Y;
       return `M ${lx} ${ly} A ${r} ${r} 0 1 1 ${rx} ${ry} A ${r} ${r} 0 1 1 ${lx} ${ly}`;
     }
-    const pullDeg = (5 / WIRE_RADIUS) * (180 / Math.PI);
-    const pt = (deg: number) => ({
-      x: CENTER_X + WIRE_RADIUS * Math.cos((deg * Math.PI) / 180),
-      y: CENTER_Y + WIRE_RADIUS * Math.sin((deg * Math.PI) / 180),
-    });
-    const l = pt(108 - pullDeg);
-    const rr = pt(72 + pullDeg);
-    const radius = Math.round(WIRE_RADIUS);
-    return `M ${Math.round(l.x)} ${Math.round(l.y)} A ${radius} ${radius} 0 1 1 ${Math.round(rr.x)} ${Math.round(rr.y)}`;
-  }, [WIRE_RADIUS, isClosedLoop]);
+    const lx = Math.round(arcEndpointLeft.x);
+    const ly = Math.round(arcEndpointLeft.y);
+    const rx = Math.round(arcEndpointRight.x);
+    const ry = Math.round(arcEndpointRight.y);
+    const r = Math.round(WIRE_RADIUS);
+    return `M ${lx} ${ly} A ${r} ${r} 0 1 1 ${rx} ${ry}`;
+  }, [WIRE_RADIUS, isClosedLoop, arcEndpointLeft, arcEndpointRight]);
 
   // Precompute between-bead midpoint spaces along the wire for optional charms
   const betweenBeadSpaces = useMemo(() => {
@@ -875,17 +871,25 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             const f = finishFor(node.finish);
             switch (node.role) {
               case "end_loop": {
-                // Memory wire is a single wire bent into a loop at the cut
-                // tip — the curl opening must face the bracelet body.
-                // Orient the loop toward canvas centre regardless of the
-                // saved rotation so both ends mirror correctly.
+                // Memory wire is a single wire whose cut end is rotated with
+                // round-nose pliers into a loop that stands on TOP of the tip —
+                // the circle sits just past the wire end, wire entering its
+                // lower edge. Offset the loop centre ~6.5px beyond the node
+                // along the wire-end tangent (perpendicular to the radius).
+                const theta = Math.atan2(node.y - CENTER_Y, node.x - CENTER_X);
+                const sideSign = node.x < CENTER_X ? 1 : -1;
+                const tx = -Math.sin(theta) * sideSign;
+                const ty = Math.cos(theta) * sideSign;
+                const lx = node.x + tx * 6.5;
+                const ly = node.y + ty * 6.5;
+                // Curl opening faces back along the wire toward the bracelet.
                 const inwardDeg =
-                  (Math.atan2(CENTER_Y - node.y, CENTER_X - node.x) * 180) / Math.PI;
+                  (Math.atan2(CENTER_Y - ly, CENTER_X - lx) * 180) / Math.PI;
                 return (
                   <RealisticWireTerminalLoop
                     key={node.id}
-                    x={node.x}
-                    y={node.y}
+                    x={lx}
+                    y={ly}
                     finish={f}
                     curlDirection="right"
                     rotation={inwardDeg}
