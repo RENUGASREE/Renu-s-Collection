@@ -207,7 +207,12 @@ export function resolveCustomerAssemblyHardware(
     const ep = side === "left" ? epA : epB;
     const s = sideSign(side);
     const map = side === "left" ? mapLeft : mapRight;
-    const savedLoop = assembly?.nodes?.find((n) => n.id === `node-endloop-${side}`);
+    // Saved end_loop nodes carry per-design ids (e.g. "mw-...-la-loop"), so
+    // match by role + side (admin coords: left = x < 250) rather than id.
+    const savedLoop = assembly?.nodes?.find(
+      (n) => n.role === "end_loop" && n.visible !== false &&
+        (side === "left" ? n.x < 250 : n.x >= 250)
+    );
     const endLoop = mk(
       `node-endloop-${side}`, "end_loop",
       `Wire End Loop ${side === "left" ? "A" : "B"}`,
