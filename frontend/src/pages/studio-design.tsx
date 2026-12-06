@@ -644,6 +644,26 @@ export default function StudioDesignCustomize() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placements, selections, dirty, designId, options]);
 
+  // Tap anywhere outside the on-canvas variant card (options panel, empty
+  // canvas, page background) dismisses it — interactive canvas elements
+  // (beads, charms, drag handles) are excluded so they keep their own
+  // behaviour. Declared before the early returns to keep hook order stable.
+  const canvasCardRef = useRef<HTMLDivElement | null>(null);
+  const canvasCardOpen = Boolean(selectedBeadId) || Boolean(selectedCharmKey);
+  useEffect(() => {
+    if (!canvasCardOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (!t) return;
+      if (canvasCardRef.current?.contains(t)) return;
+      if (t.closest?.(".cursor-pointer, .cursor-grab")) return;
+      setSelectedBeadId(null);
+      setSelectedCharmKey(null);
+    };
+    document.addEventListener("click", onDocClick);
+    return () => document.removeEventListener("click", onDocClick);
+  }, [canvasCardOpen]);
+
   // Admin assembly config from the primary construction method (falls back to
   // the first method that defines one). Drives layout, closure and finish.
   const assemblyConfig = useMemo<Record<string, any>>(() => {
@@ -972,7 +992,8 @@ export default function StudioDesignCustomize() {
       }
       return [...prev, p];
     });
-    setSelectedBeadId(p.id);
+    // Don't auto-focus the card — it opens only when the user taps the
+    // bead on the canvas, so adding several beads stays uninterrupted.
   };
 
   const updateBeadVariant = (placementId: string, variantId: string) => {
@@ -1299,7 +1320,10 @@ export default function StudioDesignCustomize() {
                   tap a bead or charm on the bracelet to inspect it, switch
                   its variant, or remove it. */}
               {showCanvasCard && (
-                <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-sm rounded-xl border border-[#E6D8D0] dark:border-border bg-white/95 dark:bg-card/95 backdrop-blur px-3 py-2.5 shadow-lg">
+                <div
+                  ref={canvasCardRef}
+                  className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-sm rounded-xl border border-[#E6D8D0] dark:border-border bg-white/95 dark:bg-card/95 backdrop-blur px-3 py-2.5 shadow-lg"
+                >
                   {beadCardVisual && selectedPlacement ? (
                     <>
                       <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -1845,14 +1869,13 @@ export default function StudioDesignCustomize() {
                                       type="button"
                                       onClick={() => {
                                         toggleMatExpanded(slot.constructionMethodId, mat.materialId);
-                                        // Materials without selectable variants
-                                        // (seller-random or none) commit on row
-                                        // tap; variant materials are chosen via
-                                        // the variant chips below — one click.
-                                        if (
-                                          sel?.materialId !== mat.materialId &&
-                                          (mat.selectionPolicy === "seller_random" || mat.variants.length === 0)
-                                        ) {
+                                        // One click selects: single-variant
+                                        // materials pick their only variant,
+                                        // multi-variant materials start on
+                                        // "Any variant" — a variant chip then
+                                        // refines the choice. Never wipes an
+                                        // already-active variant.
+                                        if (sel?.materialId !== mat.materialId) {
                                           selectMaterial(key, mat);
                                         }
                                       }}
@@ -1913,20 +1936,6 @@ export default function StudioDesignCustomize() {
                                           </div>
                                         ) : (
                                           <div>
-                                            {active && sel && (
-                                              <div className="flex items-center justify-between gap-2 mb-2 rounded-lg bg-[#B66F72]/5 border border-[#B66F72]/30 px-2.5 py-1.5">
-                                                <span className="text-[11px] font-medium text-[#3E2F2A] dark:text-foreground truncate">
-                                                  Selected: {variantLabelOf(mat, sel.variantId)}
-                                                </span>
-                                                <button
-                                                  type="button"
-                                                  onClick={() => clearGroup(key)}
-                                                  className="inline-flex items-center gap-1 text-[10px] text-[#B66F72] hover:text-red-600 shrink-0"
-                                                >
-                                                  <X className="w-3 h-3" /> Remove
-                                                </button>
-                                              </div>
-                                            )}
                                             <div className="flex flex-wrap gap-1.5">
                                             {mat.variants.length > 1 && (
                                               <button
