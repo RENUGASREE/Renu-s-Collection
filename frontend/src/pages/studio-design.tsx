@@ -1016,12 +1016,20 @@ export default function StudioDesignCustomize() {
   const preview = detail.media.find((m) => m.isPrimary) ?? detail.media[0];
   const customizationCount = Object.keys(selections).length + placements.length;
 
-  // Removable summary of non-bead selections, shown in the design/preview
-  // area — each chip clears just that material-type group's selection.
+  // Removable summary of every chosen variant, shown in the design/preview
+  // area — non-bead selections map back to their material-type group, bead
+  // placements aggregate per material+variant so each chip removes exactly
+  // the beads of that variant.
+  interface BeadChipTarget {
+    methodId: string;
+    materialId: string;
+    variantId: string | null;
+  }
   const selectionChips: Array<{
     key: string;
     text: string;
     thumb?: StudioCustomizationMaterial;
+    bead?: BeadChipTarget;
   }> = [];
   for (const { slot, groups } of groupedSlots) {
     for (const group of groups) {
@@ -1044,6 +1052,66 @@ export default function StudioDesignCustomize() {
       });
     }
   }
+
+  // Bead/spacer placements — aggregate identical material+variant picks.
+  const beadChipMap = new Map<
+    string,
+    BeadChipTarget & { assortment: boolean; count: number }
+  >();
+  for (const p of placements) {
+    const k = `${p.methodId}|${p.materialId}|${p.variantId ?? "ANY"}`;
+    const cur =
+      beadChipMap.get(k) ??
+      {
+        methodId: p.methodId,
+        materialId: p.materialId,
+        variantId: p.variantId,
+        assortment: p.assortment,
+        count: 0,
+      };
+    cur.count += 1;
+    beadChipMap.set(k, cur);
+  }
+  for (const b of beadChipMap.values()) {
+    const mat = materialById.get(b.materialId);
+    let variantLabel = "";
+    if (b.assortment || !b.variantId) {
+      variantLabel =
+        mat?.selectionPolicy === "seller_random" ? "Random variant" : "Any variant";
+    } else {
+      const v = findVariant(b.materialId, b.variantId);
+      variantLabel = v?.variantName || v?.variantSku || "Variant";
+    }
+    selectionChips.push({
+      key: `bead|${b.methodId}|${b.materialId}|${b.variantId ?? "ANY"}`,
+      text: `${mat?.materialName ?? "Bead"} · ${variantLabel} ×${b.count}`,
+      thumb: mat,
+      bead: { methodId: b.methodId, materialId: b.materialId, variantId: b.variantId },
+    });
+  }
+
+  const removeSelectionChip = (chip: (typeof selectionChips)[number]) => {
+    if (chip.bead) {
+      const { methodId, materialId, variantId } = chip.bead;
+      const vid = variantId ?? "ANY";
+      setPlacements((prev) => {
+        const next = prev.filter(
+          (p) =>
+            !(
+              p.methodId === methodId &&
+              p.materialId === materialId &&
+              (p.variantId ?? "ANY") === vid
+            )
+        );
+        setSelectedBeadId((cur) =>
+          cur && !next.some((p) => p.id === cur) ? null : cur
+        );
+        return next;
+      });
+      return;
+    }
+    clearGroup(chip.key);
+  };
   const selectedPlacement = placements.find((p) => p.id === selectedBeadId) ?? null;
   const selectedPlacementMat = selectedPlacement
     ? materialById.get(selectedPlacement.materialId)
@@ -1125,7 +1193,7 @@ export default function StudioDesignCustomize() {
             {selectionChips.length > 0 && (
               <div className="mt-3 rounded-xl border border-[#E6D8D0] dark:border-border bg-white/70 dark:bg-card/60 px-3 py-2">
                 <p className="text-[10px] font-medium uppercase tracking-wider text-[#756861] dark:text-muted-foreground mb-1.5">
-                  Selected add-ons — tap × to remove
+                  Selected — tap × to remove
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {selectionChips.map((c) => (
@@ -1137,7 +1205,7 @@ export default function StudioDesignCustomize() {
                       <span className="max-w-[170px] truncate">{c.text}</span>
                       <button
                         type="button"
-                        onClick={() => clearGroup(c.key)}
+                        onClick={() => removeSelectionChip(c)}
                         aria-label={`Remove ${c.text}`}
                         className="w-4 h-4 rounded-full inline-flex items-center justify-center text-[#B66F72] hover:bg-[#B66F72]/15"
                       >

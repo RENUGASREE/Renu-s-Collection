@@ -11,7 +11,7 @@
  *   3. All 12 approved base designs + BOM components + assembly structures
  *      (all staging UUIDs re-resolved to local IDs at runtime).
  *   4. Optional decor material requirements + selection policies
- *      (seller_random for Unicorn / Panda Silver / Panda Gold).
+ *      (seller_random for Panda Silver / Panda Gold).
  *   5. MAKING-BRACELET charge + STD-BRACELET-MAKING rule + condition.
  *   6. BEADS-CHARMS-OK / NO-ELASTIC-WIRE compatibility rules.
  *
