@@ -25,7 +25,7 @@ import {
   type CustomerCharmSelection,
 } from "@/components/studio-v2/CircularWireCanvas";
 import { getVariantColorHex } from "@/lib/studio-v2/customerMaterials";
-import { ArrowLeft, Check, ChevronDown, Gem, Loader2, Plus, ShoppingBag, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Gem, Loader2, Plus, RotateCcw, ShoppingBag, Sparkles, X } from "lucide-react";
 
 interface SlotSelection {
   materialId: string;
@@ -193,6 +193,9 @@ export default function StudioDesignCustomize() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [selections, setSelections] = useState<Record<string, SlotSelection>>({});
+  // True once the user has customized anything (bead, variant, charm) —
+  // drives the base-image ↔ live-canvas swap and draft persistence.
+  const [dirty, setDirty] = useState(false);
   // Which material cards are expanded to reveal their variant chips —
   // keyed `${constructionMethodId}|${materialId}`.
   const [expandedMats, setExpandedMats] = useState<Record<string, boolean>>({});
@@ -237,6 +240,7 @@ export default function StudioDesignCustomize() {
           seededRef.current = null;
           beadSeqRef.current = 0;
           setSelections({});
+          setDirty(false);
         }
         categoryRef.current = newCategory;
         const map: Record<string, { code?: string; name: string }> = {};
@@ -539,14 +543,11 @@ export default function StudioDesignCustomize() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quote, materialById, extraVariants, materialTypes, catalogMaterials]);
 
-  // Seed placements for REQUIRED (non-optional) bead/spacer materials — they
-  // are part of the fixed base construction, so they appear by default and
-  // remain individually editable. Optional bead materials start empty.
-  useEffect(() => {
-    if (!options || !designId || seededRef.current === designId) return;
-    seededRef.current = designId;
+  // Builds the seeded placements for REQUIRED (non-optional) bead/spacer
+  // materials — part of the fixed base construction, editable individually.
+  const buildSeedPlacements = (): BeadPlacement[] => {
     const seeds: BeadPlacement[] = [];
-    let n = 0;
+    if (!options) return seeds;
     for (const slot of options.slots) {
       for (const mat of slot.materials) {
         if (!isBeadKind(typeKeyOfMaterial(mat))) continue;
@@ -564,9 +565,78 @@ export default function StudioDesignCustomize() {
         }
       }
     }
+    return seeds;
+  };
+
+  const draftKey = () => `studio-draft-${categoryRef.current ?? designId}`;
+
+  const clearDraft = () => {
+    try {
+      localStorage.removeItem(draftKey());
+    } catch {}
+  };
+
+  // Seed placements — or restore a saved draft for this bracelet family.
+  useEffect(() => {
+    if (!options || !designId || seededRef.current === designId) return;
+    seededRef.current = designId;
+
+    // Draft restore: a previous visit saved bead placements + material
+    // selections under the family key (MW / EL). Validate material ids
+    // against the currently permitted options before applying.
+    try {
+      const raw = localStorage.getItem(draftKey());
+      if (raw) {
+        const draft = JSON.parse(raw);
+        const validMatIds = new Set<string>();
+        for (const s of options.slots)
+          for (const m of s.materials) validMatIds.add(m.materialId);
+        const dPlacements = (draft.placements ?? []).filter((p: BeadPlacement) =>
+          validMatIds.has(p.materialId)
+        );
+        const dSelections: Record<string, SlotSelection> = {};
+        for (const [k, v] of Object.entries(draft.selections ?? {})) {
+          if (validMatIds.has((v as SlotSelection).materialId))
+            dSelections[k] = v as SlotSelection;
+        }
+        if (dPlacements.length > 0 || Object.keys(dSelections).length > 0) {
+          setPlacements(dPlacements);
+          setSelections(dSelections);
+          setSelectedBeadId(null);
+          setDirty(true);
+          // Keep generated bead ids unique after restored placements.
+          for (const p of dPlacements) {
+            const n = parseInt(p.id.split("-")[1] ?? "0", 10);
+            if (!Number.isNaN(n) && n >= beadSeqRef.current) beadSeqRef.current = n + 1;
+          }
+          toast({
+            title: "Draft restored",
+            description: "Your previous design was loaded — use Reset to start over.",
+          });
+          return;
+        }
+      }
+    } catch {
+      // Corrupt draft — fall through to fresh seeding.
+    }
+
+    const seeds = buildSeedPlacements();
     if (seeds.length > 0) setPlacements(seeds);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options, designId, materialTypes]);
+
+  // Persist the in-progress design as a draft whenever the user customizes.
+  useEffect(() => {
+    if (!designId || !options) return;
+    if (!dirty) return;
+    try {
+      localStorage.setItem(
+        draftKey(),
+        JSON.stringify({ placements, selections, savedAt: Date.now() })
+      );
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placements, selections, dirty, designId, options]);
 
   // Admin assembly config from the primary construction method (falls back to
   // the first method that defines one). Drives layout, closure and finish.
@@ -849,6 +919,7 @@ export default function StudioDesignCustomize() {
   const handleReorderSlots = (from: number, to: number) => {
     const r = canvasModel.recipeCount;
     if (from < r || to < r || from === to) return;
+    setDirty(true);
     setPlacements((prev) => {
       const next = [...prev];
       const fi = from - r;
@@ -863,6 +934,7 @@ export default function StudioDesignCustomize() {
   // ---- Individual bead placement operations ----
   const addBead = (material: StudioCustomizationMaterial, methodId: string, variantId?: string | null) => {
     if (placements.length >= 72) return;
+    setDirty(true);
     const explicit = variantId && variantId !== ASSORTMENT;
     const assortment = !explicit && (material.selectionPolicy === "seller_random" || material.variants.length > 1);
     const p: BeadPlacement = {
@@ -888,6 +960,7 @@ export default function StudioDesignCustomize() {
   };
 
   const updateBeadVariant = (placementId: string, variantId: string) => {
+    setDirty(true);
     setPlacements((prev) =>
       prev.map((p) =>
         p.id === placementId
@@ -900,6 +973,7 @@ export default function StudioDesignCustomize() {
   };
 
   const removeBead = (placementId: string) => {
+    setDirty(true);
     setPlacements((prev) => prev.filter((p) => p.id !== placementId));
     setSelectedBeadId((cur) => (cur === placementId ? null : cur));
   };
@@ -911,6 +985,7 @@ export default function StudioDesignCustomize() {
     variantId: string | null,
     assortment: boolean
   ) => {
+    setDirty(true);
     setPlacements((prev) => {
       const next = prev.filter(
         (p) =>
@@ -953,6 +1028,7 @@ export default function StudioDesignCustomize() {
 
   // ---- Selection helpers (keyed by method+material-type group) ----
   const selectMaterial = (key: string, material: StudioCustomizationMaterial) => {
+    setDirty(true);
     setSelections((prev) => {
       const next = { ...prev };
       const variants = material.variants;
@@ -969,6 +1045,7 @@ export default function StudioDesignCustomize() {
   // One-click material+variant selection for non-bead groups: clicking a
   // variant chip selects that exact variant without a separate material step.
   const selectMaterialVariant = (key: string, material: StudioCustomizationMaterial, variantId: string) => {
+    setDirty(true);
     setSelections((prev) => {
       const cur = prev[key];
       // Clicking the already-active variant deselects the whole group —
@@ -987,11 +1064,22 @@ export default function StudioDesignCustomize() {
     setExpandedMats((prev) => ({ ...prev, [matKey(methodId, materialId)]: !prev[matKey(methodId, materialId)] }));
 
   const clearGroup = (key: string) => {
+    setDirty(true);
     setSelections((prev) => {
       const next = { ...prev };
       delete next[key];
       return next;
     });
+  };
+
+  // "Undo all" — back to the untouched base design: required construction
+  // beads re-seeded, every material/variant selection cleared, draft removed.
+  const resetToBase = () => {
+    setPlacements(buildSeedPlacements());
+    setSelections({});
+    setSelectedBeadId(null);
+    setDirty(false);
+    clearDraft();
   };
 
   // ---- Add to cart ----
@@ -1021,6 +1109,8 @@ export default function StudioDesignCustomize() {
 
       await studioApi.validateDesign(payload);
       await studioApi.addDesignToCart(payload, 1);
+      clearDraft();
+      setDirty(false);
 
       toast({
         title: "Added to cart",
@@ -1062,103 +1152,6 @@ export default function StudioDesignCustomize() {
 
   const preview = detail.media.find((m) => m.isPrimary) ?? detail.media[0];
   const customizationCount = Object.keys(selections).length + placements.length;
-
-  // Removable summary of every chosen variant, shown in the design/preview
-  // area — non-bead selections map back to their material-type group, bead
-  // placements aggregate per material+variant so each chip removes exactly
-  // the beads of that variant.
-  interface BeadChipTarget {
-    methodId: string;
-    materialId: string;
-    variantId: string | null;
-  }
-  const selectionChips: Array<{
-    key: string;
-    text: string;
-    thumb?: StudioCustomizationMaterial;
-    bead?: BeadChipTarget;
-  }> = [];
-  for (const { slot, groups } of groupedSlots) {
-    for (const group of groups) {
-      if (isBeadKind(typeKeyOfMaterial(group.materials[0]))) continue;
-      const gKey = groupKey(slot.constructionMethodId, group.materials[0]);
-      const s = selections[gKey];
-      if (!s) continue;
-      const mat = group.materials.find((m) => m.materialId === s.materialId);
-      let variantLabel = "";
-      if (mat?.selectionPolicy === "seller_random") variantLabel = "Random variant";
-      else if (s.variantId === ASSORTMENT) variantLabel = "Any variant";
-      else if (s.variantId) {
-        const v = mat?.variants.find((x) => x.id === s.variantId);
-        variantLabel = v?.variantName || v?.variantSku || "Variant";
-      }
-      selectionChips.push({
-        key: gKey,
-        text: `${mat?.materialName ?? group.label}${variantLabel ? ` · ${variantLabel}` : ""}`,
-        thumb: mat,
-      });
-    }
-  }
-
-  // Bead/spacer placements — aggregate identical material+variant picks.
-  const beadChipMap = new Map<
-    string,
-    BeadChipTarget & { assortment: boolean; count: number }
-  >();
-  for (const p of placements) {
-    const k = `${p.methodId}|${p.materialId}|${p.variantId ?? "ANY"}`;
-    const cur =
-      beadChipMap.get(k) ??
-      {
-        methodId: p.methodId,
-        materialId: p.materialId,
-        variantId: p.variantId,
-        assortment: p.assortment,
-        count: 0,
-      };
-    cur.count += 1;
-    beadChipMap.set(k, cur);
-  }
-  for (const b of beadChipMap.values()) {
-    const mat = materialById.get(b.materialId);
-    let variantLabel = "";
-    if (b.assortment || !b.variantId) {
-      variantLabel =
-        mat?.selectionPolicy === "seller_random" ? "Random variant" : "Any variant";
-    } else {
-      const v = findVariant(b.materialId, b.variantId);
-      variantLabel = v?.variantName || v?.variantSku || "Variant";
-    }
-    selectionChips.push({
-      key: `bead|${b.methodId}|${b.materialId}|${b.variantId ?? "ANY"}`,
-      text: `${mat?.materialName ?? "Bead"} · ${variantLabel} ×${b.count}`,
-      thumb: mat,
-      bead: { methodId: b.methodId, materialId: b.materialId, variantId: b.variantId },
-    });
-  }
-
-  const removeSelectionChip = (chip: (typeof selectionChips)[number]) => {
-    if (chip.bead) {
-      const { methodId, materialId, variantId } = chip.bead;
-      const vid = variantId ?? "ANY";
-      setPlacements((prev) => {
-        const next = prev.filter(
-          (p) =>
-            !(
-              p.methodId === methodId &&
-              p.materialId === materialId &&
-              (p.variantId ?? "ANY") === vid
-            )
-        );
-        setSelectedBeadId((cur) =>
-          cur && !next.some((p) => p.id === cur) ? null : cur
-        );
-        return next;
-      });
-      return;
-    }
-    clearGroup(chip.key);
-  };
   const selectedPlacement = placements.find((p) => p.id === selectedBeadId) ?? null;
   const selectedPlacementMat = selectedPlacement
     ? materialById.get(selectedPlacement.materialId)
@@ -1196,7 +1189,13 @@ export default function StudioDesignCustomize() {
           {/* Left: preview + info */}
           <div className="lg:col-span-2">
             <div className="aspect-square rounded-2xl overflow-hidden bg-[#F6EFEA] border border-[#E6D8D0] dark:border-border relative">
-              {canvasModel.hasVisual ? (
+              {!dirty && preview?.storageUrl ? (
+                <img
+                  src={getAssetUrl(preview.storageUrl)}
+                  alt={detail.design.designName}
+                  className="w-full h-full object-cover"
+                />
+              ) : canvasModel.hasVisual ? (
                 <CircularWireCanvas
                   slots={canvasModel.slots}
                   charms={canvasModel.charms}
@@ -1235,34 +1234,17 @@ export default function StudioDesignCustomize() {
                   <Gem className="w-16 h-16 text-[#D8C4BC]" />
                 </div>
               )}
+              {dirty && (
+                <button
+                  type="button"
+                  onClick={resetToBase}
+                  className="absolute top-2 right-2 z-20 inline-flex items-center gap-1.5 rounded-full bg-white/90 dark:bg-card/90 border border-[#E6D8D0] dark:border-border px-3 py-1.5 text-[11px] font-medium text-[#756861] dark:text-muted-foreground hover:text-[#B66F72] hover:border-[#B66F72]/50 shadow-sm transition-colors"
+                  title="Remove all customizations and return to the base design"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset to base
+                </button>
+              )}
             </div>
-
-            {selectionChips.length > 0 && (
-              <div className="mt-3 rounded-xl border border-[#E6D8D0] dark:border-border bg-white/70 dark:bg-card/60 px-3 py-2">
-                <p className="text-[10px] font-medium uppercase tracking-wider text-[#756861] dark:text-muted-foreground mb-1.5">
-                  Selected — tap × to remove
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {selectionChips.map((c) => (
-                    <span
-                      key={c.key}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#B66F72]/40 bg-[#B66F72]/5 pl-1 pr-1 py-0.5 text-[11px] text-[#3E2F2A] dark:text-foreground"
-                    >
-                      {c.thumb && <MaterialThumb mat={c.thumb} className="w-5 h-5 rounded-full" />}
-                      <span className="max-w-[170px] truncate">{c.text}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeSelectionChip(c)}
-                        aria-label={`Remove ${c.text}`}
-                        className="w-4 h-4 rounded-full inline-flex items-center justify-center text-[#B66F72] hover:bg-[#B66F72]/15"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
 
             {categoryCfg && parsedCode && (
               <div className="mt-3 space-y-2.5 rounded-xl border border-[#E6D8D0] dark:border-border bg-white/70 dark:bg-card/60 px-3 py-2.5">
