@@ -83,6 +83,16 @@ export default function AdminStudioPricing() {
   const [condForm, setCondForm] = useState<any>(EMPTY_CONDITION);
   const [savingCond, setSavingCond] = useState(false);
 
+  // ---- Simplified "Making charge" view -------------------------------------
+  // ruleId -> { conditions, linked charge records } so each charge card can
+  // show which designs it applies to without extra clicks.
+  const [ruleDetails, setRuleDetails] = useState<Record<string, { conditions: any[]; charges: any[] }>>({});
+  const [mcDialog, setMcDialog] = useState(false);
+  const [mcForm, setMcForm] = useState({
+    chargeId: "", chargeName: "", chargeValue: 0, appliesTo: "all", isTaxable: false, isActive: true,
+  });
+  const [savingMc, setSavingMc] = useState(false);
+
   const load = async () => {
     try {
       setLoading(true);
@@ -96,6 +106,23 @@ export default function AdminStudioPricing() {
       setCharges(Array.isArray(c) ? c : []);
       setLookups(l);
       setMaterials(Array.isArray(mats) ? mats : []);
+      const ruleList = Array.isArray(r) ? r : [];
+      const details: Record<string, { conditions: any[]; charges: any[] }> = {};
+      await Promise.all(ruleList.map(async (rule: any) => {
+        try {
+          const [conds, chs] = await Promise.all([
+            adminStudioApi.getPricingRuleConditions(rule.id),
+            adminStudioApi.getPricingRuleCharges(rule.id),
+          ]);
+          details[rule.id] = {
+            conditions: Array.isArray(conds) ? conds : [],
+            charges: Array.isArray(chs) ? chs : [],
+          };
+        } catch {
+          details[rule.id] = { conditions: [], charges: [] };
+        }
+      }));
+      setRuleDetails(details);
     } catch (err: any) {
       toast({ title: "Failed to load pricing", description: formatApiErrorMessage(err), variant: "destructive" });
     } finally {
@@ -212,6 +239,174 @@ export default function AdminStudioPricing() {
   const chargeBehaviorName = (id: string) => nameOf(lookups?.chargeBehaviors ?? [], id, ["behaviorName", "behaviorCode"]);
   const scopeName = (id: string) => nameOf(lookups?.scopeTypes ?? [], id, ["scopeName", "scopeType", "scopeCode"]);
 
+  // ---- Making-charge helpers ------------------------------------------------
+  // Design codes are FAMILY-STYLE-FINISH (MW-NOHANG-SILVER, EL-SINGLE-GOLD):
+  // segment 0 = category, segment 1 = subcategory. The applies-to picker maps
+  // to design_category / design_subcategory rule conditions.
+  const APPLIES_OPTIONS = [
+    { value: "all", label: "All designs" },
+    { value: "cat-MW", label: "Memory Wire bracelets" },
+    { value: "cat-EL", label: "Elastic Thread bracelets" },
+    { value: "sub-MW-NOHANG", label: "Memory Wire · No Hanging" },
+    { value: "sub-MW-SINGLE", label: "Memory Wire · Single Hanging" },
+    { value: "sub-MW-DOUBLE", label: "Memory Wire · Double Hanging" },
+    { value: "sub-EL-NOHANG", label: "Elastic Thread · No Hanging" },
+    { value: "sub-EL-SINGLE", label: "Elastic Thread · Single Hanging" },
+  ];
+
+  const appliesToConditions = (appliesTo: string) => {
+    if (appliesTo === "all") return [];
+    if (appliesTo.startsWith("cat-")) return [{ conditionType: "design_category", conditionValue: appliesTo.slice(4) }];
+    const [, cat, sub] = appliesTo.split("-"); // sub-MW-NOHANG -> cat=MW sub=NOHANG
+    return [
+      { conditionType: "design_category", conditionValue: cat },
+      { conditionType: "design_subcategory", conditionValue: sub },
+    ];
+  };
+
+  const condSig = (conds: any[]) =>
+    conds
+      .filter((c) => c.conditionType && c.conditionType !== "always")
+      .map((c) => `${c.conditionType}:${typeof c.conditionValue === "string" ? c.conditionValue : JSON.stringify(c.conditionValue)}`)
+      .sort()
+      .join("|");
+
+  const desiredSig = (appliesTo: string) =>
+    appliesToConditions(appliesTo)
+      .map((c) => `${c.conditionType}:${c.conditionValue}`)
+      .sort()
+      .join("|");
+
+  // Rules linked to a charge, with their conditions.
+  const rulesForCharge = (chargeId: string) =>
+    rules.filter((r) => (ruleDetails[r.id]?.charges ?? []).some((l: any) => l.chargeId === chargeId));
+
+  const appliesLabelForCharge = (chargeId: string) => {
+    const linked = rulesForCharge(chargeId).filter((r) => r.isActive !== false);
+    const sigs = linked.map((r) => condSig(ruleDetails[r.id]?.conditions ?? []));
+    const uniq = [...new Set(sigs)];
+    if (uniq.length === 0) return "All designs";
+    if (uniq.length > 1) return `${uniq.length} different scopes`;
+    const sig = uniq[0];
+    if (!sig) return "All designs";
+    const parts = sig.split("|");
+    const cat = parts.find((p) => p.startsWith("design_category:"))?.split(":")[1];
+    const sub = parts.find((p) => p.startsWith("design_subcategory:"))?.split(":")[1];
+    const catLabel = cat === "MW" ? "Memory Wire" : cat === "EL" ? "Elastic Thread" : cat;
+    const subLabel = sub ? ({ NOHANG: "No Hanging", SINGLE: "Single Hanging", DOUBLE: "Double Hanging" } as any)[sub] ?? sub : null;
+    if (cat && sub) return `${catLabel} · ${subLabel}`;
+    if (cat) return `${catLabel} bracelets`;
+    if (sub) return `Subcategory: ${subLabel ?? sub}`;
+    return parts.join(", ");
+  };
+
+  const appliesValueForCharge = (chargeId: string) => {
+    const linked = rulesForCharge(chargeId).filter((r) => r.isActive !== false);
+    const sigs = [...new Set(linked.map((r) => condSig(ruleDetails[r.id]?.conditions ?? [])))];
+    if (sigs.length !== 1) return "all";
+    const sig = sigs[0];
+    if (!sig) return "all";
+    const cat = sig.split("|").find((p) => p.startsWith("design_category:"))?.split(":")[1];
+    const sub = sig.split("|").find((p) => p.startsWith("design_subcategory:"))?.split(":")[1];
+    if (cat && sub) return `sub-${cat}-${sub}`;
+    if (cat) return `cat-${cat}`;
+    return "all";
+  };
+
+  const openMcDialog = (charge?: any) => {
+    if (charge) {
+      setMcForm({
+        chargeId: charge.id,
+        chargeName: charge.chargeName ?? "",
+        chargeValue: Number(charge.chargeValue) || 0,
+        appliesTo: appliesValueForCharge(charge.id),
+        isTaxable: charge.isTaxable ?? false,
+        isActive: charge.isActive ?? true,
+      });
+    } else {
+      setMcForm({ chargeId: "", chargeName: "", chargeValue: 0, appliesTo: "all", isTaxable: false, isActive: true });
+    }
+    setMcDialog(true);
+  };
+
+  const saveMakingCharge = async () => {
+    setSavingMc(true);
+    try {
+      const existing = mcForm.chargeId ? charges.find((c) => c.id === mcForm.chargeId) : null;
+      let chargeId = mcForm.chargeId;
+      if (existing) {
+        await adminStudioApi.updatePricingCharge(existing.id, {
+          chargeCode: existing.chargeCode,
+          chargeName: mcForm.chargeName,
+          description: existing.description ?? null,
+          behaviorId: existing.behaviorId,
+          chargeValue: Number(mcForm.chargeValue) || 0,
+          isTaxable: mcForm.isTaxable,
+          isActive: mcForm.isActive,
+        });
+      } else {
+        const fixedBehavior = (lookups?.chargeBehaviors ?? []).find((b: any) => b.behaviorCode === "fixed");
+        const code = `MK-${Date.now().toString(36).toUpperCase()}`;
+        const created = await adminStudioApi.createPricingCharge({
+          chargeCode: code,
+          chargeName: mcForm.chargeName,
+          description: null,
+          behaviorId: fixedBehavior?.id,
+          chargeValue: Number(mcForm.chargeValue) || 0,
+          isTaxable: mcForm.isTaxable,
+          isActive: mcForm.isActive,
+        });
+        chargeId = created?.id;
+      }
+      if (!chargeId) throw new Error("Charge could not be created");
+
+      // Reconcile applies-to: deactivate linked rules whose conditions differ,
+      // then create a fresh rule+conditions+link when nothing matches.
+      const desired = desiredSig(mcForm.appliesTo);
+      const linkedRules = rulesForCharge(chargeId);
+      const matching = linkedRules.find((r) => r.isActive !== false && condSig(ruleDetails[r.id]?.conditions ?? []) === desired);
+      for (const r of linkedRules) {
+        if (r.id !== matching?.id && r.isActive !== false) {
+          await adminStudioApi.updatePricingRule(r.id, {
+            ruleCode: r.ruleCode, ruleName: r.ruleName, description: r.description ?? null,
+            behaviorId: r.behaviorId, scopeTypeId: r.scopeTypeId,
+            priority: r.priority ?? 0, isActive: false,
+          });
+        }
+      }
+      if (!matching) {
+        const addCharge = (lookups?.ruleBehaviors ?? []).find((b: any) => b.behaviorCode === "add_charge");
+        const globalScope = (lookups?.scopeTypes ?? []).find((s: any) => s.scopeType === "global");
+        const rule = await adminStudioApi.createPricingRule({
+          ruleCode: `MK-${mcForm.chargeName.toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString(36).toUpperCase()}`,
+          ruleName: `${mcForm.chargeName} — applies-to rule`,
+          description: null,
+          behaviorId: addCharge?.id,
+          scopeTypeId: globalScope?.id,
+          priority: 10,
+          isActive: true,
+        });
+        const ruleId = rule?.id;
+        if (!ruleId) throw new Error("Rule could not be created");
+        await adminStudioApi.linkRuleCharge({ pricingRuleId: ruleId, chargeId });
+        for (const cond of appliesToConditions(mcForm.appliesTo)) {
+          await adminStudioApi.addRuleCondition({
+            pricingRuleId: ruleId,
+            conditionType: cond.conditionType,
+            conditionValue: cond.conditionValue,
+          });
+        }
+      }
+      toast({ title: "Making charge saved" });
+      setMcDialog(false);
+      await load();
+    } catch (err: any) {
+      toast({ title: "Save failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    } finally {
+      setSavingMc(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#FBF7F4] dark:bg-background">
       <SEO title="Pricing Rules | Studio Admin" />
@@ -225,6 +420,75 @@ export default function AdminStudioPricing() {
           </p>
         </div>
 
+        {/* Making charges — the simple, everyday view */}
+        <div className="mb-8">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h2 className="font-serif text-lg text-[#3E2F2A] dark:text-foreground">Making charges</h2>
+              <p className="text-xs text-[#756861] dark:text-muted-foreground">
+                Flat fees added to every matching design — limit one to a bracelet category or style if needed.
+              </p>
+            </div>
+            <Button size="sm" onClick={() => openMcDialog()} className="bg-[#B66F72] hover:bg-[#A05A5D] text-white">
+              <Plus className="w-3.5 h-3.5 mr-1" /> New making charge
+            </Button>
+          </div>
+          {loading ? (
+            <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-[#B66F72]" /></div>
+          ) : charges.length === 0 ? (
+            <Card className="border-[#E6D8D0] dark:border-border"><CardContent className="p-10 text-center text-sm text-[#756861]">No making charges yet — create one to start charging for craftsmanship.</CardContent></Card>
+          ) : (
+            <div className="space-y-2">
+              {charges.map((c) => (
+                <Card key={c.id} className="border-[#E6D8D0] dark:border-border bg-white dark:bg-card">
+                  <CardContent className="p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-medium text-[#3E2F2A] dark:text-foreground">{c.chargeName}</span>
+                        <Badge variant="secondary" className="text-[10px] bg-[#B66F72]/10 text-[#B66F72] border-0">
+                          ₹{Number(c.chargeValue).toLocaleString("en-IN")}
+                        </Badge>
+                        <Badge variant="secondary" className="text-[10px] bg-[#F1E6DF] text-[#756861] border-0">
+                          {appliesLabelForCharge(c.id)}
+                        </Badge>
+                        {c.isTaxable && <Badge className="text-[10px] bg-[#B66F72]/10 text-[#B66F72] border-0">Taxable</Badge>}
+                        {!c.isActive && <Badge className="text-[10px] bg-red-100 text-red-700 border-0">Inactive</Badge>}
+                      </div>
+                      <p className="text-xs text-[#756861] mt-0.5">
+                        {chargeBehaviorName(c.behaviorId)}{c.description ? ` · ${c.description}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Switch
+                        checked={c.isActive}
+                        onCheckedChange={async (v) => {
+                          try {
+                            await adminStudioApi.updatePricingCharge(c.id, {
+                              chargeCode: c.chargeCode, chargeName: c.chargeName, description: c.description ?? null,
+                              behaviorId: c.behaviorId, chargeValue: c.chargeValue, isTaxable: c.isTaxable ?? false, isActive: v,
+                            });
+                            load();
+                          } catch (err: any) {
+                            toast({ title: "Update failed", description: formatApiErrorMessage(err), variant: "destructive" });
+                          }
+                        }}
+                      />
+                      <Button variant="outline" size="sm" onClick={() => openMcDialog(c)}>
+                        <Pencil className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <details className="mb-4 rounded-lg border border-[#E6D8D0] dark:border-border bg-white/60 dark:bg-card/40">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-[#756861] dark:text-muted-foreground select-none">
+            Advanced — raw pricing rules, conditions and charge links
+          </summary>
+          <div className="px-4 pb-4">
         <div className="flex gap-2 mb-4">
           <Button variant={tab === "rules" ? "default" : "outline"} size="sm" onClick={() => setTab("rules")} className={tab === "rules" ? "bg-[#B66F72] hover:bg-[#A05A5D] text-white" : ""}>
             Pricing Rules ({rules.length})
@@ -309,7 +573,43 @@ export default function AdminStudioPricing() {
             </div>
           )
         }
+          </div>
+        </details>
       </div>
+
+      {/* Making-charge dialog */}
+      <Dialog open={mcDialog} onOpenChange={setMcDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>{mcForm.chargeId ? "Edit making charge" : "New making charge"}</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>Charge name *</Label><Input value={mcForm.chargeName} onChange={(e) => setMcForm({ ...mcForm, chargeName: e.target.value })} placeholder="e.g. Bracelet Making Charge" /></div>
+              <div><Label>Amount (₹) *</Label><Input type="number" value={mcForm.chargeValue} onChange={(e) => setMcForm({ ...mcForm, chargeValue: Number(e.target.value) || 0 })} /></div>
+            </div>
+            <div>
+              <Label>Applies to</Label>
+              <Select value={mcForm.appliesTo} onValueChange={(v) => setMcForm({ ...mcForm, appliesTo: v })}>
+                <SelectTrigger><SelectValue placeholder="Select scope" /></SelectTrigger>
+                <SelectContent>
+                  {APPLIES_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-[#756861] mt-1">Category/style filters use the design code (MW/EL family, NOHANG/SINGLE/DOUBLE style).</p>
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2"><Switch checked={mcForm.isTaxable} onCheckedChange={(v) => setMcForm({ ...mcForm, isTaxable: v })} /><Label>Taxable</Label></div>
+              <div className="flex items-center gap-2"><Switch checked={mcForm.isActive} onCheckedChange={(v) => setMcForm({ ...mcForm, isActive: v })} /><Label>Active</Label></div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMcDialog(false)}>Cancel</Button>
+            <Button onClick={saveMakingCharge} disabled={savingMc || !mcForm.chargeName} className="bg-[#B66F72] hover:bg-[#A05A5D] text-white">
+              {savingMc && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              {mcForm.chargeId ? "Save changes" : "Create charge"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Rule dialog */}
       <Dialog open={ruleDialog} onOpenChange={setRuleDialog}>

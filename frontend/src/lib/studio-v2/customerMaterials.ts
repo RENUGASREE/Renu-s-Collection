@@ -20,6 +20,15 @@ export const GEMSTONE_COLOR_FALLBACKS: Record<string, string> = {
   "raspberry pink": "#D81B60",
   "teal green": "#00897B",
 
+  // Extended catalogue colours
+  "pink": "#F48FB1",
+  "pale pink": "#F8D7E0",
+  "light brown": "#C8A27A",
+  "brown": "#8D6E63",
+  "orange": "#FFA726",
+  "peach": "#FFD9B3",
+  "multicolour": "#C9B8A8",
+
   // Metals
   "silver": "#C0C0C0",
   "gold": "#D4AF37",
@@ -30,6 +39,7 @@ export const GEMSTONE_COLOR_FALLBACKS: Record<string, string> = {
   "white": "#F8F9FA",
   "black": "#212529",
   "clear": "#E8F4F8",
+  "transparent": "#E8F4F8",
   "red": "#E63946",
   "blue": "#457B9D",
   "green": "#2A9D8F",

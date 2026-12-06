@@ -409,6 +409,8 @@ export const adminStudioApi = {
     post<any>(`${ADMIN}/pricing/rule-charges`, body),
   addRuleCondition: (body: { pricingRuleId: string; materialId?: string | null; conditionType: string; conditionValue?: any }) =>
     post<any>(`${ADMIN}/pricing/rule-conditions`, body),
+  getPricingRuleConditions: (ruleId: string) => get<any[]>(`${ADMIN}/pricing/rules/${ruleId}/conditions`),
+  getPricingRuleCharges: (ruleId: string) => get<any[]>(`${ADMIN}/pricing/rules/${ruleId}/charges`),
 
   // Compatibility
   listCompatibilityRules: (activeOnly?: boolean) =>

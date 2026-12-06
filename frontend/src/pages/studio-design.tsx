@@ -132,15 +132,18 @@ function MaterialThumb({
       />
     );
   }
-  let hash = 0;
-  for (const ch of mat.materialName ?? "") hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  const hue = hash % 360;
+  // No uploaded image — neutral brand placeholder (same warm palette as the
+  // product catalogue placeholders) instead of a random colour gradient.
+  const monogram = (mat.materialName ?? "?").split(/\s+/).filter(Boolean);
+  const initials = monogram.length > 1
+    ? (monogram[0][0] + monogram[1][0]).toUpperCase()
+    : (mat.materialName ?? "?").slice(0, 2).toUpperCase();
   return (
     <span
-      className={`${className} inline-flex items-center justify-center shrink-0 text-[10px] font-semibold text-white`}
-      style={{ background: `linear-gradient(135deg, hsl(${hue} 45% 62%), hsl(${(hue + 40) % 360} 40% 45%))` }}
+      className={`${className} inline-flex items-center justify-center shrink-0 text-[9px] font-serif font-bold text-[#B76E79] bg-[#FAF9F6] dark:bg-[#1A1615] border border-[#B76E79]/30`}
+      title={mat.materialName}
     >
-      {(mat.materialName ?? "?").slice(0, 2).toUpperCase()}
+      {initials}
     </span>
   );
 }
@@ -153,7 +156,16 @@ function VariantDot({ variant }: { variant: { variantName?: string; variantSku?:
   const attrs = variant.variantAttributes ?? {};
   const color =
     attrs.color ?? attrs.colour ?? attrs.colorName ?? attrs.name ?? variant.variantName ?? variant.variantSku ?? null;
-  const hex = getVariantColorHex(typeof color === "string" ? color : null);
+  const colorStr = typeof color === "string" ? color : "";
+  if (/multicolou?r|multi[-\s]?colou?r/i.test(colorStr)) {
+    return (
+      <span
+        className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/10"
+        style={{ background: "conic-gradient(#F48FB1,#F9A825,#66BB6A,#42A5F5,#AB47BC,#F48FB1)" }}
+      />
+    );
+  }
+  const hex = getVariantColorHex(colorStr || null);
   return <span className="w-3 h-3 rounded-full shrink-0 border border-black/10" style={{ background: hex }} />;
 }
 
