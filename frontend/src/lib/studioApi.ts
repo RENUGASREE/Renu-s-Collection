@@ -309,7 +309,8 @@ export const adminStudioApi = {
   getLookups: () => get<StudioLookups>(`${ADMIN}/config/lookups`),
 
   // Configurable lookup values (material types, units, component roles).
-  // Create/edit/activate/deactivate only — records are never hard-deleted.
+  // Edit/activate/deactivate always available; hard delete only succeeds
+  // when nothing references the record (otherwise the API returns 409).
   createMaterialType: (body: {
     typeCode: string; typeName: string; description?: string | null;
     isActive?: boolean; displayOrder?: number;
@@ -318,6 +319,7 @@ export const adminStudioApi = {
     typeCode: string; typeName: string; description: string | null;
     isActive: boolean; displayOrder: number;
   }>) => patch<Record<string, any>>(`${ADMIN}/config/material-types/${id}`, body),
+  deleteMaterialType: (id: string) => del(`${ADMIN}/config/material-types/${id}`),
 
   createMeasurementUnit: (body: {
     unitCode: string; unitName: string; unitType: string;
@@ -329,6 +331,7 @@ export const adminStudioApi = {
     baseUnitId: string | null; conversionFactor: number;
     decimalPrecision: number; isActive: boolean;
   }>) => patch<Record<string, any>>(`${ADMIN}/config/units/${id}`, body),
+  deleteMeasurementUnit: (id: string) => del(`${ADMIN}/config/units/${id}`),
 
   createComponentRole: (body: {
     roleCode: string; roleName: string; description?: string | null;
@@ -338,6 +341,7 @@ export const adminStudioApi = {
     roleCode: string; roleName: string; description: string | null;
     defaultUnitId: string | null; isActive: boolean;
   }>) => patch<Record<string, any>>(`${ADMIN}/config/component-roles/${id}`, body),
+  deleteComponentRole: (id: string) => del(`${ADMIN}/config/component-roles/${id}`),
 
   // Materials & variants
   listMaterials: (filters?: { materialTypeId?: string; baseUnitId?: string; activeOnly?: boolean }) => {
@@ -351,8 +355,10 @@ export const adminStudioApi = {
   getMaterial: (id: string) => get<StudioMaterial>(`${ADMIN}/materials/${id}`),
   createMaterial: (body: Record<string, unknown>) => post<StudioMaterial>(`${ADMIN}/materials`, body),
   updateMaterial: (id: string, body: Record<string, unknown>) => patch<StudioMaterial>(`${ADMIN}/materials/${id}`, body),
+  deleteMaterial: (id: string) => del(`${ADMIN}/materials/${id}`),
   createVariant: (body: Record<string, unknown>) => post<StudioVariantRecord>(`${ADMIN}/variants`, body),
   updateVariant: (id: string, body: Record<string, unknown>) => patch<StudioVariantRecord>(`${ADMIN}/variants/${id}`, body),
+  deleteVariant: (id: string) => del(`${ADMIN}/variants/${id}`),
 
   // Inventory
   getInventory: (variantId: string, unitId: string) =>
@@ -373,6 +379,7 @@ export const adminStudioApi = {
   getConstructionMethod: (id: string) => get<{ method: any; materials: any[] }>(`${ADMIN}/construction-methods/${id}`),
   createConstructionMethod: (body: Record<string, unknown>) => post<any>(`${ADMIN}/construction-methods`, body),
   updateConstructionMethod: (id: string, body: Record<string, unknown>) => patch<any>(`${ADMIN}/construction-methods/${id}`, body),
+  deleteConstructionMethod: (id: string) => del(`${ADMIN}/construction-methods/${id}`),
   createConstructionMaterial: (methodId: string, body: Omit<Record<string, unknown>, "constructionMethodId">) =>
     post<any>(`${ADMIN}/construction-methods/${methodId}/materials`, body),
   updateConstructionMaterial: (id: string, body: Record<string, unknown>) =>

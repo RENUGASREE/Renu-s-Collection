@@ -262,5 +262,6 @@ export async function deleteCompatibilityRuleMaterial(id: string, client?: IDbCl
 
 export async function deleteCompatibilityRule(id: string, client?: IDbClient) {
   if (!isValidEntityId(id)) throw new AppError("Invalid rule id", 400);
-  return getRepo().deleteCompatibilityRule(id, client);
+  if (client) return getRepo().deleteCompatibilityRule(id, client);
+  return PostgresDatabase.transaction((tx) => getRepo().deleteCompatibilityRule(id, tx));
 }

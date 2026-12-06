@@ -581,5 +581,6 @@ export async function deleteBaseDesign(
   client?: IDbClient
 ): Promise<boolean> {
   if (!isValidEntityId(id)) throw new AppError("Invalid design id", 400);
-  return getRepo().deleteBaseDesign(id, client);
+  if (client) return getRepo().deleteBaseDesign(id, client);
+  return PostgresDatabase.transaction((tx) => getRepo().deleteBaseDesign(id, tx));
 }

@@ -807,14 +807,16 @@ export async function updatePricingCharge(
 
 export async function deletePricingRule(id: string, client?: IDbClient) {
   if (!isValidEntityId(id)) throw new AppError("Invalid pricing rule id", 400);
-  const deleted = await getPricingRepo().deletePricingRule(id, client);
+  const run = (tx?: IDbClient) => getPricingRepo().deletePricingRule(id, tx);
+  const deleted = client ? await run(client) : await PostgresDatabase.transaction(run);
   if (!deleted) throw new AppError("Pricing rule not found", 404);
   return { deleted: true };
 }
 
 export async function deletePricingCharge(id: string, client?: IDbClient) {
   if (!isValidEntityId(id)) throw new AppError("Invalid pricing charge id", 400);
-  const deleted = await getPricingRepo().deletePricingCharge(id, client);
+  const run = (tx?: IDbClient) => getPricingRepo().deletePricingCharge(id, tx);
+  const deleted = client ? await run(client) : await PostgresDatabase.transaction(run);
   if (!deleted) throw new AppError("Pricing charge not found", 404);
   return { deleted: true };
 }

@@ -35,7 +35,7 @@ import {
   type StudioLookups,
   type StudioMedia,
 } from "@/lib/studioApi";
-import { Plus, Pencil, Loader2, Gem, Trash2, CheckCircle2, XCircle, Image as ImageIcon, Boxes, ChevronDown } from "lucide-react";
+import { Plus, Pencil, Loader2, Gem, Trash2, CheckCircle2, XCircle, Image as ImageIcon, Boxes, ChevronDown, Power } from "lucide-react";
 import { AssemblyGraphEditor } from "@/components/admin/AssemblyGraphEditor";
 import { VisualAssemblyEditor } from "@/components/admin/VisualAssemblyEditor";
 
@@ -331,6 +331,16 @@ export default function AdminStudioDesigns() {
     }
   };
 
+  const toggleDesignActive = async (d: StudioBaseDesign) => {
+    try {
+      await adminStudioApi.updateBaseDesign(d.id, { isActive: !d.isActive });
+      toast({ title: d.isActive ? "Design unpublished" : "Design published" });
+      load();
+    } catch (err: any) {
+      toast({ title: "Update failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
   const deleteDesign = async (d: StudioBaseDesign) => {
     if (!window.confirm(`Delete "${d.designName}" (${d.designCode})? This permanently removes the design and its recipe components.`)) return;
     try {
@@ -400,6 +410,10 @@ export default function AdminStudioDesigns() {
                 (n, fins) => n + [...fins.values()].reduce((m, ds) => m + ds.length, 0),
                 0
               );
+              const catPublished = [...subs.values()].reduce(
+                (n, fins) => n + [...fins.values()].reduce((m, ds) => m + ds.filter((d) => d.isActive).length, 0),
+                0
+              );
               return (
                 <Card key={cat} className="border-[#E6D8D0] dark:border-border bg-white dark:bg-card overflow-hidden">
                   <button
@@ -410,7 +424,7 @@ export default function AdminStudioDesigns() {
                     <span className="min-w-0">
                       <span className="font-serif text-lg text-[#3E2F2A] dark:text-foreground">{cat}</span>
                       <span className="ml-2 text-[11px] text-[#756861]">
-                        {catCount} design{catCount === 1 ? "" : "s"}
+                        {catCount} design{catCount === 1 ? "" : "s"} · {catPublished} published
                       </span>
                     </span>
                     <ChevronDown className={`w-4 h-4 text-[#756861] shrink-0 transition-transform ${catOpen ? "rotate-180" : ""}`} />
@@ -422,6 +436,7 @@ export default function AdminStudioDesigns() {
                         const subKey = `sub:${cat}|${sub}`;
                         const subOpen = !!openLevels[subKey];
                         const subCount = [...fins.values()].reduce((n, ds) => n + ds.length, 0);
+                        const subPublished = [...fins.values()].reduce((n, ds) => n + ds.filter((d) => d.isActive).length, 0);
                         return (
                           <div key={sub} className="rounded-xl border border-[#E6D8D0] dark:border-border overflow-hidden">
                             <button
@@ -431,7 +446,7 @@ export default function AdminStudioDesigns() {
                             >
                               <span className="text-sm font-medium text-[#3E2F2A] dark:text-foreground">{sub}</span>
                               <span className="flex items-center gap-2 shrink-0">
-                                <span className="text-[10px] text-[#756861]">{subCount} design{subCount === 1 ? "" : "s"}</span>
+                                <span className="text-[10px] text-[#756861]">{subCount} · {subPublished} pub</span>
                                 <ChevronDown className={`w-3.5 h-3.5 text-[#756861] transition-transform ${subOpen ? "rotate-180" : ""}`} />
                               </span>
                             </button>
@@ -505,6 +520,14 @@ export default function AdminStudioDesigns() {
                         onClick={() => { setEditingDesign(d); setDesignForm({ designCode: d.designCode, designName: d.designName, description: d.description ?? "", additionalBaseCharge: d.additionalBaseCharge, basePriceOverride: d.basePriceOverride ?? "", isActive: d.isActive }); setDesignDialog(true); }}
                       >
                         <Pencil className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        title={d.isActive ? "Unpublish (hide from customers)" : "Publish"}
+                        onClick={() => toggleDesignActive(d)}
+                      >
+                        <Power className={`w-3.5 h-3.5 ${d.isActive ? "text-green-600" : "text-[#756861]"}`} />
                       </Button>
                       <Button
                         variant="ghost"

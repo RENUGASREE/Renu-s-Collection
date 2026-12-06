@@ -153,3 +153,20 @@ export async function deleteConstructionMaterial(
   if (!isValidEntityId(id)) throw new AppError("Invalid construction material id", 400);
   return getRepo().deleteConstructionMaterial(id, client);
 }
+
+export async function deleteConstructionMethod(
+  id: string,
+  client?: IDbClient
+): Promise<{ deleted: boolean }> {
+  if (!isValidEntityId(id)) throw new AppError("Invalid construction method id", 400);
+  try {
+    const deleted = await getRepo().deleteConstructionMethod(id, client);
+    if (!deleted) throw new AppError("Construction method not found", 404);
+    return { deleted: true };
+  } catch (err: any) {
+    if (err?.code === "23503") {
+      throw new AppError("Construction method is in use (designs, orders or recipes) — deactivate it instead", 409);
+    }
+    throw err;
+  }
+}

@@ -403,6 +403,20 @@ export class PostgresStudioBaseDesignsRepository {
     if (!isValidEntityId(id)) return false;
 
     const executor = this.getExecutor(client);
+    // Production FKs are ON DELETE RESTRICT — remove dependents explicitly.
+    // customer_designs keeps history: unlink rather than delete.
+    await executor.query(
+      `DELETE FROM studio_base_design_components WHERE base_design_id = $1;`,
+      [id]
+    );
+    await executor.query(
+      `DELETE FROM studio_design_media WHERE base_design_id = $1;`,
+      [id]
+    );
+    await executor.query(
+      `UPDATE studio_customer_designs SET base_design_id = NULL WHERE base_design_id = $1;`,
+      [id]
+    );
     const result = await executor.query(
       `DELETE FROM studio_base_designs WHERE id = $1;`,
       [id]

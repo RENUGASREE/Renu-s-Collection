@@ -28,7 +28,7 @@ import { useToast } from "@/hooks/use-toast";
 import { formatApiErrorMessage } from "@/lib/queryClient";
 import { adminStudioApi, uploadStudioMedia, type StudioMaterial, type StudioVariantRecord, type StudioLookups } from "@/lib/studioApi";
 import { getAssetUrl } from "@/lib/queryClient";
-import { Search, Plus, Pencil, Package, Loader2, ImagePlus, ImageOff, Trash2 } from "lucide-react";
+import { Search, Plus, Pencil, Package, Loader2, ImagePlus, ImageOff, Trash2, Power } from "lucide-react";
 
 const EMPTY_MATERIAL = {
   materialCode: "",
@@ -311,28 +311,47 @@ export default function AdminStudioMaterials() {
     }
   };
 
-  // Materials/variants are referenced by inventory, orders and recipes, so
-  // "delete" deactivates them — they stay for history but disappear from
-  // the customer studio. Reactivate any time via the edit dialog.
-  const deactivateMaterial = async (m: StudioMaterial) => {
-    if (!window.confirm(`Deactivate "${m.materialName}"? It will be hidden from customers but kept for order history.`)) return;
+  // Activate/deactivate keeps the record for order history; hard delete
+  // only succeeds when nothing references it (API returns 409 otherwise).
+  const toggleMaterialActive = async (m: StudioMaterial) => {
     try {
-      await adminStudioApi.updateMaterial(m.id, { isActive: false });
-      toast({ title: "Material deactivated" });
+      await adminStudioApi.updateMaterial(m.id, { isActive: !m.isActive });
+      toast({ title: m.isActive ? "Material deactivated" : "Material activated" });
       load();
     } catch (err: any) {
-      toast({ title: "Deactivate failed", description: formatApiErrorMessage(err), variant: "destructive" });
+      toast({ title: "Update failed", description: formatApiErrorMessage(err), variant: "destructive" });
     }
   };
 
-  const deactivateVariant = async (v: StudioVariantRecord, materialId: string) => {
-    if (!window.confirm(`Deactivate variant "${v.variantName || v.variantSku || v.id}"? It will be hidden from customers but kept for order history.`)) return;
+  const deleteMaterialNow = async (m: StudioMaterial) => {
+    if (!window.confirm(`Permanently delete "${m.materialName}"? Only works if it has no variants or references. To hide it instead, deactivate it.`)) return;
     try {
-      await adminStudioApi.updateVariant(v.id, { isActive: false });
-      toast({ title: "Variant deactivated" });
+      await adminStudioApi.deleteMaterial(m.id);
+      toast({ title: "Material deleted" });
+      load();
+    } catch (err: any) {
+      toast({ title: "Delete failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const toggleVariantActive = async (v: StudioVariantRecord, materialId: string) => {
+    try {
+      await adminStudioApi.updateVariant(v.id, { isActive: !v.isActive });
+      toast({ title: v.isActive ? "Variant deactivated" : "Variant activated" });
       await reloadMaterialDetail(materialId);
     } catch (err: any) {
-      toast({ title: "Deactivate failed", description: formatApiErrorMessage(err), variant: "destructive" });
+      toast({ title: "Update failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const deleteVariantNow = async (v: StudioVariantRecord, materialId: string) => {
+    if (!window.confirm(`Permanently delete variant "${v.variantName || v.variantSku || v.id}"? Only works if it has no stock movements or references. To hide it instead, deactivate it.`)) return;
+    try {
+      await adminStudioApi.deleteVariant(v.id);
+      toast({ title: "Variant deleted" });
+      await reloadMaterialDetail(materialId);
+    } catch (err: any) {
+      toast({ title: "Delete failed", description: formatApiErrorMessage(err), variant: "destructive" });
     }
   };
 
@@ -408,11 +427,17 @@ export default function AdminStudioMaterials() {
                       <Button variant="outline" size="sm" onClick={() => openEditMaterial(m)}>
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
-                      {m.isActive && (
-                        <Button variant="ghost" size="sm" title="Deactivate material" onClick={() => deactivateMaterial(m)}>
-                          <Trash2 className="w-3.5 h-3.5 text-red-500" />
-                        </Button>
-                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        title={m.isActive ? "Deactivate (hide from customers)" : "Activate"}
+                        onClick={() => toggleMaterialActive(m)}
+                      >
+                        <Power className={`w-3.5 h-3.5 ${m.isActive ? "text-green-600" : "text-[#756861]"}`} />
+                      </Button>
+                      <Button variant="ghost" size="sm" title="Delete permanently" onClick={() => deleteMaterialNow(m)}>
+                        <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                      </Button>
                     </div>
                   </div>
 
@@ -513,11 +538,17 @@ export default function AdminStudioMaterials() {
                                 <Button variant="ghost" size="sm" onClick={() => openEditVariant(v)}>
                                   <Pencil className="w-3.5 h-3.5" />
                                 </Button>
-                                {v.isActive && (
-                                  <Button variant="ghost" size="sm" title="Deactivate variant" onClick={() => deactivateVariant(v, m.id)}>
-                                    <Trash2 className="w-3.5 h-3.5 text-red-500" />
-                                  </Button>
-                                )}
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  title={v.isActive ? "Deactivate variant" : "Activate variant"}
+                                  onClick={() => toggleVariantActive(v, m.id)}
+                                >
+                                  <Power className={`w-3.5 h-3.5 ${v.isActive ? "text-green-600" : "text-[#756861]"}`} />
+                                </Button>
+                                <Button variant="ghost" size="sm" title="Delete variant permanently" onClick={() => deleteVariantNow(v, m.id)}>
+                                  <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                                </Button>
                               </div>
                             </div>
                           ))}

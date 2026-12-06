@@ -677,3 +677,40 @@ export async function updateComponentRoleAdmin(
   if (!updated) throw new AppError("Component role not found", 404);
   return updated;
 }
+
+// ---------------------------------------------------------------------------
+// Hard deletes — FK RESTRICT violations surface as 409 "in use; deactivate"
+// ---------------------------------------------------------------------------
+
+const isFkViolation = (err: any) => err?.code === "23503";
+
+async function deleteLookup(
+  id: string,
+  label: string,
+  del: (id: string, client?: IDbClient) => Promise<boolean>,
+  client?: IDbClient
+) {
+  if (!isValidEntityId(id)) throw new AppError(`Invalid ${label} id`, 400);
+  try {
+    const deleted = await del(id, client);
+    if (!deleted) throw new AppError(`${label} not found`, 404);
+    return { deleted: true };
+  } catch (err: any) {
+    if (isFkViolation(err)) {
+      throw new AppError(`${label} is in use — deactivate it instead`, 409);
+    }
+    throw err;
+  }
+}
+
+export async function deleteMaterialType(id: string, client?: IDbClient) {
+  return deleteLookup(id, "Material type", (i, c) => getConfigRepo().deleteMaterialType(i, c), client);
+}
+
+export async function deleteMeasurementUnit(id: string, client?: IDbClient) {
+  return deleteLookup(id, "Measurement unit", (i, c) => getConfigRepo().deleteMeasurementUnit(i, c), client);
+}
+
+export async function deleteComponentRole(id: string, client?: IDbClient) {
+  return deleteLookup(id, "Component role", (i, c) => getConfigRepo().deleteComponentRole(i, c), client);
+}

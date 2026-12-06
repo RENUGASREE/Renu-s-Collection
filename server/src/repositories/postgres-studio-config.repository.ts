@@ -802,4 +802,27 @@ export class PostgresStudioConfigRepository {
       client
     );
   }
+
+  // ============================================================================
+  // Deletes (hard delete — callers must handle FK RESTRICT violations)
+  // ============================================================================
+
+  private async deleteLookupRow(table: string, id: string, client?: IDbClient): Promise<boolean> {
+    if (!isValidEntityId(id)) return false;
+    const executor = this.getExecutor(client);
+    const result = await executor.query(`DELETE FROM ${table} WHERE id = $1;`, [id]);
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  public async deleteMaterialType(id: string, client?: IDbClient): Promise<boolean> {
+    return this.deleteLookupRow("studio_material_types", id, client);
+  }
+
+  public async deleteMeasurementUnit(id: string, client?: IDbClient): Promise<boolean> {
+    return this.deleteLookupRow("studio_measurement_units", id, client);
+  }
+
+  public async deleteComponentRole(id: string, client?: IDbClient): Promise<boolean> {
+    return this.deleteLookupRow("studio_component_roles", id, client);
+  }
 }

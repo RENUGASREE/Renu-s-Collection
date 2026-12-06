@@ -38,7 +38,7 @@ import {
   type StudioMaterial,
   type StudioLookups,
 } from "@/lib/studioApi";
-import { Plus, Pencil, Loader2, Wrench, Trash2 } from "lucide-react";
+import { Plus, Pencil, Loader2, Wrench, Trash2, Power } from "lucide-react";
 
 const EMPTY_METHOD = {
   methodCode: "",
@@ -264,16 +264,26 @@ export default function AdminStudioConstruction() {
     }
   };
 
-  // Methods are referenced by designs, orders and recipes — "delete"
-  // deactivates them so history is preserved.
-  const deactivateMethod = async (m: StudioConstructionMethod) => {
-    if (!window.confirm(`Deactivate "${m.methodName}"? It will be hidden from new designs but kept for order history.`)) return;
+  // Activate/deactivate keeps the record for order history; hard delete
+  // only succeeds when nothing references it (API returns 409 otherwise).
+  const toggleMethodActive = async (m: StudioConstructionMethod) => {
     try {
-      await adminStudioApi.updateConstructionMethod(m.id, { isActive: false });
-      toast({ title: "Method deactivated" });
+      await adminStudioApi.updateConstructionMethod(m.id, { isActive: !m.isActive });
+      toast({ title: m.isActive ? "Method deactivated" : "Method activated" });
       load();
     } catch (err: any) {
-      toast({ title: "Deactivate failed", description: formatApiErrorMessage(err), variant: "destructive" });
+      toast({ title: "Update failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const deleteMethod = async (m: StudioConstructionMethod) => {
+    if (!window.confirm(`Permanently delete "${m.methodName}"? Only works if no designs or recipes use it. To hide it instead, deactivate it.`)) return;
+    try {
+      await adminStudioApi.deleteConstructionMethod(m.id);
+      toast({ title: "Method deleted" });
+      load();
+    } catch (err: any) {
+      toast({ title: "Delete failed", description: formatApiErrorMessage(err), variant: "destructive" });
     }
   };
 
@@ -355,11 +365,17 @@ export default function AdminStudioConstruction() {
                       <Button variant="outline" size="sm" onClick={() => { setEditingMethod(m); setMethodForm({ methodCode: m.methodCode, methodName: m.methodName, componentRoleId: (m as any).componentRoleId ?? "", internalLabourCost: (m as any).internalLabourCost ?? "", description: m.description ?? "", isActive: m.isActive }); setMethodDialog(true); }}>
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
-                      {m.isActive && (
-                        <Button variant="ghost" size="sm" title="Deactivate method" onClick={() => deactivateMethod(m)}>
-                          <Trash2 className="w-3.5 h-3.5 text-red-500" />
-                        </Button>
-                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        title={m.isActive ? "Deactivate method" : "Activate method"}
+                        onClick={() => toggleMethodActive(m)}
+                      >
+                        <Power className={`w-3.5 h-3.5 ${m.isActive ? "text-green-600" : "text-[#756861]"}`} />
+                      </Button>
+                      <Button variant="ghost" size="sm" title="Delete method permanently" onClick={() => deleteMethod(m)}>
+                        <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                      </Button>
                     </div>
                   </div>
 

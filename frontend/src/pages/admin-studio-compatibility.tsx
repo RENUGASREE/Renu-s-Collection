@@ -27,7 +27,7 @@ import StudioAdminNav from "@/components/StudioAdminNav";
 import { useToast } from "@/hooks/use-toast";
 import { formatApiErrorMessage } from "@/lib/queryClient";
 import { adminStudioApi, type StudioLookups, type StudioMaterial } from "@/lib/studioApi";
-import { Plus, Pencil, Loader2, GitMerge, Trash2 } from "lucide-react";
+import { Plus, Pencil, Loader2, GitMerge, Trash2, Power } from "lucide-react";
 
 const EMPTY_RULE = {
   ruleCode: "",
@@ -138,6 +138,16 @@ export default function AdminStudioCompatibility() {
     }
   };
 
+  const toggleRuleActive = async (r: any) => {
+    try {
+      await adminStudioApi.updateCompatibilityRule(r.id, { isActive: !r.isActive });
+      toast({ title: r.isActive ? "Rule deactivated" : "Rule activated" });
+      load();
+    } catch (err: any) {
+      toast({ title: "Update failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
   const deleteRule = async (r: any) => {
     if (!window.confirm(`Delete compatibility rule "${r.ruleName}"? This removes the rule and all its material links permanently.`)) return;
     try {
@@ -203,7 +213,15 @@ export default function AdminStudioCompatibility() {
                         <Button variant="outline" size="sm" onClick={() => { setEditingRule(r); setRuleForm({ ruleCode: r.ruleCode, ruleName: r.ruleName, description: r.description ?? "", behaviorId: r.behaviorId, priority: r.priority ?? 0, isActive: r.isActive }); setRuleDialog(true); }}>
                           <Pencil className="w-3.5 h-3.5" />
                         </Button>
-                        <Button variant="ghost" size="sm" title="Delete rule" onClick={() => deleteRule(r)}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          title={r.isActive ? "Deactivate rule" : "Activate rule"}
+                          onClick={() => toggleRuleActive(r)}
+                        >
+                          <Power className={`w-3.5 h-3.5 ${r.isActive ? "text-green-600" : "text-[#756861]"}`} />
+                        </Button>
+                        <Button variant="ghost" size="sm" title="Delete rule permanently" onClick={() => deleteRule(r)}>
                           <Trash2 className="w-3.5 h-3.5 text-red-500" />
                         </Button>
                       </div>

@@ -217,3 +217,37 @@ export async function getMaterialMedia(materialId: string, client?: IDbClient) {
   if (!isValidEntityId(materialId)) throw new AppError("Invalid material id", 400);
   return getMediaRepo().findMaterialMediaByMaterialId(materialId, client);
 }
+
+// ---------------------------------------------------------------------------
+// Hard deletes — FK RESTRICT violations surface as 409 "in use; deactivate"
+// ---------------------------------------------------------------------------
+
+const isFkViolation = (err: any) => err?.code === "23503";
+
+export async function deleteMaterial(id: string, client?: IDbClient) {
+  if (!isValidEntityId(id)) throw new AppError("Invalid material id", 400);
+  try {
+    const deleted = await getMaterialsRepo().deleteMaterial(id, client);
+    if (!deleted) throw new AppError("Material not found", 404);
+    return { deleted: true };
+  } catch (err: any) {
+    if (isFkViolation(err)) {
+      throw new AppError("Material is in use (variants, recipes, rules or media) — deactivate it instead", 409);
+    }
+    throw err;
+  }
+}
+
+export async function deleteVariant(id: string, client?: IDbClient) {
+  if (!isValidEntityId(id)) throw new AppError("Invalid variant id", 400);
+  try {
+    const deleted = await getMaterialsRepo().deleteVariant(id, client);
+    if (!deleted) throw new AppError("Variant not found", 404);
+    return { deleted: true };
+  } catch (err: any) {
+    if (isFkViolation(err)) {
+      throw new AppError("Variant is in use (inventory, orders or designs) — deactivate it instead", 409);
+    }
+    throw err;
+  }
+}

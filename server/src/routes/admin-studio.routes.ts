@@ -121,6 +121,12 @@ router.patch("/config/material-types/:id", validateParams(uuidParam), validateBo
     res.json({ success: true, data: record });
   } catch (error) { next(error); }
 });
+router.delete("/config/material-types/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await configService.deleteMaterialType(req.params.id);
+    res.json({ success: true });
+  } catch (error) { next(error); }
+});
 
 router.post("/config/units", validateBody(studioV2AdminMeasurementUnitSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -134,6 +140,12 @@ router.patch("/config/units/:id", validateParams(uuidParam), validateBody(studio
     res.json({ success: true, data: record });
   } catch (error) { next(error); }
 });
+router.delete("/config/units/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await configService.deleteMeasurementUnit(req.params.id);
+    res.json({ success: true });
+  } catch (error) { next(error); }
+});
 
 router.post("/config/component-roles", validateBody(studioV2AdminComponentRoleSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -145,6 +157,12 @@ router.patch("/config/component-roles/:id", validateParams(uuidParam), validateB
   try {
     const record = await configService.updateComponentRoleAdmin(req.params.id, req.body);
     res.json({ success: true, data: record });
+  } catch (error) { next(error); }
+});
+router.delete("/config/component-roles/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await configService.deleteComponentRole(req.params.id);
+    res.json({ success: true });
   } catch (error) { next(error); }
 });
 
@@ -201,6 +219,15 @@ router.patch("/materials/:id", validateParams(uuidParam), validateBody(studioV2A
   }
 });
 
+router.delete("/materials/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await materialService.deleteMaterial(req.params.id);
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post("/variants", validateBody(studioV2AdminVariantSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const variant = await materialService.createVariant(req.body);
@@ -214,6 +241,15 @@ router.patch("/variants/:id", validateParams(uuidParam), validateBody(studioV2Ad
   try {
     const variant = await materialService.updateVariant(req.params.id, req.body);
     res.json({ success: true, data: variant });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/variants/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await materialService.deleteVariant(req.params.id);
+    res.json({ success: true });
   } catch (error) {
     next(error);
   }
@@ -318,6 +354,15 @@ router.patch("/construction-methods/:id", validateParams(uuidParam), validateBod
   try {
     const method = await constructionService.updateConstructionMethod(req.params.id, req.body);
     res.json({ success: true, data: method });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/construction-methods/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await constructionService.deleteConstructionMethod(req.params.id);
+    res.json({ success: true });
   } catch (error) {
     next(error);
   }

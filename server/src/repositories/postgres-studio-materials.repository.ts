@@ -583,4 +583,28 @@ export class PostgresStudioMaterialsRepository {
     }
     return result;
   }
+
+  public async deleteMaterial(id: string, client?: IDbClient): Promise<boolean> {
+    if (!isValidEntityId(id)) return false;
+
+    const executor = this.getExecutor(client);
+    const result = await executor.query(
+      `DELETE FROM studio_materials WHERE id = $1;`,
+      [id]
+    );
+
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  public async deleteVariant(id: string, client?: IDbClient): Promise<boolean> {
+    if (!isValidEntityId(id)) return false;
+
+    const executor = this.getExecutor(client);
+    const result = await executor.query(
+      `DELETE FROM studio_material_variants WHERE id = $1;`,
+      [id]
+    );
+
+    return (result.rowCount ?? 0) > 0;
+  }
 }

@@ -276,6 +276,11 @@ export class PostgresStudioCompatibilityRepository {
     if (!isValidEntityId(id)) return false;
 
     const executor = this.getExecutor(client);
+    // Production FK is ON DELETE RESTRICT — remove material links first.
+    await executor.query(
+      `DELETE FROM studio_compatibility_rule_materials WHERE compatibility_rule_id = $1;`,
+      [id]
+    );
     const result = await executor.query(
       `DELETE FROM studio_compatibility_rules WHERE id = $1;`,
       [id]

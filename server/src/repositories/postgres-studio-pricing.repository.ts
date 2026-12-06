@@ -518,6 +518,15 @@ export class PostgresStudioPricingRepository {
     if (!isValidEntityId(id)) return false;
 
     const executor = this.getExecutor(client);
+    // Production FKs are ON DELETE RESTRICT — remove dependents explicitly.
+    await executor.query(
+      `DELETE FROM studio_pricing_rule_conditions WHERE pricing_rule_id = $1;`,
+      [id]
+    );
+    await executor.query(
+      `DELETE FROM studio_pricing_rule_charges WHERE pricing_rule_id = $1;`,
+      [id]
+    );
     const result = await executor.query(
       `DELETE FROM studio_pricing_rules WHERE id = $1;`,
       [id]

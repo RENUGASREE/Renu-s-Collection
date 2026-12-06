@@ -347,4 +347,16 @@ export class PostgresStudioConstructionRepository {
 
     return (result.rowCount ?? 0) > 0;
   }
+
+  public async deleteConstructionMethod(id: string, client?: IDbClient): Promise<boolean> {
+    if (!isValidEntityId(id)) return false;
+
+    const executor = this.getExecutor(client);
+    const result = await executor.query(
+      `DELETE FROM studio_construction_methods WHERE id = $1;`,
+      [id]
+    );
+
+    return (result.rowCount ?? 0) > 0;
+  }
 }
