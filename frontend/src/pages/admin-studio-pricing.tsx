@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSessionState } from "@/hooks/useSessionState";
 import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
@@ -63,35 +64,35 @@ export default function AdminStudioPricing() {
   const [lookups, setLookups] = useState<StudioLookups | null>(null);
   const [materials, setMaterials] = useState<StudioMaterial[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"rules" | "charges">("rules");
+  const [tab, setTab] = useSessionState<"rules" | "charges">("studio-pricing:tab", "rules");
 
-  const [ruleDialog, setRuleDialog] = useState(false);
-  const [editingRule, setEditingRule] = useState<any>(null);
-  const [ruleForm, setRuleForm] = useState<any>(EMPTY_RULE);
+  const [ruleDialog, setRuleDialog] = useSessionState("studio-pricing:ruleDialog", false);
+  const [editingRule, setEditingRule] = useSessionState<any>("studio-pricing:editingRule", null);
+  const [ruleForm, setRuleForm] = useSessionState<any>("studio-pricing:ruleForm", EMPTY_RULE);
   const [savingRule, setSavingRule] = useState(false);
 
-  const [chargeDialog, setChargeDialog] = useState(false);
-  const [editingCharge, setEditingCharge] = useState<any>(null);
-  const [chargeForm, setChargeForm] = useState<any>(EMPTY_CHARGE);
+  const [chargeDialog, setChargeDialog] = useSessionState("studio-pricing:chargeDialog", false);
+  const [editingCharge, setEditingCharge] = useSessionState<any>("studio-pricing:editingCharge", null);
+  const [chargeForm, setChargeForm] = useSessionState<any>("studio-pricing:chargeForm", EMPTY_CHARGE);
   const [savingCharge, setSavingCharge] = useState(false);
 
-  const [linkDialog, setLinkDialog] = useState(false);
-  const [linkForm, setLinkForm] = useState({ pricingRuleId: "", chargeId: "" });
+  const [linkDialog, setLinkDialog] = useSessionState("studio-pricing:linkDialog", false);
+  const [linkForm, setLinkForm] = useSessionState("studio-pricing:linkForm", { pricingRuleId: "", chargeId: "" });
   const [savingLink, setSavingLink] = useState(false);
 
-  const [condDialog, setCondDialog] = useState(false);
-  const [condForm, setCondForm] = useState<any>(EMPTY_CONDITION);
+  const [condDialog, setCondDialog] = useSessionState("studio-pricing:condDialog", false);
+  const [condForm, setCondForm] = useSessionState<any>("studio-pricing:condForm", EMPTY_CONDITION);
   const [savingCond, setSavingCond] = useState(false);
 
   // Expanded rule row in Advanced view — shows its conditions & charge links.
-  const [openRuleId, setOpenRuleId] = useState<string | null>(null);
+  const [openRuleId, setOpenRuleId] = useSessionState<string | null>("studio-pricing:openRuleId", null);
 
   // ---- Simplified "Making charge" view -------------------------------------
   // ruleId -> { conditions, linked charge records } so each charge card can
   // show which designs it applies to without extra clicks.
   const [ruleDetails, setRuleDetails] = useState<Record<string, { conditions: any[]; charges: any[] }>>({});
-  const [mcDialog, setMcDialog] = useState(false);
-  const [mcForm, setMcForm] = useState({
+  const [mcDialog, setMcDialog] = useSessionState("studio-pricing:mcDialog", false);
+  const [mcForm, setMcForm] = useSessionState("studio-pricing:mcForm", {
     chargeId: "", chargeName: "", chargeValue: 0, appliesTo: "all", isTaxable: false, isActive: true,
   });
   const [savingMc, setSavingMc] = useState(false);

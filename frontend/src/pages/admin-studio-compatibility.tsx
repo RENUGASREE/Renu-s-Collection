@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSessionState } from "@/hooks/useSessionState";
 import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
@@ -45,13 +46,13 @@ export default function AdminStudioCompatibility() {
   const [materials, setMaterials] = useState<StudioMaterial[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [ruleDialog, setRuleDialog] = useState(false);
-  const [editingRule, setEditingRule] = useState<any>(null);
-  const [ruleForm, setRuleForm] = useState<any>(EMPTY_RULE);
+  const [ruleDialog, setRuleDialog] = useSessionState("studio-compat:ruleDialog", false);
+  const [editingRule, setEditingRule] = useSessionState<any>("studio-compat:editingRule", null);
+  const [ruleForm, setRuleForm] = useSessionState<any>("studio-compat:ruleForm", EMPTY_RULE);
   const [savingRule, setSavingRule] = useState(false);
 
-  const [matDialog, setMatDialog] = useState(false);
-  const [matForm, setMatForm] = useState({ compatibilityRuleId: "", materialId: "", materialGroup: "" });
+  const [matDialog, setMatDialog] = useSessionState("studio-compat:matDialog", false);
+  const [matForm, setMatForm] = useSessionState("studio-compat:matForm", { compatibilityRuleId: "", materialId: "", materialGroup: "" });
   const [savingMat, setSavingMat] = useState(false);
 
   const load = async () => {

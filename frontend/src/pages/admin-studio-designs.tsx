@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSessionState } from "@/hooks/useSessionState";
 import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
@@ -97,26 +98,26 @@ export default function AdminStudioDesigns() {
   const [methods, setMethods] = useState<StudioConstructionMethod[]>([]);
   const [materials, setMaterials] = useState<StudioMaterial[]>([]);
 
-  const [designDialog, setDesignDialog] = useState(false);
-  const [editingDesign, setEditingDesign] = useState<StudioBaseDesign | null>(null);
-  const [designForm, setDesignForm] = useState<any>(EMPTY_DESIGN);
+  const [designDialog, setDesignDialog] = useSessionState("studio-designs:designDialog", false);
+  const [editingDesign, setEditingDesign] = useSessionState<StudioBaseDesign | null>("studio-designs:editingDesign", null);
+  const [designForm, setDesignForm] = useSessionState<any>("studio-designs:designForm", EMPTY_DESIGN);
   const [savingDesign, setSavingDesign] = useState(false);
 
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useSessionState<string | null>("studio-designs:expandedId", null);
   const [detail, setDetail] = useState<{ components: StudioBaseDesignComponent[]; media: StudioMedia[] } | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] = useState<{ valid: boolean; errors: string[] } | null>(null);
 
-  const [compDialog, setCompDialog] = useState(false);
-  const [editingComp, setEditingComp] = useState<StudioBaseDesignComponent | null>(null);
-  const [compForm, setCompForm] = useState<any>(EMPTY_COMPONENT);
+  const [compDialog, setCompDialog] = useSessionState("studio-designs:compDialog", false);
+  const [editingComp, setEditingComp] = useSessionState<StudioBaseDesignComponent | null>("studio-designs:editingComp", null);
+  const [compForm, setCompForm] = useSessionState<any>("studio-designs:compForm", EMPTY_COMPONENT);
   const [savingComp, setSavingComp] = useState(false);
 
-  const [visualDesign, setVisualDesign] = useState<StudioBaseDesign | null>(null);
+  const [visualDesign, setVisualDesign] = useSessionState<StudioBaseDesign | null>("studio-designs:visualDesign", null);
 
   // Collapsible group state for the category -> subcategory -> finish tree.
-  const [openLevels, setOpenLevels] = useState<Record<string, boolean>>({});
+  const [openLevels, setOpenLevels] = useSessionState<Record<string, boolean>>("studio-designs:openLevels", {});
   const toggleLevel = (k: string) => setOpenLevels((p) => ({ ...p, [k]: !p[k] }));
 
   const load = async () => {

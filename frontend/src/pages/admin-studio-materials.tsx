@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSessionState } from "@/hooks/useSessionState";
 import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
@@ -60,18 +61,18 @@ export default function AdminStudioMaterials() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
 
-  const [materialDialog, setMaterialDialog] = useState(false);
-  const [editingMaterial, setEditingMaterial] = useState<StudioMaterial | null>(null);
-  const [materialForm, setMaterialForm] = useState<any>(EMPTY_MATERIAL);
+  const [materialDialog, setMaterialDialog] = useSessionState("studio-materials:materialDialog", false);
+  const [editingMaterial, setEditingMaterial] = useSessionState<StudioMaterial | null>("studio-materials:editingMaterial", null);
+  const [materialForm, setMaterialForm] = useSessionState<any>("studio-materials:materialForm", EMPTY_MATERIAL);
   const [savingMaterial, setSavingMaterial] = useState(false);
 
-  const [variantDialog, setVariantDialog] = useState(false);
-  const [editingVariant, setEditingVariant] = useState<StudioVariantRecord | null>(null);
-  const [variantMaterialId, setVariantMaterialId] = useState<string>("");
-  const [variantForm, setVariantForm] = useState<any>(EMPTY_VARIANT);
+  const [variantDialog, setVariantDialog] = useSessionState("studio-materials:variantDialog", false);
+  const [editingVariant, setEditingVariant] = useSessionState<StudioVariantRecord | null>("studio-materials:editingVariant", null);
+  const [variantMaterialId, setVariantMaterialId] = useSessionState<string>("studio-materials:variantMaterialId", "");
+  const [variantForm, setVariantForm] = useSessionState<any>("studio-materials:variantForm", EMPTY_VARIANT);
   const [savingVariant, setSavingVariant] = useState(false);
 
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useSessionState<string | null>("studio-materials:expandedId", null);
   const [detailVariants, setDetailVariants] = useState<Record<string, StudioVariantRecord[]>>({});
   const [detailMedia, setDetailMedia] = useState<Record<string, any[]>>({});
   const [detailLoading, setDetailLoading] = useState<string | null>(null);

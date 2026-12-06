@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/select";
 import { Loader2, Save, Eye, Undo2, RotateCcw, Magnet } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useSessionState } from "@/hooks/useSessionState";
 import { formatApiErrorMessage } from "@/lib/queryClient";
 import {
   adminStudioApi,
@@ -85,8 +86,8 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
   const [dirty, setDirty] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [preview, setPreview] = useState(false);
-  const [previewZoom, setPreviewZoom] = useState(1);
+  const [preview, setPreview] = useSessionState("studio-designs:vae-preview", false);
+  const [previewZoom, setPreviewZoom] = useSessionState("studio-designs:vae-previewZoom", 1);
   const dragRef = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
 
   const closureConfig = (structure?.canvasConfig?.closureConfig ?? "single_chain") as Closure;

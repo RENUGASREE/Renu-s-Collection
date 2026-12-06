@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSessionState } from "@/hooks/useSessionState";
 import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
@@ -101,24 +102,24 @@ export default function AdminStudioConstruction() {
   const [materials, setMaterials] = useState<StudioMaterial[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [methodDialog, setMethodDialog] = useState(false);
-  const [editingMethod, setEditingMethod] = useState<StudioConstructionMethod | null>(null);
-  const [methodForm, setMethodForm] = useState<any>(EMPTY_METHOD);
+  const [methodDialog, setMethodDialog] = useSessionState("studio-construction:methodDialog", false);
+  const [editingMethod, setEditingMethod] = useSessionState<StudioConstructionMethod | null>("studio-construction:editingMethod", null);
+  const [methodForm, setMethodForm] = useSessionState<any>("studio-construction:methodForm", EMPTY_METHOD);
   const [savingMethod, setSavingMethod] = useState(false);
 
   const [requirements, setRequirements] = useState<StudioConstructionMaterial[]>([]);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useSessionState<string | null>("studio-construction:expandedId", null);
   const [reqsLoading, setReqsLoading] = useState<string | null>(null);
 
-  const [reqDialog, setReqDialog] = useState(false);
-  const [editingReq, setEditingReq] = useState<StudioConstructionMaterial | null>(null);
-  const [reqMethodId, setReqMethodId] = useState("");
-  const [reqForm, setReqForm] = useState<any>(EMPTY_REQ);
+  const [reqDialog, setReqDialog] = useSessionState("studio-construction:reqDialog", false);
+  const [editingReq, setEditingReq] = useSessionState<StudioConstructionMaterial | null>("studio-construction:editingReq", null);
+  const [reqMethodId, setReqMethodId] = useSessionState("studio-construction:reqMethodId", "");
+  const [reqForm, setReqForm] = useSessionState<any>("studio-construction:reqForm", EMPTY_REQ);
   const [savingReq, setSavingReq] = useState(false);
 
   const [layoutForm, setLayoutForm] = useState<any>(EMPTY_LAYOUT);
   const [savingLayout, setSavingLayout] = useState(false);
-  const [adminZoom, setAdminZoom] = useState(1);
+  const [adminZoom, setAdminZoom] = useSessionState("studio-construction:adminZoom", 1);
 
   const load = async () => {
     try {

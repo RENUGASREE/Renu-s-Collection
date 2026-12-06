@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSessionState } from "@/hooks/useSessionState";
 import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
@@ -64,16 +65,16 @@ const EMPTY_ROLE: RoleForm = { roleCode: "", roleName: "", description: "", defa
 
 export default function AdminStudioConfig() {
   const { toast } = useToast();
-  const [tab, setTab] = useState<TabKey>("types");
+  const [tab, setTab] = useSessionState<TabKey>("studio-config:tab", "types");
   const [lookups, setLookups] = useState<StudioLookups | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [typeForm, setTypeForm] = useState<TypeForm>(EMPTY_TYPE);
-  const [unitForm, setUnitForm] = useState<UnitForm>(EMPTY_UNIT);
-  const [roleForm, setRoleForm] = useState<RoleForm>(EMPTY_ROLE);
+  const [dialogOpen, setDialogOpen] = useSessionState("studio-config:dialogOpen", false);
+  const [editingId, setEditingId] = useSessionState<string | null>("studio-config:editingId", null);
+  const [typeForm, setTypeForm] = useSessionState<TypeForm>("studio-config:typeForm", EMPTY_TYPE);
+  const [unitForm, setUnitForm] = useSessionState<UnitForm>("studio-config:unitForm", EMPTY_UNIT);
+  const [roleForm, setRoleForm] = useSessionState<RoleForm>("studio-config:roleForm", EMPTY_ROLE);
 
   const load = async () => {
     try {
