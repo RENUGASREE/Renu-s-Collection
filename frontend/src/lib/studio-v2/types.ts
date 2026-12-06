@@ -48,7 +48,7 @@ export interface IStudioAssemblyStructure {
       finish?: string;
       diameterMm?: number;
     };
-    /** end_loop only: px the loop centre sits beyond the wire tip (default ~6.5). */
+    /** end_loop only: px the loop centre sits beyond the wire tip (default ~5.8). */
     loopOffsetPx?: number;
     /** end_loop only: degrees the offset direction tilts from the wire tangent (default 0). */
     loopTiltDeg?: number;

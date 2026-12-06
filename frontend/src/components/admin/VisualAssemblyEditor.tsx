@@ -482,7 +482,7 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
                     ty = tx * s + ty * c;
                     tx = rx;
                   }
-                  const off = n.loopOffsetPx ?? 6.2;
+                  const off = n.loopOffsetPx ?? 5.8;
                   gx += tx * off;
                   gy += ty * off;
                 }
@@ -562,7 +562,7 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
                   <div>
                     <Label className="text-[10px] text-[#756861]">Loop offset (px)</Label>
                     <Input className="h-8 text-xs" type="number"
-                      value={selected.loopOffsetPx ?? 6.2}
+                      value={selected.loopOffsetPx ?? 5.8}
                       onChange={(e) => updateNode(selected.id, { loopOffsetPx: Number(e.target.value) })} />
                   </div>
                   <div>
