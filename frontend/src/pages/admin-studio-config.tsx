@@ -27,7 +27,7 @@ import StudioAdminNav from "@/components/StudioAdminNav";
 import { useToast } from "@/hooks/use-toast";
 import { formatApiErrorMessage } from "@/lib/queryClient";
 import { adminStudioApi, type StudioLookups } from "@/lib/studioApi";
-import { Plus, Pencil, Loader2, Settings2 } from "lucide-react";
+import { Plus, Pencil, Loader2, Settings2, Trash2 } from "lucide-react";
 
 type TabKey = "types" | "units" | "roles" | "system";
 
@@ -95,6 +95,22 @@ export default function AdminStudioConfig() {
 
   const fail = (err: any) =>
     toast({ title: "Save failed", description: formatApiErrorMessage(err), variant: "destructive" });
+
+  // Lookup rows are referenced across the studio — "delete" deactivates
+  // them so existing records keep resolving. Reactivate via edit.
+  const deactivate = async (row: any) => {
+    const label = row.typeName ?? row.unitName ?? row.roleName ?? row.typeCode ?? row.unitCode ?? row.roleCode ?? "entry";
+    if (!window.confirm(`Deactivate "${label}"? It will be hidden from dropdowns but kept for existing records.`)) return;
+    try {
+      if (tab === "types") await adminStudioApi.updateMaterialType(row.id, { isActive: false });
+      else if (tab === "units") await adminStudioApi.updateMeasurementUnit(row.id, { isActive: false });
+      else await adminStudioApi.updateComponentRole(row.id, { isActive: false });
+      toast({ title: "Deactivated" });
+      await load();
+    } catch (err: any) {
+      fail(err);
+    }
+  };
 
   const openCreate = () => {
     setEditingId(null);
@@ -218,6 +234,11 @@ export default function AdminStudioConfig() {
                 <Button variant="ghost" size="sm" onClick={() => openEdit(r)}>
                   <Pencil className="w-4 h-4" />
                 </Button>
+                {r.isActive !== false && (
+                  <Button variant="ghost" size="sm" title="Deactivate" onClick={() => deactivate(r)}>
+                    <Trash2 className="w-4 h-4 text-red-500" />
+                  </Button>
+                )}
               </td>
             </tr>
           ))}
@@ -316,6 +337,7 @@ export default function AdminStudioConfig() {
                   unitName={unitName}
                   statusBadge={statusBadge}
                   onEdit={openEdit}
+                  onDelete={deactivate}
                 />
               </>
             ) : tab === "roles" ? (
@@ -328,6 +350,7 @@ export default function AdminStudioConfig() {
                   unitName={unitName}
                   statusBadge={statusBadge}
                   onEdit={openEdit}
+                  onDelete={deactivate}
                 />
               </>
             ) : (
@@ -499,7 +522,7 @@ export default function AdminStudioConfig() {
 }
 
 // Dedicated tables for units/roles so base/default unit names resolve to labels.
-function UnitsTable({ units, unitName, statusBadge, onEdit }: any) {
+function UnitsTable({ units, unitName, statusBadge, onEdit, onDelete }: any) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -527,6 +550,9 @@ function UnitsTable({ units, unitName, statusBadge, onEdit }: any) {
                 <td className="py-2 pr-4">{statusBadge(u.isActive !== false)}</td>
                 <td className="py-2 text-right">
                   <Button variant="ghost" size="sm" onClick={() => onEdit(u)}><Pencil className="w-4 h-4" /></Button>
+                  {u.isActive !== false && (
+                    <Button variant="ghost" size="sm" title="Deactivate" onClick={() => onDelete(u)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -539,7 +565,7 @@ function UnitsTable({ units, unitName, statusBadge, onEdit }: any) {
   );
 }
 
-function RolesTable({ roles, unitName, statusBadge, onEdit }: any) {
+function RolesTable({ roles, unitName, statusBadge, onEdit, onDelete }: any) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -565,6 +591,9 @@ function RolesTable({ roles, unitName, statusBadge, onEdit }: any) {
                 <td className="py-2 pr-4">{statusBadge(r.isActive !== false)}</td>
                 <td className="py-2 text-right">
                   <Button variant="ghost" size="sm" onClick={() => onEdit(r)}><Pencil className="w-4 h-4" /></Button>
+                  {r.isActive !== false && (
+                    <Button variant="ghost" size="sm" title="Deactivate" onClick={() => onDelete(r)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                  )}
                 </td>
               </tr>
             ))}

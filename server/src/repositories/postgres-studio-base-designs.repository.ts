@@ -398,4 +398,16 @@ export class PostgresStudioBaseDesignsRepository {
 
     return (result.rowCount ?? 0) > 0;
   }
+
+  public async deleteBaseDesign(id: string, client?: IDbClient): Promise<boolean> {
+    if (!isValidEntityId(id)) return false;
+
+    const executor = this.getExecutor(client);
+    const result = await executor.query(
+      `DELETE FROM studio_base_designs WHERE id = $1;`,
+      [id]
+    );
+
+    return (result.rowCount ?? 0) > 0;
+  }
 }

@@ -138,6 +138,17 @@ export default function AdminStudioCompatibility() {
     }
   };
 
+  const deleteRule = async (r: any) => {
+    if (!window.confirm(`Delete compatibility rule "${r.ruleName}"? This removes the rule and all its material links permanently.`)) return;
+    try {
+      await adminStudioApi.deleteCompatibilityRule(r.id);
+      toast({ title: "Rule deleted" });
+      load();
+    } catch (err: any) {
+      toast({ title: "Delete failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#FBF7F4] dark:bg-background">
       <SEO title="Compatibility Rules | Studio Admin" />
@@ -191,6 +202,9 @@ export default function AdminStudioCompatibility() {
                         </Button>
                         <Button variant="outline" size="sm" onClick={() => { setEditingRule(r); setRuleForm({ ruleCode: r.ruleCode, ruleName: r.ruleName, description: r.description ?? "", behaviorId: r.behaviorId, priority: r.priority ?? 0, isActive: r.isActive }); setRuleDialog(true); }}>
                           <Pencil className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button variant="ghost" size="sm" title="Delete rule" onClick={() => deleteRule(r)}>
+                          <Trash2 className="w-3.5 h-3.5 text-red-500" />
                         </Button>
                       </div>
                     </div>

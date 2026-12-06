@@ -27,7 +27,7 @@ import StudioAdminNav from "@/components/StudioAdminNav";
 import { useToast } from "@/hooks/use-toast";
 import { formatApiErrorMessage } from "@/lib/queryClient";
 import { adminStudioApi, type StudioLookups, type StudioMaterial } from "@/lib/studioApi";
-import { Plus, Pencil, Loader2, IndianRupee, Link2, Filter } from "lucide-react";
+import { Plus, Pencil, Loader2, IndianRupee, Link2, Filter, Trash2, ChevronDown } from "lucide-react";
 
 const EMPTY_RULE = {
   ruleCode: "",
@@ -82,6 +82,9 @@ export default function AdminStudioPricing() {
   const [condDialog, setCondDialog] = useState(false);
   const [condForm, setCondForm] = useState<any>(EMPTY_CONDITION);
   const [savingCond, setSavingCond] = useState(false);
+
+  // Expanded rule row in Advanced view — shows its conditions & charge links.
+  const [openRuleId, setOpenRuleId] = useState<string | null>(null);
 
   // ---- Simplified "Making charge" view -------------------------------------
   // ruleId -> { conditions, linked charge records } so each charge card can
@@ -232,6 +235,46 @@ export default function AdminStudioPricing() {
       toast({ title: "Failed", description: formatApiErrorMessage(err), variant: "destructive" });
     } finally {
       setSavingCond(false);
+    }
+  };
+
+  const deleteCharge = async (c: any) => {
+    if (!window.confirm(`Delete charge "${c.chargeName}"? This also removes it from all pricing rules.`)) return;
+    try {
+      await adminStudioApi.deletePricingCharge(c.id);
+      toast({ title: "Charge deleted" });
+      load();
+    } catch (err: any) {
+      toast({ title: "Delete failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const deleteRule = async (r: any) => {
+    if (!window.confirm(`Delete pricing rule "${r.ruleName}"? This removes the rule, its conditions and charge links permanently.`)) return;
+    try {
+      await adminStudioApi.deletePricingRule(r.id);
+      toast({ title: "Rule deleted" });
+      load();
+    } catch (err: any) {
+      toast({ title: "Delete failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const removeCondition = async (condId: string) => {
+    try {
+      await adminStudioApi.deletePricingRuleCondition(condId);
+      load();
+    } catch (err: any) {
+      toast({ title: "Delete failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const removeRuleCharge = async (ruleId: string, chargeId: string) => {
+    try {
+      await adminStudioApi.unlinkRuleCharge(ruleId, chargeId);
+      load();
+    } catch (err: any) {
+      toast({ title: "Unlink failed", description: formatApiErrorMessage(err), variant: "destructive" });
     }
   };
 
@@ -476,6 +519,9 @@ export default function AdminStudioPricing() {
                       <Button variant="outline" size="sm" onClick={() => openMcDialog(c)}>
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
+                      <Button variant="ghost" size="sm" title="Delete charge" onClick={() => deleteCharge(c)}>
+                        <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                      </Button>
                     </div>
                   </CardContent>
                 </Card>
@@ -523,26 +569,96 @@ export default function AdminStudioPricing() {
             <Card className="border-[#E6D8D0] dark:border-border"><CardContent className="p-10 text-center text-sm text-[#756861]">No pricing rules yet.</CardContent></Card>
           ) : (
             <div className="space-y-2">
-              {rules.map((r) => (
+              {rules.map((r) => {
+                const det = ruleDetails[r.id] ?? { conditions: [], charges: [] };
+                const isOpen = openRuleId === r.id;
+                return (
                 <Card key={r.id} className="border-[#E6D8D0] dark:border-border bg-white dark:bg-card">
-                  <CardContent className="p-4 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium text-[#3E2F2A] dark:text-foreground">{r.ruleName}</span>
-                        <Badge variant="secondary" className="text-[10px] bg-[#F1E6DF] text-[#756861] border-0">{r.ruleCode}</Badge>
-                        {!r.isActive && <Badge className="text-[10px] bg-red-100 text-red-700 border-0">Inactive</Badge>}
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        className="min-w-0 flex-1 text-left"
+                        onClick={() => setOpenRuleId(isOpen ? null : r.id)}
+                        title="Show conditions and linked charges"
+                      >
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-medium text-[#3E2F2A] dark:text-foreground">{r.ruleName}</span>
+                          <Badge variant="secondary" className="text-[10px] bg-[#F1E6DF] text-[#756861] border-0">{r.ruleCode}</Badge>
+                          {!r.isActive && <Badge className="text-[10px] bg-red-100 text-red-700 border-0">Inactive</Badge>}
+                        </div>
+                        <p className="text-xs text-[#756861] mt-0.5">
+                          {behaviorName(r.behaviorId)} · {scopeName(r.scopeTypeId)} · priority {r.priority ?? 0}
+                          {r.description ? ` · ${r.description}` : ""}
+                        </p>
+                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          title={isOpen ? "Hide details" : "Conditions & linked charges"}
+                          onClick={() => setOpenRuleId(isOpen ? null : r.id)}
+                        >
+                          <ChevronDown className={`w-4 h-4 text-[#756861] transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => { setEditingRule(r); setRuleForm({ ruleCode: r.ruleCode, ruleName: r.ruleName, description: r.description ?? "", behaviorId: r.behaviorId, scopeTypeId: r.scopeTypeId, priority: r.priority ?? 0, isActive: r.isActive }); setRuleDialog(true); }}>
+                          <Pencil className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button variant="ghost" size="sm" title="Delete rule" onClick={() => deleteRule(r)}>
+                          <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                        </Button>
                       </div>
-                      <p className="text-xs text-[#756861] mt-0.5">
-                        {behaviorName(r.behaviorId)} · {scopeName(r.scopeTypeId)} · priority {r.priority ?? 0}
-                        {r.description ? ` · ${r.description}` : ""}
-                      </p>
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => { setEditingRule(r); setRuleForm({ ruleCode: r.ruleCode, ruleName: r.ruleName, description: r.description ?? "", behaviorId: r.behaviorId, scopeTypeId: r.scopeTypeId, priority: r.priority ?? 0, isActive: r.isActive }); setRuleDialog(true); }}>
-                      <Pencil className="w-3.5 h-3.5" />
-                    </Button>
+
+                    {isOpen && (
+                      <div className="mt-3 pt-3 border-t border-[#F1E6DF] dark:border-border space-y-3">
+                        <div>
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#756861] mb-1.5">Conditions</p>
+                          {det.conditions.length === 0 ? (
+                            <p className="text-xs text-[#756861]">No conditions — applies everywhere.</p>
+                          ) : (
+                            <div className="space-y-1">
+                              {det.conditions.map((cond: any) => (
+                                <div key={cond.id} className="flex items-center justify-between rounded-lg border border-[#F1E6DF] dark:border-border px-3 py-1.5">
+                                  <span className="text-xs text-[#3E2F2A] dark:text-foreground">
+                                    {cond.conditionType}
+                                    {cond.conditionValue != null && ` = ${typeof cond.conditionValue === "string" ? cond.conditionValue : JSON.stringify(cond.conditionValue)}`}
+                                    {cond.materialId && ` · ${nameOf(materials, cond.materialId, ["materialName", "materialCode"])}`}
+                                  </span>
+                                  <Button variant="ghost" size="sm" className="h-6 w-6 p-0" title="Remove condition" onClick={() => removeCondition(cond.id)}>
+                                    <Trash2 className="w-3 h-3 text-red-500" />
+                                  </Button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#756861] mb-1.5">Linked charges</p>
+                          {det.charges.length === 0 ? (
+                            <p className="text-xs text-[#756861]">No charges linked.</p>
+                          ) : (
+                            <div className="space-y-1">
+                              {det.charges.map((link: any) => (
+                                <div key={link.id ?? link.chargeId} className="flex items-center justify-between rounded-lg border border-[#F1E6DF] dark:border-border px-3 py-1.5">
+                                  <span className="text-xs text-[#3E2F2A] dark:text-foreground">
+                                    {link.charge?.chargeName ?? nameOf(charges, link.chargeId, ["chargeName", "chargeCode"])}
+                                    {link.charge?.chargeValue != null && ` · ₹${Number(link.charge.chargeValue).toLocaleString("en-IN")}`}
+                                  </span>
+                                  <Button variant="ghost" size="sm" className="h-6 w-6 p-0" title="Unlink charge" onClick={() => removeRuleCharge(r.id, link.chargeId)}>
+                                    <Trash2 className="w-3 h-3 text-red-500" />
+                                  </Button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
-              ))}
+                );
+              })}
             </div>
           )
         ) : charges.length === 0 ? (
@@ -564,9 +680,14 @@ export default function AdminStudioPricing() {
                       {c.description ? ` · ${c.description}` : ""}
                     </p>
                   </div>
-                  <Button variant="outline" size="sm" onClick={() => { setEditingCharge(c); setChargeForm({ chargeCode: c.chargeCode, chargeName: c.chargeName, description: c.description ?? "", behaviorId: c.behaviorId, chargeValue: c.chargeValue, isTaxable: c.isTaxable ?? false, isActive: c.isActive }); setChargeDialog(true); }}>
-                    <Pencil className="w-3.5 h-3.5" />
-                  </Button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <Button variant="outline" size="sm" onClick={() => { setEditingCharge(c); setChargeForm({ chargeCode: c.chargeCode, chargeName: c.chargeName, description: c.description ?? "", behaviorId: c.behaviorId, chargeValue: c.chargeValue, isTaxable: c.isTaxable ?? false, isActive: c.isActive }); setChargeDialog(true); }}>
+                      <Pencil className="w-3.5 h-3.5" />
+                    </Button>
+                    <Button variant="ghost" size="sm" title="Delete charge" onClick={() => deleteCharge(c)}>
+                      <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
               ))}

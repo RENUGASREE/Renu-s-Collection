@@ -259,3 +259,8 @@ export async function deleteCompatibilityRuleMaterial(id: string, client?: IDbCl
   if (!isValidEntityId(id)) throw new AppError("Invalid rule material id", 400);
   return getRepo().deleteCompatibilityRuleMaterial(id, client);
 }
+
+export async function deleteCompatibilityRule(id: string, client?: IDbClient) {
+  if (!isValidEntityId(id)) throw new AppError("Invalid rule id", 400);
+  return getRepo().deleteCompatibilityRule(id, client);
+}

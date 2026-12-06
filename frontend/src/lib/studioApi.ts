@@ -395,6 +395,7 @@ export const adminStudioApi = {
   updateBaseDesignComponent: (id: string, body: Record<string, unknown>) =>
     patch<any>(`${ADMIN}/base-design-components/${id}`, body),
   deleteBaseDesignComponent: (id: string) => del(`${ADMIN}/base-design-components/${id}`),
+  deleteBaseDesign: (id: string) => del(`${ADMIN}/base-designs/${id}`),
 
   // Pricing
   listPricingRules: (activeOnly?: boolean) =>
@@ -405,6 +406,10 @@ export const adminStudioApi = {
     get<any[]>(`${ADMIN}/pricing/charges${activeOnly ? "?activeOnly=true" : ""}`),
   createPricingCharge: (body: Record<string, unknown>) => post<any>(`${ADMIN}/pricing/charges`, body),
   updatePricingCharge: (id: string, body: Record<string, unknown>) => patch<any>(`${ADMIN}/pricing/charges/${id}`, body),
+  deletePricingRule: (id: string) => del(`${ADMIN}/pricing/rules/${id}`),
+  deletePricingCharge: (id: string) => del(`${ADMIN}/pricing/charges/${id}`),
+  deletePricingRuleCondition: (id: string) => del(`${ADMIN}/pricing/rule-conditions/${id}`),
+  unlinkRuleCharge: (ruleId: string, chargeId: string) => del(`${ADMIN}/pricing/rule-charges/${ruleId}/${chargeId}`),
   linkRuleCharge: (body: { pricingRuleId: string; chargeId: string }) =>
     post<any>(`${ADMIN}/pricing/rule-charges`, body),
   addRuleCondition: (body: { pricingRuleId: string; materialId?: string | null; conditionType: string; conditionValue?: any }) =>
@@ -420,6 +425,7 @@ export const adminStudioApi = {
   addCompatibilityRuleMaterial: (body: { compatibilityRuleId: string; materialId: string; materialGroup?: string | null }) =>
     post<any>(`${ADMIN}/compatibility/rule-materials`, body),
   deleteCompatibilityRuleMaterial: (id: string) => del(`${ADMIN}/compatibility/rule-materials/${id}`),
+  deleteCompatibilityRule: (id: string) => del(`${ADMIN}/compatibility/rules/${id}`),
 
   // Media
   listMedia: (filters?: { mediaTypeId?: string; isPrimary?: boolean }) => {

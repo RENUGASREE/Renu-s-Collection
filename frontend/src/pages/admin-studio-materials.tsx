@@ -28,7 +28,7 @@ import { useToast } from "@/hooks/use-toast";
 import { formatApiErrorMessage } from "@/lib/queryClient";
 import { adminStudioApi, uploadStudioMedia, type StudioMaterial, type StudioVariantRecord, type StudioLookups } from "@/lib/studioApi";
 import { getAssetUrl } from "@/lib/queryClient";
-import { Search, Plus, Pencil, Package, Loader2, ImagePlus, ImageOff } from "lucide-react";
+import { Search, Plus, Pencil, Package, Loader2, ImagePlus, ImageOff, Trash2 } from "lucide-react";
 
 const EMPTY_MATERIAL = {
   materialCode: "",
@@ -311,6 +311,31 @@ export default function AdminStudioMaterials() {
     }
   };
 
+  // Materials/variants are referenced by inventory, orders and recipes, so
+  // "delete" deactivates them — they stay for history but disappear from
+  // the customer studio. Reactivate any time via the edit dialog.
+  const deactivateMaterial = async (m: StudioMaterial) => {
+    if (!window.confirm(`Deactivate "${m.materialName}"? It will be hidden from customers but kept for order history.`)) return;
+    try {
+      await adminStudioApi.updateMaterial(m.id, { isActive: false });
+      toast({ title: "Material deactivated" });
+      load();
+    } catch (err: any) {
+      toast({ title: "Deactivate failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const deactivateVariant = async (v: StudioVariantRecord, materialId: string) => {
+    if (!window.confirm(`Deactivate variant "${v.variantName || v.variantSku || v.id}"? It will be hidden from customers but kept for order history.`)) return;
+    try {
+      await adminStudioApi.updateVariant(v.id, { isActive: false });
+      toast({ title: "Variant deactivated" });
+      await reloadMaterialDetail(materialId);
+    } catch (err: any) {
+      toast({ title: "Deactivate failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#FBF7F4] dark:bg-background">
       <SEO title="Studio Materials | Admin" />
@@ -383,6 +408,11 @@ export default function AdminStudioMaterials() {
                       <Button variant="outline" size="sm" onClick={() => openEditMaterial(m)}>
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
+                      {m.isActive && (
+                        <Button variant="ghost" size="sm" title="Deactivate material" onClick={() => deactivateMaterial(m)}>
+                          <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                        </Button>
+                      )}
                     </div>
                   </div>
 
@@ -483,6 +513,11 @@ export default function AdminStudioMaterials() {
                                 <Button variant="ghost" size="sm" onClick={() => openEditVariant(v)}>
                                   <Pencil className="w-3.5 h-3.5" />
                                 </Button>
+                                {v.isActive && (
+                                  <Button variant="ghost" size="sm" title="Deactivate variant" onClick={() => deactivateVariant(v, m.id)}>
+                                    <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                                  </Button>
+                                )}
                               </div>
                             </div>
                           ))}

@@ -271,4 +271,16 @@ export class PostgresStudioCompatibilityRepository {
 
     return (result.rowCount ?? 0) > 0;
   }
+
+  public async deleteCompatibilityRule(id: string, client?: IDbClient): Promise<boolean> {
+    if (!isValidEntityId(id)) return false;
+
+    const executor = this.getExecutor(client);
+    const result = await executor.query(
+      `DELETE FROM studio_compatibility_rules WHERE id = $1;`,
+      [id]
+    );
+
+    return (result.rowCount ?? 0) > 0;
+  }
 }

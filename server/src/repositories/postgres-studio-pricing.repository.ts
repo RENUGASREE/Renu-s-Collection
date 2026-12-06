@@ -513,4 +513,34 @@ export class PostgresStudioPricingRepository {
 
     return (result.rowCount ?? 0) > 0;
   }
+
+  public async deletePricingRule(id: string, client?: IDbClient): Promise<boolean> {
+    if (!isValidEntityId(id)) return false;
+
+    const executor = this.getExecutor(client);
+    const result = await executor.query(
+      `DELETE FROM studio_pricing_rules WHERE id = $1;`,
+      [id]
+    );
+
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  public async deletePricingCharge(id: string, client?: IDbClient): Promise<boolean> {
+    if (!isValidEntityId(id)) return false;
+
+    const executor = this.getExecutor(client);
+    // studio_pricing_rule_charges.charge_id is ON DELETE RESTRICT — remove
+    // the links first so the charge itself can be deleted.
+    await executor.query(
+      `DELETE FROM studio_pricing_rule_charges WHERE charge_id = $1;`,
+      [id]
+    );
+    const result = await executor.query(
+      `DELETE FROM studio_pricing_charges WHERE id = $1;`,
+      [id]
+    );
+
+    return (result.rowCount ?? 0) > 0;
+  }
 }

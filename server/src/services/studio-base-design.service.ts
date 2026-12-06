@@ -575,3 +575,11 @@ export async function deleteBaseDesignComponent(
   if (!isValidEntityId(id)) throw new AppError("Invalid component id", 400);
   return getRepo().deleteBaseDesignComponent(id, client);
 }
+
+export async function deleteBaseDesign(
+  id: string,
+  client?: IDbClient
+): Promise<boolean> {
+  if (!isValidEntityId(id)) throw new AppError("Invalid design id", 400);
+  return getRepo().deleteBaseDesign(id, client);
+}

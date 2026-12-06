@@ -397,6 +397,15 @@ router.patch("/base-designs/:id", validateParams(uuidParam), validateBody(studio
   }
 });
 
+router.delete("/base-designs/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await baseDesignService.deleteBaseDesign(req.params.id);
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post("/base-designs/:id/validate", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await baseDesignService.validateBaseDesignRecipe(req.params.id);
@@ -466,6 +475,15 @@ router.patch("/pricing/rules/:id", validateParams(uuidParam), validateBody(studi
   }
 });
 
+router.delete("/pricing/rules/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await pricingService.deletePricingRule(req.params.id);
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/pricing/charges", async (req: Request, res: Response, next: NextFunction) => {
   try {
     const charges = await pricingService.listPricingCharges(
@@ -495,6 +513,15 @@ router.patch("/pricing/charges/:id", validateParams(uuidParam), validateBody(stu
   }
 });
 
+router.delete("/pricing/charges/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await pricingService.deletePricingCharge(req.params.id);
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post("/pricing/rule-charges", validateBody(studioV2AdminPricingRuleChargeSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const link = await getPricingRepo().createPricingRuleCharge(req.body);
@@ -504,10 +531,28 @@ router.post("/pricing/rule-charges", validateBody(studioV2AdminPricingRuleCharge
   }
 });
 
+router.delete("/pricing/rule-charges/:ruleId/:chargeId", validateParams(z.object({ ruleId: z.string().uuid(), chargeId: z.string().uuid() })), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await getPricingRepo().deletePricingRuleCharge(req.params.ruleId, req.params.chargeId);
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post("/pricing/rule-conditions", validateBody(studioV2AdminPricingRuleConditionSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const condition = await getPricingRepo().createPricingRuleCondition(req.body);
     res.status(201).json({ success: true, data: condition });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/pricing/rule-conditions/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await getPricingRepo().deletePricingRuleCondition(req.params.id);
+    res.json({ success: true });
   } catch (error) {
     next(error);
   }
@@ -559,6 +604,15 @@ router.patch("/compatibility/rules/:id", validateParams(uuidParam), validateBody
   try {
     const rule = await compatibilityService.updateCompatibilityRule(req.params.id, req.body);
     res.json({ success: true, data: rule });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/compatibility/rules/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await compatibilityService.deleteCompatibilityRule(req.params.id);
+    res.json({ success: true });
   } catch (error) {
     next(error);
   }

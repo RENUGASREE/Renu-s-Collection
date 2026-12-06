@@ -264,6 +264,19 @@ export default function AdminStudioConstruction() {
     }
   };
 
+  // Methods are referenced by designs, orders and recipes — "delete"
+  // deactivates them so history is preserved.
+  const deactivateMethod = async (m: StudioConstructionMethod) => {
+    if (!window.confirm(`Deactivate "${m.methodName}"? It will be hidden from new designs but kept for order history.`)) return;
+    try {
+      await adminStudioApi.updateConstructionMethod(m.id, { isActive: false });
+      toast({ title: "Method deactivated" });
+      load();
+    } catch (err: any) {
+      toast({ title: "Deactivate failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
   const saveLayout = async (methodId: string) => {
     setSavingLayout(true);
     try {
@@ -338,9 +351,16 @@ export default function AdminStudioConstruction() {
                         {m.description && <p className="text-xs text-[#756861] mt-0.5 truncate">{m.description}</p>}
                       </div>
                     </button>
-                    <Button variant="outline" size="sm" onClick={() => { setEditingMethod(m); setMethodForm({ methodCode: m.methodCode, methodName: m.methodName, componentRoleId: (m as any).componentRoleId ?? "", internalLabourCost: (m as any).internalLabourCost ?? "", description: m.description ?? "", isActive: m.isActive }); setMethodDialog(true); }}>
-                      <Pencil className="w-3.5 h-3.5" />
-                    </Button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button variant="outline" size="sm" onClick={() => { setEditingMethod(m); setMethodForm({ methodCode: m.methodCode, methodName: m.methodName, componentRoleId: (m as any).componentRoleId ?? "", internalLabourCost: (m as any).internalLabourCost ?? "", description: m.description ?? "", isActive: m.isActive }); setMethodDialog(true); }}>
+                        <Pencil className="w-3.5 h-3.5" />
+                      </Button>
+                      {m.isActive && (
+                        <Button variant="ghost" size="sm" title="Deactivate method" onClick={() => deactivateMethod(m)}>
+                          <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                        </Button>
+                      )}
+                    </div>
                   </div>
 
                   {expandedId === m.id && (

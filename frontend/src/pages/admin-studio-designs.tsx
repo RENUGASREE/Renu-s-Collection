@@ -331,6 +331,18 @@ export default function AdminStudioDesigns() {
     }
   };
 
+  const deleteDesign = async (d: StudioBaseDesign) => {
+    if (!window.confirm(`Delete "${d.designName}" (${d.designCode})? This permanently removes the design and its recipe components.`)) return;
+    try {
+      await adminStudioApi.deleteBaseDesign(d.id);
+      if (expandedId === d.id) setExpandedId(null);
+      toast({ title: "Design deleted" });
+      load();
+    } catch (err: any) {
+      toast({ title: "Delete failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
   // Category -> subcategory -> finish -> designs tree.
   const designTree = new Map<string, Map<string, Map<string, StudioBaseDesign[]>>>();
   for (const d of designs) {
@@ -493,6 +505,14 @@ export default function AdminStudioDesigns() {
                         onClick={() => { setEditingDesign(d); setDesignForm({ designCode: d.designCode, designName: d.designName, description: d.description ?? "", additionalBaseCharge: d.additionalBaseCharge, basePriceOverride: d.basePriceOverride ?? "", isActive: d.isActive }); setDesignDialog(true); }}
                       >
                         <Pencil className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        title="Delete design"
+                        onClick={() => deleteDesign(d)}
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-red-500" />
                       </Button>
                     </div>
                   </div>
