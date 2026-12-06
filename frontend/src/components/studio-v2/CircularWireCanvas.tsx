@@ -868,17 +868,24 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
           {resolvedHardware.assemblyNodes.map((node) => {
             const f = finishFor(node.finish);
             switch (node.role) {
-              case "end_loop":
+              case "end_loop": {
+                // Memory wire is a single wire bent into a loop at the cut
+                // tip — the curl opening must face the bracelet body.
+                // Orient the loop toward canvas centre regardless of the
+                // saved rotation so both ends mirror correctly.
+                const inwardDeg =
+                  (Math.atan2(CENTER_Y - node.y, CENTER_X - node.x) * 180) / Math.PI;
                 return (
                   <RealisticWireTerminalLoop
                     key={node.id}
                     x={node.x}
                     y={node.y}
                     finish={f}
-                    curlDirection={node.id.includes("left") ? "left" : "right"}
-                    rotation={node.rotationDeg}
+                    curlDirection="right"
+                    rotation={inwardDeg}
                   />
                 );
+              }
               case "connector":
               case "jump_ring":
                 return (
