@@ -37,6 +37,10 @@ export interface CustomerCharmSelection {
   slotIndex?: number | null;
   betweenIndex?: number | null;
   imageUrl?: string;
+  /** Customer-added optional charm — renders its own jump-ring bail.
+   *  Recipe/base charms get their connectors from the admin-constructed
+   *  assembly hardware instead. */
+  addOn?: boolean;
 }
 
 export interface CircularWireCanvasProps {
@@ -1267,15 +1271,19 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                 className={`group ${layout.isOptional ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"}`}
                 style={{ touchAction: "none" }}
               >
-                {/* Realistic Slider Bail & 4mm Jump Ring Connector */}
-                <RealisticCharmConnectorBail
-                  wireX={layout.bailX}
-                  wireY={layout.bailY}
-                  charmX={layout.charmX}
-                  charmY={layout.charmY}
-                  finish={charmFinish}
-                  isTiered={layout.isTiered}
-                />
+                {/* Slider bail + jump ring — only for customer-added optional
+                    charms; base charms are connected by the admin-built
+                    assembly hardware (jump_ring/connector nodes). */}
+                {layout.charm.addOn && (
+                  <RealisticCharmConnectorBail
+                    wireX={layout.bailX}
+                    wireY={layout.bailY}
+                    charmX={layout.charmX}
+                    charmY={layout.charmY}
+                    finish={charmFinish}
+                    isTiered={layout.isTiered}
+                  />
+                )}
 
                 {/* Drop shadow */}
                 <ellipse

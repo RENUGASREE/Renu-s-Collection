@@ -1027,6 +1027,7 @@ export default function StudioDesignCustomize() {
         price: cv.price,
         betweenIndex: cp.betweenIndex,
         imageUrl: cv.imageUrl ?? undefined,
+        addOn: true,
       });
       charmMeta[cid] = { key: `opt:${cp.id}` };
     }
