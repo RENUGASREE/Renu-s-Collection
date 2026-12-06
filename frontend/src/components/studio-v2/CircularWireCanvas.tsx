@@ -882,7 +882,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                 let ty = Math.cos(theta) * sideSign;
                 // Tilt is mirrored per side so positive values swing both loops
                 // the same visual way (up/outward along the wire end).
-                const tilt = (((node.loopTiltDeg ?? 30) * sideSign) * Math.PI) / 180;
+                const tilt = (((node.loopTiltDeg ?? 72) * sideSign) * Math.PI) / 180;
                 if (tilt !== 0) {
                   const c = Math.cos(tilt);
                   const s = Math.sin(tilt);
@@ -890,7 +890,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                   ty = tx * s + ty * c;
                   tx = rx;
                 }
-                const offset = node.loopOffsetPx ?? 12;
+                const offset = node.loopOffsetPx ?? 7;
                 const lx = node.x + tx * offset;
                 const ly = node.y + ty * offset;
                 // Curl opening faces back along the wire toward the bracelet.

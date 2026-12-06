@@ -539,13 +539,13 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
                   <div>
                     <Label className="text-[10px] text-[#756861]">Loop offset (px)</Label>
                     <Input className="h-8 text-xs" type="number"
-                      value={selected.loopOffsetPx ?? 12}
+                      value={selected.loopOffsetPx ?? 7}
                       onChange={(e) => updateNode(selected.id, { loopOffsetPx: Number(e.target.value) })} />
                   </div>
                   <div>
                     <Label className="text-[10px] text-[#756861]">Loop tilt (°)</Label>
                     <Input className="h-8 text-xs" type="number"
-                      value={selected.loopTiltDeg ?? 30}
+                      value={selected.loopTiltDeg ?? 72}
                       onChange={(e) => updateNode(selected.id, { loopTiltDeg: Number(e.target.value) })} />
                   </div>
                   <p className="col-span-2 text-[10px] text-[#756861]/70">
