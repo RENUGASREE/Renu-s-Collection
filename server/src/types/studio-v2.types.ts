@@ -91,6 +91,8 @@ export interface IStudioV2PriceBreakdown {
   pricingRuleCharges: number;
   /** Explicit override price when configured on the base design. */
   basePriceOverride: number | null;
+  /** Flat per-design base charge when configured (collapses recipe lines). */
+  baseCharge?: number | null;
   /** Final per-unit customer price. */
   unitPrice: number;
   lines: IStudioV2PriceLine[];

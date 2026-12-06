@@ -46,6 +46,7 @@ const EMPTY_DESIGN = {
   description: "",
   additionalBaseCharge: 0,
   basePriceOverride: "",
+  baseCharge: "", 
   isActive: false,
 };
 
@@ -237,6 +238,7 @@ export default function AdminStudioDesigns() {
         description: designForm.description || null,
         additionalBaseCharge: Number(designForm.additionalBaseCharge) || 0,
         basePriceOverride: designForm.basePriceOverride === "" ? null : Number(designForm.basePriceOverride),
+        baseCharge: designForm.baseCharge === "" ? null : Number(designForm.baseCharge),
         isActive: designForm.isActive,
       };
       if (editingDesign) {
@@ -518,7 +520,7 @@ export default function AdminStudioDesigns() {
                         variant="outline"
                         size="sm"
                         title="Edit name, description and pricing"
-                        onClick={() => { setEditingDesign(d); setDesignForm({ designCode: d.designCode, designName: d.designName, description: d.description ?? "", additionalBaseCharge: d.additionalBaseCharge, basePriceOverride: d.basePriceOverride ?? "", isActive: d.isActive }); setDesignDialog(true); }}
+                        onClick={() => { setEditingDesign(d); setDesignForm({ designCode: d.designCode, designName: d.designName, description: d.description ?? "", additionalBaseCharge: d.additionalBaseCharge, basePriceOverride: d.basePriceOverride ?? "", baseCharge: d.baseCharge ?? "", isActive: d.isActive }); setDesignDialog(true); }}
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
@@ -669,7 +671,12 @@ export default function AdminStudioDesigns() {
               <Label>Description</Label>
               <Textarea value={designForm.description} onChange={(e) => setDesignForm({ ...designForm, description: e.target.value })} rows={2} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <Label>Base charge (₹)</Label>
+                <Input type="number" min={0} step="0.01" value={designForm.baseCharge} onChange={(e) => setDesignForm({ ...designForm, baseCharge: e.target.value })} placeholder="Optional" />
+                <p className="text-xs text-muted-foreground mt-1">Collapses recipe material lines into one line. Blank = itemized.</p>
+              </div>
               <div>
                 <Label>Additional base charge (₹)</Label>
                 <Input type="number" min={0} value={designForm.additionalBaseCharge} onChange={(e) => setDesignForm({ ...designForm, additionalBaseCharge: e.target.value })} />

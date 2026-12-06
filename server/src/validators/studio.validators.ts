@@ -521,6 +521,7 @@ export const studioV2DesignPayloadSchema = z.object({
     additionalBaseCharge: z.number(),
     pricingRuleCharges: z.number(),
     basePriceOverride: z.number().nullable(),
+    baseCharge: z.number().nullable().optional(),
     unitPrice: z.number(),
     lines: z.array(z.any()).optional(),
   }).optional(),
@@ -600,6 +601,7 @@ export const studioV2AdminBaseDesignSchema = z.object({
   description: z.string().max(2000).optional().nullable(),
   additionalBaseCharge: z.number().min(0).optional(),
   basePriceOverride: z.number().min(0).optional().nullable(),
+  baseCharge: z.number().min(0).optional().nullable(),
   assemblyConfig: z.record(z.string(), z.any()).optional().nullable(),
   isActive: z.boolean().optional(),
 });

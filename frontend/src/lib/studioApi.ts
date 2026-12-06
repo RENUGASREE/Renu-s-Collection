@@ -56,6 +56,7 @@ export interface StudioBaseDesign {
   description: string | null;
   additionalBaseCharge: number;
   basePriceOverride: number | null;
+  baseCharge?: number | null;
   isActive: boolean;
   previewMedia?: StudioMedia | null;
 }
@@ -160,6 +161,7 @@ export interface StudioPriceBreakdown {
   additionalBaseCharge: number;
   pricingRuleCharges: number;
   basePriceOverride: number | null;
+  baseCharge?: number | null;
   unitPrice: number;
   lines: Array<{ label: string; amount: number; kind: string; detail?: string }>;
 }

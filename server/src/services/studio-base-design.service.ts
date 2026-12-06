@@ -503,6 +503,7 @@ export async function createBaseDesign(
       description: data.description ?? null,
       additionalBaseCharge: data.additionalBaseCharge ?? 0,
       basePriceOverride: data.basePriceOverride ?? null,
+      baseCharge: data.baseCharge ?? null,
       isActive: data.isActive ?? true,
     },
     client

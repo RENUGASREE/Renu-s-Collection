@@ -32,7 +32,7 @@ import { PostgresDatabase } from "../db/postgres.js";
 import { isValidEntityId } from "../utils/helpers.js";
 
 const BASE_DESIGN_COLUMNS =
-  "id, design_code, design_name, description, additional_base_charge, base_price_override, assembly_config, is_active, created_at, updated_at";
+  "id, design_code, design_name, description, additional_base_charge, base_price_override, base_charge, assembly_config, is_active, created_at, updated_at";
 
 const BASE_COMPONENT_COLUMNS =
   "id, base_design_id, construction_method_id, variant_id, required_quantity, unit_id, is_primary_method, position_order, created_at, updated_at";
@@ -54,6 +54,9 @@ export function mapRowToBaseDesign(row: IStudioV2BaseDesignDbRow): IStudioV2Base
     basePriceOverride: row.base_price_override === null || row.base_price_override === undefined
       ? null
       : Number(row.base_price_override),
+    baseCharge: row.base_charge === null || row.base_charge === undefined
+      ? null
+      : Number(row.base_charge),
     isActive: Boolean(row.is_active),
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
     updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
@@ -174,9 +177,9 @@ export class PostgresStudioBaseDesignsRepository {
 
     const result = await executor.query<IStudioV2BaseDesignDbRow>(
       `INSERT INTO studio_base_designs (
-         design_code, design_name, description, additional_base_charge, base_price_override, assembly_config, is_active, created_at, updated_at
+         design_code, design_name, description, additional_base_charge, base_price_override, base_charge, assembly_config, is_active, created_at, updated_at
        ) VALUES (
-         $1, $2, $3, $4, $5, $6, $7, NOW(), NOW()
+         $1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW()
        )
        RETURNING ${BASE_DESIGN_COLUMNS};`,
       [
@@ -185,6 +188,7 @@ export class PostgresStudioBaseDesignsRepository {
         data.description,
         data.additionalBaseCharge,
         data.basePriceOverride,
+        data.baseCharge ?? null,
         data.assemblyConfig ?? null,
         data.isActive,
       ]
@@ -211,6 +215,7 @@ export class PostgresStudioBaseDesignsRepository {
       description: "description",
       additionalBaseCharge: "additional_base_charge",
       basePriceOverride: "base_price_override",
+      baseCharge: "base_charge",
       assemblyConfig: "assembly_config",
       isActive: "is_active",
     };

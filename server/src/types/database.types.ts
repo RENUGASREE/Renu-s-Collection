@@ -1971,6 +1971,7 @@ export interface IStudioV2BaseDesignDbRow {
   description: string | null;
   additional_base_charge: number | string;
   base_price_override: number | string | null;
+  base_charge: number | string | null;
   assembly_config: Record<string, any> | null;
   is_active: boolean;
   created_at: Date | string;
@@ -1985,6 +1986,7 @@ export interface IStudioV2BaseDesignRecord {
   description: string | null;
   additionalBaseCharge: number;
   basePriceOverride: number | null;
+  baseCharge: number | null;
   assemblyConfig?: Record<string, any> | null;
   isActive: boolean;
   createdAt: Date | string;

@@ -366,6 +366,25 @@ export async function calculateDesignPrice(
     });
   }
 
+  // Per-design flat "Base charge": when the admin sets it, the itemized
+  // recipe material lines collapse into a single line (typically the sum of
+  // the base materials' selling cost, admin-adjustable per design). The BOM
+  // components above are still resolved — they drive inventory and snapshots.
+  const baseCharge =
+    baseDesign.baseCharge === null || baseDesign.baseCharge === undefined
+      ? null
+      : Number(baseDesign.baseCharge);
+  if (baseCharge !== null) {
+    lines.length = 0;
+    lines.push({
+      label: "Base charge",
+      amount: round2(baseCharge),
+      kind: "base_recipe",
+      detail: `${recipeComponents.length} base component${recipeComponents.length === 1 ? "" : "s"}`,
+    });
+    recipeSubtotal = round2(baseCharge);
+  }
+
   // ---- 2. Resolve customer customization choices -------------------------
   // Choices are restricted to construction methods used by the base design's
   // recipe — a client cannot attach arbitrary methods/materials.
@@ -505,6 +524,7 @@ export async function calculateDesignPrice(
     additionalBaseCharge: round2(effectiveAdditional),
     pricingRuleCharges: round2(effectiveRuleCharges),
     basePriceOverride: basePriceOverride === null || basePriceOverride === undefined ? null : Number(basePriceOverride),
+    baseCharge,
     unitPrice,
     lines,
   };
