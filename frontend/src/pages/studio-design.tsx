@@ -187,6 +187,9 @@ export default function StudioDesignCustomize() {
   const [zoomLevel, setZoomLevel] = useState(1);
   const [placements, setPlacements] = useState<BeadPlacement[]>([]);
   const [selectedBeadId, setSelectedBeadId] = useState<string | null>(null);
+  // Material-type group key of the charm tapped on the canvas — drives the
+  // same on-canvas detail card beads use.
+  const [selectedCharmKey, setSelectedCharmKey] = useState<string | null>(null);
   const beadSeqRef = useRef(0);
   const seededRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -237,6 +240,7 @@ export default function StudioDesignCustomize() {
         } else {
           setPlacements([]);
           setSelectedBeadId(null);
+          setSelectedCharmKey(null);
           seededRef.current = null;
           beadSeqRef.current = 0;
           setSelections({});
@@ -470,6 +474,7 @@ export default function StudioDesignCustomize() {
   interface ComponentVisual {
     typeKey: string;
     source: string;
+    constructionMethodId: string;
     materialId: string;
     variantId: string | null;
     assortment: boolean;
@@ -525,6 +530,7 @@ export default function StudioDesignCustomize() {
       return {
         typeKey,
         source: c.source ?? "customization",
+        constructionMethodId: c.constructionMethodId,
         materialId: c.materialId,
         variantId: c.variantId ?? null,
         assortment: Boolean(c.assortment) || !c.variantId,
@@ -725,6 +731,10 @@ export default function StudioDesignCustomize() {
     }
     const strand: StrandEntry[] = [];
     const charms: CustomerCharmSelection[] = [];
+    // Rendered charm id -> customization group key, so tapping a charm on
+    // the canvas opens the same detail card as tapping a bead.
+    const charmMeta: Record<string, { key: string }> = {};
+    let charmSeq = 0;
     let claspCount = 0;
     let jumpRingCount = 0;
     let chainCount = 0;
@@ -756,9 +766,13 @@ export default function StudioDesignCustomize() {
 
       if (isCharmKind(t)) {
         charmUnits += qty;
+        const cmat = materialById.get(v.materialId);
+        const cTypeId = cmat?.materialTypeId || v.materialId;
+        const cKey = `${v.constructionMethodId}:${cTypeId}`;
         for (let i = 0; i < Math.min(qty, 3); i++) {
+          const cid = `charm-${v.materialId}-${charmSeq++}`;
           charms.push({
-            id: `charm-${v.variantSku ?? v.materialName}-${i}`,
+            id: cid,
             materialId: v.materialName,
             variantSku: v.variantSku ?? "",
             name: v.variantName ?? v.materialName,
@@ -766,6 +780,7 @@ export default function StudioDesignCustomize() {
             finish: v.finish,
             price: v.price,
           });
+          charmMeta[cid] = { key: cKey };
         }
       } else if (isBeadKind(t)) {
         // Only FIXED recipe beads render from components. Bead-type
@@ -879,6 +894,7 @@ export default function StudioDesignCustomize() {
     return {
       slots,
       charms,
+      charmMeta,
       metalFinish,
       closureConfig,
       layout: canvasLayout,
@@ -1078,6 +1094,7 @@ export default function StudioDesignCustomize() {
     setPlacements(buildSeedPlacements());
     setSelections({});
     setSelectedBeadId(null);
+    setSelectedCharmKey(null);
     setDirty(false);
     clearDraft();
   };
@@ -1157,6 +1174,31 @@ export default function StudioDesignCustomize() {
     ? materialById.get(selectedPlacement.materialId)
     : undefined;
 
+  // ---- On-canvas detail card — identical UX for beads and charms ----
+  const beadCardVisual = selectedPlacement ? placementVisual(selectedPlacement) : null;
+  const beadCardPos = selectedPlacement
+    ? placements.findIndex((p) => p.id === selectedPlacement.id) + 1
+    : 0;
+
+  // Resolve the tapped charm back to its material-type group selection.
+  let charmCard: {
+    key: string;
+    mat: StudioCustomizationMaterial;
+    sel: SlotSelection;
+  } | null = null;
+  if (selectedCharmKey) {
+    for (const { slot, groups } of groupedSlots) {
+      for (const group of groups) {
+        const k = groupKey(slot.constructionMethodId, group.materials[0]);
+        if (k !== selectedCharmKey) continue;
+        const s = selections[k];
+        const m = s ? group.materials.find((x) => x.materialId === s.materialId) : undefined;
+        if (s && m) charmCard = { key: k, mat: m, sel: s };
+      }
+    }
+  }
+  const showCanvasCard = Boolean(beadCardVisual || charmCard);
+
   // ---- In-category style/finish switching ----
   // Resolves sibling base designs (same bracelet family) by design_code and
   // navigates to them — bead placements and material selections are preserved
@@ -1207,12 +1249,20 @@ export default function StudioDesignCustomize() {
                     // Slots below recipeCount are fixed recipe beads; the rest
                     // map 1:1 onto customer placements.
                     const pi = idx - canvasModel.recipeCount;
+                    setSelectedCharmKey(null);
                     if (pi >= 0 && pi < placements.length) {
                       const p = placements[pi];
                       setSelectedBeadId((cur) => (cur === p.id ? null : p.id));
                     }
                   }}
-                  onCharmClick={() => {}}
+                  onCharmClick={(id) => {
+                    if (!id) return;
+                    const meta = canvasModel.charmMeta[id];
+                    if (meta) {
+                      setSelectedBeadId(null);
+                      setSelectedCharmKey(meta.key);
+                    }
+                  }}
                   onReorderSlots={handleReorderSlots}
                   layout={canvasModel.layout}
                   assemblyStructure={(assemblyConfig.assemblyStructure ??
@@ -1243,6 +1293,170 @@ export default function StudioDesignCustomize() {
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> Reset to base
                 </button>
+              )}
+
+              {/* On-canvas variant card — identical for beads and charms:
+                  tap a bead or charm on the bracelet to inspect it, switch
+                  its variant, or remove it. */}
+              {showCanvasCard && (
+                <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-sm rounded-xl border border-[#E6D8D0] dark:border-border bg-white/95 dark:bg-card/95 backdrop-blur px-3 py-2.5 shadow-lg">
+                  {beadCardVisual && selectedPlacement ? (
+                    <>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="flex items-center gap-2 min-w-0">
+                          <MaterialThumb mat={selectedPlacementMat ?? { materialName: beadCardVisual.materialName }} className="w-7 h-7 rounded-lg" />
+                          <span className="min-w-0">
+                            <span className="text-xs font-medium text-[#3E2F2A] dark:text-foreground truncate block">
+                              Bead #{beadCardPos} — {beadCardVisual.materialName}
+                            </span>
+                            <span className="text-[10px] text-[#756861] dark:text-muted-foreground truncate block">
+                              {beadCardVisual.variantName ?? variantLabelOf(selectedPlacementMat, selectedPlacement.variantId)}
+                              {beadCardVisual.sizeLabel ? ` · ${beadCardVisual.sizeLabel}` : ""}
+                            </span>
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedBeadId(null)}
+                          className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[#756861] hover:bg-[#F1E6DF] shrink-0"
+                          aria-label="Close"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      {selectedPlacementMat?.selectionPolicy === "seller_random" ? (
+                        <p className="text-[10px] text-[#756861] dark:text-muted-foreground">
+                          Variant chosen by our team when your piece is crafted.
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1 mb-2">
+                          {selectedPlacementMat && selectedPlacementMat.variants.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => updateBeadVariant(selectedPlacement.id, ASSORTMENT)}
+                              className={`px-2 py-0.5 rounded-md text-[10px] border ${
+                                selectedPlacement.assortment
+                                  ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                                  : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground"
+                              }`}
+                            >
+                              Any variant
+                            </button>
+                          )}
+                          {selectedPlacementMat?.variants.map((v) => (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => updateBeadVariant(selectedPlacement.id, v.id)}
+                              className={`px-2 py-0.5 rounded-md text-[10px] border inline-flex items-center gap-1 ${
+                                !selectedPlacement.assortment && selectedPlacement.variantId === v.id
+                                  ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                                  : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground"
+                              }`}
+                            >
+                              <VariantDot variant={v} />
+                              {v.variantName || v.variantSku || "Variant"}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between border-t border-[#F1E6DF] dark:border-border pt-1.5">
+                        <button
+                          type="button"
+                          onClick={() => removeBead(selectedPlacement.id)}
+                          className="text-[11px] text-red-500 hover:text-red-700 font-medium"
+                        >
+                          Remove bead
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedBeadId(null)}
+                          className="text-[11px] text-[#756861] dark:text-muted-foreground hover:text-[#B66F72]"
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </>
+                  ) : charmCard ? (
+                    <>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="flex items-center gap-2 min-w-0">
+                          <MaterialThumb mat={charmCard.mat} className="w-7 h-7 rounded-lg" />
+                          <span className="min-w-0">
+                            <span className="text-xs font-medium text-[#3E2F2A] dark:text-foreground truncate block">
+                              {charmCard.mat.materialName}
+                            </span>
+                            <span className="text-[10px] text-[#756861] dark:text-muted-foreground truncate block">
+                              {variantLabelOf(charmCard.mat, charmCard.sel.variantId)}
+                            </span>
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCharmKey(null)}
+                          className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[#756861] hover:bg-[#F1E6DF] shrink-0"
+                          aria-label="Close"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      {charmCard.mat.selectionPolicy === "seller_random" ? (
+                        <p className="text-[10px] text-[#756861] dark:text-muted-foreground">
+                          Variant chosen by our team when your piece is crafted.
+                        </p>
+                      ) : charmCard.mat.variants.length === 0 ? (
+                        <p className="text-[10px] text-[#756861] dark:text-muted-foreground">No variants available.</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1 mb-2">
+                          {charmCard.mat.variants.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => selectMaterialVariant(charmCard.key, charmCard.mat, ASSORTMENT)}
+                              className={`px-2 py-0.5 rounded-md text-[10px] border ${
+                                charmCard.sel.variantId === ASSORTMENT
+                                  ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                                  : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground"
+                              }`}
+                            >
+                              Any variant
+                            </button>
+                          )}
+                          {charmCard.mat.variants.map((v) => (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => selectMaterialVariant(charmCard.key, charmCard.mat, v.id)}
+                              className={`px-2 py-0.5 rounded-md text-[10px] border inline-flex items-center gap-1 ${
+                                charmCard.sel.variantId === v.id
+                                  ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                                  : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground"
+                              }`}
+                            >
+                              <VariantDot variant={v} />
+                              {v.variantName || v.variantSku || "Variant"}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between border-t border-[#F1E6DF] dark:border-border pt-1.5">
+                        <button
+                          type="button"
+                          onClick={() => clearGroup(charmCard.key)}
+                          className="text-[11px] text-red-500 hover:text-red-700 font-medium"
+                        >
+                          Remove
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCharmKey(null)}
+                          className="text-[11px] text-[#756861] dark:text-muted-foreground hover:text-[#B66F72]"
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </>
+                  ) : null}
+                </div>
               )}
             </div>
 
