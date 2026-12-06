@@ -890,7 +890,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                   ty = tx * s + ty * c;
                   tx = rx;
                 }
-                const offset = node.loopOffsetPx ?? 7;
+                const offset = node.loopOffsetPx ?? 6.2;
                 const lx = node.x + tx * offset;
                 const ly = node.y + ty * offset;
                 // Curl opening faces back along the wire toward the bracelet.

@@ -539,7 +539,7 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
                   <div>
                     <Label className="text-[10px] text-[#756861]">Loop offset (px)</Label>
                     <Input className="h-8 text-xs" type="number"
-                      value={selected.loopOffsetPx ?? 7}
+                      value={selected.loopOffsetPx ?? 6.2}
                       onChange={(e) => updateNode(selected.id, { loopOffsetPx: Number(e.target.value) })} />
                   </div>
                   <div>
