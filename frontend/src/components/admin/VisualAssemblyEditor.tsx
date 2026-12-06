@@ -130,6 +130,7 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
               bomComponentId: null, customAssetUrl: null,
               x: Math.round(n.x), y: Math.round(n.y), width: 0, height: 0,
               rotationDeg: Math.round(n.rotationDeg ?? 0), zIndex: 0, visible: true,
+              loopOffsetPx: n.loopOffsetPx, loopTiltDeg: n.loopTiltDeg,
               chainConfig: n.chainConfig ? { lengthMm: n.chainConfig.lengthMm, curvature: n.chainConfig.curvature ?? 0.4 } : undefined,
             })),
             connections: tpl.connections.map((c) => ({
@@ -525,6 +526,26 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
               <p className="text-[10px] text-[#756861]">Side: {sideOfNode(selected.x)} · id: {selected.id}</p>
               {LOCKED_HINT[selected.role] && (
                 <p className="text-[10px] text-[#A0938D] italic">{LOCKED_HINT[selected.role]}</p>
+              )}
+
+              {selected.role === "end_loop" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-[10px] text-[#756861]">Loop offset (px)</Label>
+                    <Input className="h-8 text-xs" type="number"
+                      value={selected.loopOffsetPx ?? 6.5}
+                      onChange={(e) => updateNode(selected.id, { loopOffsetPx: Number(e.target.value) })} />
+                  </div>
+                  <div>
+                    <Label className="text-[10px] text-[#756861]">Loop tilt (°)</Label>
+                    <Input className="h-8 text-xs" type="number"
+                      value={selected.loopTiltDeg ?? 0}
+                      onChange={(e) => updateNode(selected.id, { loopTiltDeg: Number(e.target.value) })} />
+                  </div>
+                  <p className="col-span-2 text-[10px] text-[#756861]/70">
+                    Distance the loop sits beyond the wire tip and its tilt from the wire direction. Positive tilt rotates the loop toward the bracelet exterior.
+                  </p>
+                </div>
               )}
 
               {DRAGGABLE_ROLES.has(selected.role) && (

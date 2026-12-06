@@ -874,14 +874,23 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                 // Memory wire is a single wire whose cut end is rotated with
                 // round-nose pliers into a loop that stands on TOP of the tip —
                 // the circle sits just past the wire end, wire entering its
-                // lower edge. Offset the loop centre ~6.5px beyond the node
-                // along the wire-end tangent (perpendicular to the radius).
+                // lower edge. Offset along the wire-end tangent (perpendicular
+                // to the radius); distance/tilt are admin-tunable per node.
                 const theta = Math.atan2(node.y - CENTER_Y, node.x - CENTER_X);
                 const sideSign = node.x < CENTER_X ? 1 : -1;
-                const tx = -Math.sin(theta) * sideSign;
-                const ty = Math.cos(theta) * sideSign;
-                const lx = node.x + tx * 6.5;
-                const ly = node.y + ty * 6.5;
+                let tx = -Math.sin(theta) * sideSign;
+                let ty = Math.cos(theta) * sideSign;
+                const tilt = ((node.loopTiltDeg ?? 0) * Math.PI) / 180;
+                if (tilt !== 0) {
+                  const c = Math.cos(tilt);
+                  const s = Math.sin(tilt);
+                  const rx = tx * c - ty * s;
+                  ty = tx * s + ty * c;
+                  tx = rx;
+                }
+                const offset = node.loopOffsetPx ?? 6.5;
+                const lx = node.x + tx * offset;
+                const ly = node.y + ty * offset;
                 // Curl opening faces back along the wire toward the bracelet.
                 const inwardDeg =
                   (Math.atan2(CENTER_Y - ly, CENTER_X - lx) * 180) / Math.PI;

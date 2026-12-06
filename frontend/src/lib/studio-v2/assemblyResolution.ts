@@ -18,6 +18,10 @@ export interface ResolvedHardwareNode {
     curvature: number;
     color?: string;
   };
+  /** end_loop only: px the loop centre sits beyond the wire tip. */
+  loopOffsetPx?: number;
+  /** end_loop only: degrees the offset direction tilts from the wire tangent. */
+  loopTiltDeg?: number;
 }
 
 export interface ResolvedExtensionChain {
@@ -172,6 +176,8 @@ export function resolveCustomerAssemblyHardware(
     finish: opts.finish ?? null,
     isAnchor: opts.isAnchor,
     chainConfig: opts.chainConfig,
+    loopOffsetPx: opts.loopOffsetPx,
+    loopTiltDeg: opts.loopTiltDeg,
   });
 
   const assemblyNodes: ResolvedHardwareNode[] = [];
@@ -201,11 +207,17 @@ export function resolveCustomerAssemblyHardware(
     const ep = side === "left" ? epA : epB;
     const s = sideSign(side);
     const map = side === "left" ? mapLeft : mapRight;
+    const savedLoop = assembly?.nodes?.find((n) => n.id === `node-endloop-${side}`);
     const endLoop = mk(
       `node-endloop-${side}`, "end_loop",
       `Wire End Loop ${side === "left" ? "A" : "B"}`,
       { x: ep.x, y: ep.y },
-      { rotationDeg: side === "left" ? -8 : 8, finish: loopFinish }
+      {
+        rotationDeg: side === "left" ? -8 : 8,
+        finish: loopFinish,
+        loopOffsetPx: savedLoop?.loopOffsetPx,
+        loopTiltDeg: savedLoop?.loopTiltDeg,
+      }
     );
     assemblyNodes.push(endLoop);
 
