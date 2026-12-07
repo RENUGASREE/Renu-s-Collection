@@ -17,6 +17,23 @@ async function get<T>(url: string): Promise<T> {
   return json.data as T;
 }
 
+// Short-lived cache for slow-changing catalog GETs (base designs, material
+// options, config). Stock quantities may be up to 60s stale in the picker —
+// the server still enforces real availability at cart/checkout reservation.
+const GET_CACHE_TTL_MS = 60_000;
+const getCache = new Map<string, { at: number; value: Promise<unknown> }>();
+
+function getCached<T>(url: string): Promise<T> {
+  const hit = getCache.get(url);
+  if (hit && Date.now() - hit.at < GET_CACHE_TTL_MS) {
+    return hit.value as Promise<T>;
+  }
+  const value = get<T>(url);
+  getCache.set(url, { at: Date.now(), value });
+  value.catch(() => getCache.delete(url));
+  return value;
+}
+
 async function post<T>(url: string, body?: unknown): Promise<T> {
   const res = await apiRequest("POST", url, body);
   const json = await res.json();
@@ -269,12 +286,12 @@ export interface StudioLookups {
 
 export const studioApi = {
   // ---- Gallery / detail ----
-  listBaseDesigns: () => get<StudioBaseDesign[]>(`${CUSTOMER}/base-designs`),
-  getBaseDesign: (id: string) => get<StudioBaseDesignDetail>(`${CUSTOMER}/base-designs/${id}`),
+  listBaseDesigns: () => getCached<StudioBaseDesign[]>(`${CUSTOMER}/base-designs`),
+  getBaseDesign: (id: string) => getCached<StudioBaseDesignDetail>(`${CUSTOMER}/base-designs/${id}`),
   getCustomizationOptions: (id: string) =>
-    get<StudioCustomizationOptions>(`${CUSTOMER}/base-designs/${id}/customization-options`),
+    getCached<StudioCustomizationOptions>(`${CUSTOMER}/base-designs/${id}/customization-options`),
   listMaterialTypes: () =>
-    get<Array<{ id: string; typeCode?: string; typeName?: string; [k: string]: any }>>(
+    getCached<Array<{ id: string; typeCode?: string; typeName?: string; [k: string]: any }>>(
       `${CUSTOMER}/config/material-types`
     ),
 
@@ -303,7 +320,7 @@ export const studioApi = {
     if (filters?.materialTypeId) q.set("materialTypeId", filters.materialTypeId);
     if (filters?.baseUnitId) q.set("baseUnitId", filters.baseUnitId);
     const qs = q.toString();
-    return get<any[]>(`${CUSTOMER}/materials${qs ? `?${qs}` : ""}`);
+    return getCached<any[]>(`${CUSTOMER}/materials${qs ? `?${qs}` : ""}`);
   },
 
   getMaterialVariants: (materialId: string) =>
