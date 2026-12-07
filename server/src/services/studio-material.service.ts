@@ -140,6 +140,7 @@ export interface IStudioVariantPickerMaterial {
     sellingRate: number;
     imageUrl: string | null;
     isActive: boolean;
+    linkToCustomization: boolean;
     variantAttributes: Record<string, any>;
   }>;
 }
@@ -255,7 +256,7 @@ export async function listAdminMaterialVariantPicker(
     imageUrl: materialImages.get(m.id) ?? null,
     baseSellingRate: m.baseSellingRate,
     variants: variantsByMaterial[i]
-      .filter((v) => v.isActive)
+      .filter((v) => v.isActive && v.linkToCustomization !== false)
       .map((v) => ({
         id: v.id,
         sku: v.variantSku,
@@ -268,6 +269,7 @@ export async function listAdminMaterialVariantPicker(
         sellingRate: m.baseSellingRate + (v.sellingRateModifier ?? 0),
         imageUrl: variantImages.get(v.id) ?? materialImages.get(m.id) ?? null,
         isActive: v.isActive,
+        linkToCustomization: v.linkToCustomization !== false,
         variantAttributes: v.variantAttributes ?? {},
       })),
   }));
@@ -356,6 +358,7 @@ export async function createVariant(
       sellingRateModifier: data.sellingRateModifier ?? 0,
       lowStockThreshold: data.lowStockThreshold ?? null,
       isActive: data.isActive ?? true,
+      linkToCustomization: data.linkToCustomization ?? true,
     },
     client
   );

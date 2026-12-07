@@ -222,6 +222,9 @@ export interface StudioVariantRecord {
   isActive: boolean;
   minCount?: number | null;
   maxCount?: number | null;
+  /** When true (default), this variant appears in the customization-option
+   *  admin form's variant picker for linking options to studio variants. */
+  linkToCustomization?: boolean;
 }
 
 export interface StudioConstructionMethod {

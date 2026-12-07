@@ -54,6 +54,7 @@ const EMPTY_VARIANT = {
   minCount: "",
   maxCount: "",
   isActive: true,
+  linkToCustomization: true,
 };
 
 export default function AdminStudioMaterials() {
@@ -265,6 +266,7 @@ export default function AdminStudioMaterials() {
       minCount: v.minCount != null ? String(v.minCount) : "",
       maxCount: v.maxCount != null ? String(v.maxCount) : "",
       isActive: v.isActive,
+      linkToCustomization: v.linkToCustomization !== false,
     });
     setVariantDialog(true);
   };
@@ -293,6 +295,7 @@ export default function AdminStudioMaterials() {
         minCount: variantForm.minCount === "" ? null : Number(variantForm.minCount),
         maxCount: variantForm.maxCount === "" ? null : Number(variantForm.maxCount),
         isActive: variantForm.isActive,
+        linkToCustomization: variantForm.linkToCustomization !== false,
       };
       if (editingVariant) {
         await adminStudioApi.updateVariant(editingVariant.id, body);
@@ -736,6 +739,18 @@ export default function AdminStudioMaterials() {
               <Switch checked={variantForm.isActive} onCheckedChange={(v) => setVariantForm({ ...variantForm, isActive: v })} />
               <Label>Active</Label>
             </div>
+            <div className="flex items-center gap-2">
+              <Switch
+                checked={variantForm.linkToCustomization !== false}
+                onCheckedChange={(v) => setVariantForm({ ...variantForm, linkToCustomization: v })}
+              />
+              <Label>Link with customization</Label>
+            </div>
+            <p className="text-[11px] text-[#756861] dark:text-muted-foreground -mt-2">
+              When on, this variant appears in the customization-option form's
+              variant picker so options can link to it (reuses its studio
+              images — no re-upload). Turn off to hide it from that picker.
+            </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setVariantDialog(false)}>Cancel</Button>

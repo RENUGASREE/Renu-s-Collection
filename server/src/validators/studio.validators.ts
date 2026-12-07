@@ -561,6 +561,7 @@ export const studioV2AdminVariantSchema = z.object({
   isActive: z.boolean().optional(),
   minCount: z.number().int().min(0).nullable().optional(),
   maxCount: z.number().int().min(0).nullable().optional(),
+  linkToCustomization: z.boolean().optional(),
 });
 export const studioV2AdminVariantUpdateSchema = studioV2AdminVariantSchema.partial().omit({ materialId: true });
 

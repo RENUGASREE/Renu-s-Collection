@@ -1859,6 +1859,7 @@ export interface IStudioV2MaterialVariantDbRow {
   is_active: boolean;
   min_count: number | string | null;
   max_count: number | string | null;
+  link_to_customization: boolean;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -1875,6 +1876,7 @@ export interface IStudioV2MaterialVariantRecord {
   isActive: boolean;
   minCount?: number | null;
   maxCount?: number | null;
+  linkToCustomization?: boolean;
   createdAt: Date | string;
   updatedAt: Date | string;
 }

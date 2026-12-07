@@ -115,6 +115,7 @@ export function mapRowToMaterialVariant(row: IStudioV2MaterialVariantDbRow): ISt
     isActive: Boolean(row.is_active),
     minCount: row.min_count == null ? null : Number(row.min_count),
     maxCount: row.max_count == null ? null : Number(row.max_count),
+    linkToCustomization: row.link_to_customization !== false,
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
     updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
   };
@@ -374,7 +375,7 @@ export class PostgresStudioMaterialsRepository {
 
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2MaterialVariantDbRow>(
-      `SELECT id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, min_count, max_count, created_at, updated_at
+      `SELECT id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, min_count, max_count, link_to_customization, created_at, updated_at
        FROM studio_material_variants
        WHERE id = $1
        LIMIT 1;`,
@@ -390,7 +391,7 @@ export class PostgresStudioMaterialsRepository {
 
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2MaterialVariantDbRow>(
-      `SELECT id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, min_count, max_count, created_at, updated_at
+      `SELECT id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, min_count, max_count, link_to_customization, created_at, updated_at
        FROM studio_material_variants
        WHERE variant_sku = $1
        LIMIT 1;`,
@@ -410,7 +411,7 @@ export class PostgresStudioMaterialsRepository {
 
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2MaterialVariantDbRow>(
-      `SELECT id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, min_count, max_count, created_at, updated_at
+      `SELECT id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, min_count, max_count, link_to_customization, created_at, updated_at
        FROM studio_material_variants
        WHERE material_id = $1 ${activeOnly ? "AND is_active = true" : ""}
        ORDER BY variant_name ASC NULLS LAST;`,
@@ -428,11 +429,11 @@ export class PostgresStudioMaterialsRepository {
 
     const result = await executor.query<IStudioV2MaterialVariantDbRow>(
       `INSERT INTO studio_material_variants (
-         material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, min_count, max_count, created_at, updated_at
+         material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, min_count, max_count, link_to_customization, created_at, updated_at
        ) VALUES (
-         $1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW()
+         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW()
        )
-       RETURNING id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, min_count, max_count, created_at, updated_at;`,
+       RETURNING id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, min_count, max_count, link_to_customization, created_at, updated_at;`,
       [
         data.materialId,
         data.variantSku,
@@ -443,6 +444,7 @@ export class PostgresStudioMaterialsRepository {
         data.isActive,
         data.minCount ?? null,
         data.maxCount ?? null,
+        data.linkToCustomization ?? true,
       ]
     );
 
@@ -471,6 +473,7 @@ export class PostgresStudioMaterialsRepository {
       isActive: "is_active",
       minCount: "min_count",
       maxCount: "max_count",
+      linkToCustomization: "link_to_customization",
     };
 
     for (const [propKey, colName] of Object.entries(fieldMap)) {
@@ -492,7 +495,7 @@ export class PostgresStudioMaterialsRepository {
       `UPDATE studio_material_variants
        SET ${setClauses.join(", ")}
        WHERE id = $${paramIndex}
-       RETURNING id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, min_count, max_count, created_at, updated_at;`,
+       RETURNING id, material_id, variant_sku, variant_name, variant_attributes, selling_rate_modifier, low_stock_threshold, is_active, min_count, max_count, link_to_customization, created_at, updated_at;`,
       params
     );
 
