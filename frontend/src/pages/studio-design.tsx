@@ -970,6 +970,7 @@ export default function StudioDesignCustomize() {
           charms.push({
             id: cid,
             materialId: v.materialName,
+            materialName: v.materialName,
             variantSku: v.variantSku ?? "",
             name: v.variantName ?? v.materialName,
             color: v.color,
@@ -1083,6 +1084,7 @@ export default function StudioDesignCustomize() {
       charms.push({
         id: cid,
         materialId: cv.materialName,
+        materialName: cv.materialName,
         variantSku: cv.variantSku ?? "",
         name: cv.variantName ?? cv.materialName,
         color: cv.color,

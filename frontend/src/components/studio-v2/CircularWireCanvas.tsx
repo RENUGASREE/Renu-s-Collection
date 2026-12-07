@@ -31,6 +31,9 @@ export interface CustomerCharmSelection {
   materialId: string;
   variantSku: string;
   name: string;
+  /** Parent material name (e.g. "Bow Charm – Design 3") — variant names are
+   *  usually just colours, so motif matching needs both. */
+  materialName?: string;
   color?: string;
   finish?: string;
   price: number;
@@ -42,6 +45,15 @@ export interface CustomerCharmSelection {
    *  assembly hardware instead. */
   addOn?: boolean;
 }
+
+// Charm motif keywords — matched against `name + materialName` so colour-only
+// variant names ("Red", "Blue") still resolve to the right artisan icon.
+const FIGURAL_CHARM_KEYS = [
+  "star", "sparkle", "snowflake", "heart", "panda", "unicorn",
+  "letter", "alphabet", "bow", "butterfly", "cloud", "swan",
+  "maple", "leaf", "shell", "stone", "teardrop", "frame",
+  "flower", "crown", "pumpkin", "cat", "rabbit",
+];
 
 export interface CircularWireCanvasProps {
   slots: CustomerBeadSlot[];
@@ -1193,6 +1205,14 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             const isCharmFocused = focusedCharmId === layout.charm.id;
             // Charm findings follow the charm variant's own finish attribute.
             const charmFinish = finishFor(layout.charm.finish);
+            const charmText = `${layout.charm.name} ${layout.charm.materialName ?? ""}`.toLowerCase();
+            const charmLetter =
+              (layout.charm.name.toLowerCase().match(/letter\s+([a-z])/i) ??
+                layout.charm.name.toLowerCase().match(/alphabet\s+([a-z])/i) ??
+                [])[1]?.toUpperCase() ?? null;
+            const isFiguralCharm = FIGURAL_CHARM_KEYS.some((k) => charmText.includes(k));
+            const metalFill = charmFinish === "gold" ? "url(#hardware-gold-radial)" : "url(#hardware-silver-radial)";
+            const metalStroke = charmFinish === "gold" ? "url(#hardware-gold-stroke)" : "url(#hardware-silver-stroke)";
             return (
               <g
                 key={layout.charm.id}
@@ -1259,7 +1279,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                         preserveAspectRatio="xMidYMid meet"
                       />
                     </g>
-                  ) : layout.charm.name.toLowerCase().includes("star") ? (
+                  ) : charmText.includes("star") ? (
                     <polygon
                       points="0,-10 3,-3 10,-3 4,2 6,9 0,5 -6,9 -4,2 -10,-3 -3,-3"
                       fill={charmFinish === "gold" ? "url(#hardware-gold-radial)" : "url(#hardware-silver-radial)"}
@@ -1267,7 +1287,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                       strokeWidth="0.8"
                       filter="url(#hardware-shadow)"
                     />
-                  ) : layout.charm.name.toLowerCase().includes("sparkle") ? (
+                  ) : charmText.includes("sparkle") ? (
                     <path
                       d="M 0,-11 L 2.5,-3.5 L 10,0 L 2.5,3.5 L 0,11 L -2.5,3.5 L -10,0 L -2.5,-3.5 Z"
                       fill={charmFinish === "gold" ? "url(#hardware-gold-radial)" : "url(#hardware-silver-radial)"}
@@ -1275,7 +1295,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                       strokeWidth="0.8"
                       filter="url(#hardware-shadow)"
                     />
-                  ) : layout.charm.name.toLowerCase().includes("snowflake") ? (
+                  ) : charmText.includes("snowflake") ? (
                     <g filter="url(#hardware-shadow)">
                       <line x1="0" y1="-10" x2="0" y2="10" stroke={charmFinish === "gold" ? "#F7E4A8" : "#FFFFFF"} strokeWidth="1.2" strokeLinecap="round" />
                       <line x1="-8.66" y1="-5" x2="8.66" y2="5" stroke={charmFinish === "gold" ? "#F7E4A8" : "#FFFFFF"} strokeWidth="1.2" strokeLinecap="round" />
@@ -1284,7 +1304,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                       <path d="M -7,-1 L -7,-4 L -4,-3 M 7,1 L 7,4 L 4,3" fill="none" stroke={charmFinish === "gold" ? "#F7E4A8" : "#FFFFFF"} strokeWidth="0.8" strokeLinecap="round" />
                       <path d="M -7,1 L -7,4 L -4,3 M 7,-1 L 7,-4 L 4,-3" fill="none" stroke={charmFinish === "gold" ? "#F7E4A8" : "#FFFFFF"} strokeWidth="0.8" strokeLinecap="round" />
                     </g>
-                  ) : layout.charm.name.toLowerCase().includes("heart") ? (
+                  ) : charmText.includes("heart") ? (
                     <path
                       d="M 0 -3 C -5 -9, -10 -3, -10 2 C -10 7, 0 12, 0 12 C 0 12, 10 7, 10 2 C 10 -3, 5 -9, 0 -3 Z"
                       fill={charmFinish === "gold" ? "url(#hardware-gold-radial)" : "url(#hardware-silver-radial)"}
@@ -1292,7 +1312,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                       strokeWidth="0.8"
                       filter="url(#hardware-shadow)"
                     />
-                  ) : layout.charm.name.toLowerCase().includes("panda") ? (
+                  ) : charmText.includes("panda") ? (
                     <g filter="url(#hardware-shadow)">
                       <circle cx="0" cy="0" r="9" fill={charmFinish === "gold" ? "url(#hardware-gold-radial)" : "url(#hardware-silver-radial)"} stroke={charmFinish === "gold" ? "url(#hardware-gold-stroke)" : "url(#hardware-silver-stroke)"} strokeWidth="0.8" />
                       <circle cx="-6" cy="-7" r="3" fill="#3A3F47" />
@@ -1301,12 +1321,132 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                       <ellipse cx="3.5" cy="-1.5" rx="2" ry="2.5" fill="#3A3F47" />
                       <ellipse cx="0" cy="3" rx="1.8" ry="1.2" fill="#3A3F47" />
                     </g>
-                  ) : layout.charm.name.toLowerCase().includes("unicorn") ? (
+                  ) : charmText.includes("unicorn") ? (
                     <g filter="url(#hardware-shadow)">
                       <polygon points="0,-12 3,-4 -3,-4" fill={charmFinish === "gold" ? "#F9E8A2" : "#FFFFFF"} stroke={charmFinish === "gold" ? "#C59B3F" : "#A8B2C0"} strokeWidth="0.5" />
                       <circle cx="0" cy="1" r="8.5" fill={charmFinish === "gold" ? "url(#hardware-gold-radial)" : "url(#hardware-silver-radial)"} stroke={charmFinish === "gold" ? "url(#hardware-gold-stroke)" : "url(#hardware-silver-stroke)"} strokeWidth="0.8" />
                       <circle cx="-3" cy="0" r="1.2" fill="#3A3F47" />
                       <path d="M 4 -3 C 8 0, 7 5, 3 8" fill="none" stroke={charmFinish === "gold" ? "#E5BE5E" : "#CBD3DE"} strokeWidth="1" />
+                    </g>
+                  ) : charmText.includes("alphabet") || charmText.includes("letter") ? (
+                    // Alphabet tag — renders the actual letter when the variant
+                    // name carries one ("Letter C", "Alphabet N Charm").
+                    <g filter="url(#hardware-shadow)">
+                      <rect x="-8" y="-10" width="16" height="20" rx="4" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <circle cx="0" cy="-7.5" r="1.4" fill="none" stroke={metalStroke} strokeWidth="0.9" />
+                      <text x="0" y="6.5" textAnchor="middle" fontSize="11" fontWeight="700" fill="#3A3F47" fontFamily="system-ui, sans-serif">
+                        {charmLetter ?? "A"}
+                      </text>
+                    </g>
+                  ) : charmText.includes("bow") ? (
+                    <g filter="url(#hardware-shadow)">
+                      <ellipse cx="-5.5" cy="-1.5" rx="6" ry="4.6" transform="rotate(-28 -5.5 -1.5)" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <ellipse cx="5.5" cy="-1.5" rx="6" ry="4.6" transform="rotate(28 5.5 -1.5)" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <path d="M -2.5 1 L -4.5 9 L 0 5.5 L 4.5 9 L 2.5 1 Z" fill={metalFill} stroke={metalStroke} strokeWidth="0.7" />
+                      <circle cx="0" cy="0" r="2.8" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                    </g>
+                  ) : charmText.includes("butterfly") ? (
+                    <g filter="url(#hardware-shadow)">
+                      <ellipse cx="-5.5" cy="-3.5" rx="5.2" ry="7" transform="rotate(-22 -5.5 -3.5)" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <ellipse cx="5.5" cy="-3.5" rx="5.2" ry="7" transform="rotate(22 5.5 -3.5)" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <ellipse cx="-4.2" cy="4" rx="3.8" ry="4.8" transform="rotate(18 -4.2 4)" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <ellipse cx="4.2" cy="4" rx="3.8" ry="4.8" transform="rotate(-18 4.2 4)" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <circle cx="-5.5" cy="-5" r="1.1" fill="#FFFFFF" opacity="0.85" />
+                      <circle cx="5.5" cy="-5" r="1.1" fill="#FFFFFF" opacity="0.85" />
+                      <ellipse cx="0" cy="0.5" rx="1.5" ry="6.2" fill={metalFill} stroke={metalStroke} strokeWidth="0.7" />
+                      <path d="M -1 -5.5 Q -3.5 -9.5 -5.5 -10.5 M 1 -5.5 Q 3.5 -9.5 5.5 -10.5" fill="none" stroke={metalStroke} strokeWidth="0.7" strokeLinecap="round" />
+                    </g>
+                  ) : charmText.includes("cloud") ? (
+                    <g filter="url(#hardware-shadow)">
+                      <circle cx="-4.5" cy="2.5" r="4.6" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <circle cx="0.5" cy="0" r="5.6" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <circle cx="5.5" cy="3" r="4" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <rect x="-9.5" y="2" width="19" height="5.5" rx="2.75" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                    </g>
+                  ) : charmText.includes("swan") ? (
+                    <g filter="url(#hardware-shadow)">
+                      <ellipse cx="-1.5" cy="4.5" rx="6.2" ry="4" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <path d="M 2.5 4 C 5.5 1.5, 5 -2.5, 2.8 -5.5" fill="none" stroke={metalFill} strokeWidth="2.6" strokeLinecap="round" />
+                      <circle cx="2.8" cy="-6" r="2.1" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <path d="M 4.2 -6.4 L 7.6 -5.4 L 4.3 -4.6 Z" fill={metalFill} stroke={metalStroke} strokeWidth="0.6" />
+                      <circle cx="3.4" cy="-6.4" r="0.55" fill="#3A3F47" />
+                    </g>
+                  ) : charmText.includes("maple") || charmText.includes("leaf") ? (
+                    <g filter="url(#hardware-shadow)">
+                      <path
+                        d="M 0 -11 L 2.2 -6 L 6.5 -9.5 L 4 -3.5 L 9.5 -4.5 L 5 -0.5 L 10.5 0.5 L 5 1.5 L 9.5 5 L 4 4.5 L 6.5 10 L 2.2 6.5 L 0 11.5 L -2.2 6.5 L -6.5 10 L -4 4.5 L -9.5 5 L -5 1.5 L -10.5 0.5 L -5 -0.5 L -9.5 -4.5 L -4 -3.5 L -6.5 -9.5 L -2.2 -6 Z"
+                        fill={metalFill}
+                        stroke={metalStroke}
+                        strokeWidth="0.8"
+                        strokeLinejoin="round"
+                      />
+                      <line x1="0" y1="10" x2="0" y2="13" stroke={metalStroke} strokeWidth="1" strokeLinecap="round" />
+                    </g>
+                  ) : charmText.includes("shell") ? (
+                    // Scallop shell fan with hinge at the bottom.
+                    <g filter="url(#hardware-shadow)">
+                      <path
+                        d="M 0 -9 C -9.5 -9, -12.5 1, -10.5 5.5 C -9 9.5, -4.5 11, 0 11 C 4.5 11, 9 9.5, 10.5 5.5 C 12.5 1, 9.5 -9, 0 -9 Z"
+                        fill={metalFill}
+                        stroke={metalStroke}
+                        strokeWidth="0.8"
+                      />
+                      <path d="M 0 10 L -8 -4 M 0 10 L -4 -8 M 0 10 L 0 -9 M 0 10 L 4 -8 M 0 10 L 8 -4" fill="none" stroke={metalStroke} strokeWidth="0.6" opacity="0.7" />
+                      <rect x="-2.5" y="10" width="5" height="3.5" rx="1.5" fill={metalFill} stroke={metalStroke} strokeWidth="0.7" />
+                    </g>
+                  ) : charmText.includes("teardrop") ? (
+                    <path
+                      d="M 0 -10 C 4.5 -4.5, 7.5 0, 7.5 4 A 7.5 7.5 0 1 1 -7.5 4 C -7.5 0, -4.5 -4.5, 0 -10 Z"
+                      fill={metalFill}
+                      stroke={metalStroke}
+                      strokeWidth="0.8"
+                      filter="url(#hardware-shadow)"
+                    />
+                  ) : charmText.includes("stone") || charmText.includes("frame") || charmText.includes("gem") ? (
+                    // Faceted gem — round/rectangle/iridescent stone charms.
+                    <g filter="url(#hardware-shadow)">
+                      <polygon points="0,-10 7.5,-3.5 4.5,8 -4.5,8 -7.5,-3.5" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" strokeLinejoin="round" />
+                      <path d="M -7.5 -3.5 L 7.5 -3.5 M -4.5 8 L 4.5 8 M 0 -10 L 0 8 M -4.5 8 L 0 -3.5 L 4.5 8 M -7.5 -3.5 L 0 -3.5 L 7.5 -3.5" fill="none" stroke={metalStroke} strokeWidth="0.55" opacity="0.8" />
+                    </g>
+                  ) : charmText.includes("flower") ? (
+                    <g filter="url(#hardware-shadow)">
+                      {[0, 72, 144, 216, 288].map((deg) => (
+                        <ellipse key={deg} cx="0" cy="-5" rx="3.1" ry="4.4" transform={`rotate(${deg})`} fill={metalFill} stroke={metalStroke} strokeWidth="0.7" />
+                      ))}
+                      <circle cx="0" cy="0" r="3.2" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <circle cx="0" cy="0" r="1.2" fill="#3A3F47" />
+                    </g>
+                  ) : charmText.includes("crown") ? (
+                    <g filter="url(#hardware-shadow)">
+                      <path d="M -8 6 L -8 -2 L -4.5 1 L 0 -6.5 L 4.5 1 L 8 -2 L 8 6 Z" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" strokeLinejoin="round" />
+                      <circle cx="-8" cy="-3.5" r="1.5" fill={metalFill} stroke={metalStroke} strokeWidth="0.7" />
+                      <circle cx="0" cy="-8" r="1.5" fill={metalFill} stroke={metalStroke} strokeWidth="0.7" />
+                      <circle cx="8" cy="-3.5" r="1.5" fill={metalFill} stroke={metalStroke} strokeWidth="0.7" />
+                      <rect x="-8" y="7" width="16" height="2.6" rx="1.3" fill={metalFill} stroke={metalStroke} strokeWidth="0.7" />
+                    </g>
+                  ) : charmText.includes("pumpkin") ? (
+                    <g filter="url(#hardware-shadow)">
+                      <ellipse cx="0" cy="1.5" rx="9" ry="7.6" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <path d="M -4.5 -4 C -5.5 0.5, -5.5 4, -4.5 8 M 0 -6 C 0 0, 0 3, 0 9.5 M 4.5 -4 C 5.5 0.5, 5.5 4, 4.5 8" fill="none" stroke={metalStroke} strokeWidth="0.65" opacity="0.7" />
+                      <path d="M -0.5 -7.5 Q 1 -10.5 3.5 -9.5 Q 1.5 -8 0.5 -7 Z" fill={metalFill} stroke={metalStroke} strokeWidth="0.6" />
+                    </g>
+                  ) : charmText.includes("cat") ? (
+                    <g filter="url(#hardware-shadow)">
+                      <polygon points="-8,-4 -10.5,-11 -3,-7.5" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" strokeLinejoin="round" />
+                      <polygon points="8,-4 10.5,-11 3,-7.5" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" strokeLinejoin="round" />
+                      <circle cx="0" cy="0.5" r="8" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <ellipse cx="-3" cy="0" rx="1.1" ry="1.5" fill="#3A3F47" />
+                      <ellipse cx="3" cy="0" rx="1.1" ry="1.5" fill="#3A3F47" />
+                      <path d="M 0 3 L 0 4.5 M -1.5 5.5 Q 0 6.8 1.5 5.5" fill="none" stroke="#3A3F47" strokeWidth="0.7" strokeLinecap="round" />
+                    </g>
+                  ) : charmText.includes("rabbit") ? (
+                    <g filter="url(#hardware-shadow)">
+                      <ellipse cx="-3.5" cy="-8" rx="2.2" ry="5.5" transform="rotate(-8 -3.5 -8)" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <ellipse cx="3.5" cy="-8" rx="2.2" ry="5.5" transform="rotate(8 3.5 -8)" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <circle cx="0" cy="1" r="7.5" fill={metalFill} stroke={metalStroke} strokeWidth="0.8" />
+                      <ellipse cx="-3" cy="0.5" rx="1.1" ry="1.5" fill="#3A3F47" />
+                      <ellipse cx="3" cy="0.5" rx="1.1" ry="1.5" fill="#3A3F47" />
+                      <path d="M 0 3.5 L 0 5 M -1.3 5.8 Q 0 7 1.3 5.8" fill="none" stroke="#3A3F47" strokeWidth="0.65" strokeLinecap="round" />
                     </g>
                   ) : (
                     // Default Crescent Moon
@@ -1321,11 +1461,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
 
                   {/* Pavé crystal highlights: along crescent curve for moon, or centered brilliant stone for stars/snowflakes */}
                   {!layout.charm.imageUrl && (
-                    !layout.charm.name.toLowerCase().includes("star") &&
-                    !layout.charm.name.toLowerCase().includes("sparkle") &&
-                    !layout.charm.name.toLowerCase().includes("snowflake") &&
-                    !layout.charm.name.toLowerCase().includes("panda") &&
-                    !layout.charm.name.toLowerCase().includes("unicorn") ? (
+                    !isFiguralCharm ? (
                       <>
                         <circle cx="4" cy="-3" r="0.9" fill="#FFFFFF" />
                         <circle cx="6" cy="0" r="0.9" fill="#FFFFFF" />
