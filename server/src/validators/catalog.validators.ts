@@ -31,7 +31,10 @@ const customizationOptionSchema = z.object({
   value: z.string(),
   label: z.string(),
   priceModifier: z.number().optional().default(0),
-  imageUrl: z.string().optional(),
+  imageUrl: z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? undefined : val),
+    z.string().optional()
+  ),
   materialId: z.string().optional().nullable(),
   variantSku: z.string().optional().nullable(),
 });

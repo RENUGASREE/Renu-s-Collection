@@ -448,7 +448,7 @@ function FieldForm({
     }> = [];
     for (const mat of sharedCharms) {
       for (const v of mat.variants || []) {
-        if (v.isActive) {
+        if (v.isActive && v.sku) {
           list.push({
             materialId: mat._id || (mat as any).id,
             materialName: mat.name,
@@ -519,7 +519,7 @@ function FieldForm({
         value: variant.sku,
         label: optLabel,
         priceModifier: Number(variant.sellingRate) || 0,
-        imageUrl: variant.imageUrl,
+        imageUrl: variant.imageUrl ?? undefined,
         materialId: variant.materialId,
         variantSku: variant.sku,
       });
