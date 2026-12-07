@@ -172,6 +172,16 @@ router.delete("/config/component-roles/:id", validateParams(uuidParam), async (r
 
 router.get("/materials", async (req: Request, res: Response, next: NextFunction) => {
   try {
+    // includeVariants=true returns materials with active variants, stock and
+    // images — used by the customization-option admin form to link options
+    // to studio variants. typeCode filters by material type code (e.g. charm).
+    if (req.query.includeVariants === "true") {
+      const picker = await materialService.listAdminMaterialVariantPicker(
+        typeof req.query.typeCode === "string" ? req.query.typeCode : undefined
+      );
+      res.json({ success: true, data: picker });
+      return;
+    }
     const materials = await materialService.listAdminMaterials({
       materialTypeId: typeof req.query.materialTypeId === "string" ? req.query.materialTypeId : undefined,
       baseUnitId: typeof req.query.baseUnitId === "string" ? req.query.baseUnitId : undefined,

@@ -17,6 +17,7 @@
 import { PostgresStudioMaterialsRepository } from "../repositories/postgres-studio-materials.repository.js";
 import type { IStudioMaterialCustomerSafeRecord } from "../repositories/postgres-studio-materials.repository.js";
 import { PostgresStudioMediaRepository } from "../repositories/postgres-studio-media.repository.js";
+import { PostgresStudioConfigRepository } from "../repositories/postgres-studio-config.repository.js";
 import type {
   IStudioV2MaterialRecord,
   IStudioV2MaterialVariantRecord,
@@ -28,6 +29,7 @@ import { validateSingleAssortmentWeight } from "../utils/studio-assortment.js";
 
 let activeMaterialsRepo: PostgresStudioMaterialsRepository | null = null;
 let activeMediaRepo: PostgresStudioMediaRepository | null = null;
+let activeConfigRepo: PostgresStudioConfigRepository | null = null;
 
 function getMaterialsRepo(): PostgresStudioMaterialsRepository {
   if (!activeMaterialsRepo) {
@@ -41,6 +43,13 @@ function getMediaRepo(): PostgresStudioMediaRepository {
     activeMediaRepo = new PostgresStudioMediaRepository();
   }
   return activeMediaRepo;
+}
+
+function getConfigRepo(): PostgresStudioConfigRepository {
+  if (!activeConfigRepo) {
+    activeConfigRepo = new PostgresStudioConfigRepository();
+  }
+  return activeConfigRepo;
 }
 
 export function setStudioMaterialsRepository(repo: PostgresStudioMaterialsRepository): void {
@@ -105,6 +114,163 @@ export async function listAdminMaterials(
   client?: IDbClient
 ): Promise<IStudioV2MaterialRecord[]> {
   return getMaterialsRepo().findAllMaterials(filters, client);
+}
+
+// ---------------------------------------------------------------------------
+// Variant picker for the legacy customization-option admin form
+// ---------------------------------------------------------------------------
+
+export interface IStudioVariantPickerMaterial {
+  id: string;
+  _id: string;
+  name: string;
+  materialName: string;
+  materialCode: string;
+  imageUrl: string | null;
+  baseSellingRate: number;
+  variants: Array<{
+    id: string;
+    sku: string | null;
+    variantSku: string | null;
+    name: string | null;
+    variantName: string | null;
+    color: string | null;
+    finish: string | null;
+    stock: number;
+    sellingRate: number;
+    imageUrl: string | null;
+    isActive: boolean;
+    variantAttributes: Record<string, any>;
+  }>;
+}
+
+/**
+ * Active materials (optionally filtered by material type code, e.g. "charm")
+ * with their active variants, available stock and resolved image URLs — the
+ * shape the customization-option admin form needs to link options to studio
+ * variants without re-uploading photos.
+ */
+export async function listAdminMaterialVariantPicker(
+  typeCode?: string,
+  client?: IDbClient
+): Promise<IStudioVariantPickerMaterial[]> {
+  let materialTypeId: string | undefined;
+  if (typeCode && typeCode.trim()) {
+    const type = await getConfigRepo().findMaterialTypeByCode(typeCode.trim(), client);
+    if (!type || !type.isActive) return [];
+    materialTypeId = type.id;
+  }
+
+  const materials = await getMaterialsRepo().findAllMaterials(
+    { materialTypeId, activeOnly: true },
+    client
+  );
+  if (materials.length === 0) return [];
+
+  const materialsRepo = getMaterialsRepo();
+  const variantsByMaterial = await Promise.all(
+    materials.map((m) => materialsRepo.findVariantsByMaterialId(m.id, true, client))
+  );
+
+  // Available stock per variant (on_hand - reserved) in each material's base unit.
+  const availableByVariant = new Map<string, number>();
+  await Promise.all(
+    materials.map(async (m, i) => {
+      const ids = variantsByMaterial[i].map((v) => v.id);
+      if (ids.length === 0) return;
+      const qtys = await materialsRepo.findAvailableQuantities(ids, m.baseUnitId, client);
+      for (const [vid, qty] of qtys) availableByVariant.set(vid, qty);
+    })
+  );
+
+  // Resolve material/variant images through studio_material_media links.
+  const mediaRepo = getMediaRepo();
+  const materialIds = materials.map((m) => m.id);
+  const variantIds = variantsByMaterial.flat().map((v) => v.id);
+  let matLinks: Awaited<ReturnType<typeof mediaRepo.findMaterialMediaByMaterialIds>> = [];
+  let varLinks: Awaited<ReturnType<typeof mediaRepo.findMaterialMediaByVariantIds>> = [];
+  try {
+    [matLinks, varLinks] = await Promise.all([
+      mediaRepo.findMaterialMediaByMaterialIds(materialIds, client),
+      mediaRepo.findMaterialMediaByVariantIds(variantIds, client),
+    ]);
+  } catch {
+    matLinks = [];
+    varLinks = [];
+  }
+  const mediaRows = matLinks.length + varLinks.length
+    ? await mediaRepo.findMediaByIds(
+        [...new Set([...matLinks, ...varLinks].map((l) => l.mediaId))],
+        client
+      )
+    : [];
+  const mediaById = new Map(mediaRows.map((m) => [m.id, m]));
+  const byMaterial = new Map<string, typeof matLinks>();
+  const byVariant = new Map<string, typeof varLinks>();
+  for (const l of matLinks) {
+    if (l.variantId) continue;
+    const arr = byMaterial.get(l.materialId) ?? [];
+    arr.push(l);
+    byMaterial.set(l.materialId, arr);
+  }
+  for (const l of varLinks) {
+    if (!l.variantId) continue;
+    const arr = byVariant.get(l.variantId) ?? [];
+    arr.push(l);
+    byVariant.set(l.variantId, arr);
+  }
+  const rank = (l: (typeof matLinks)[number]) =>
+    (mediaById.get(l.mediaId)?.isPrimary ? 0 : 1) * 1000 + (l.displayOrder ?? 0);
+  const bestUrl = (links: typeof matLinks) => {
+    const best = [...links].sort((a, b) => rank(a) - rank(b))[0];
+    return best ? (mediaById.get(best.mediaId)?.storageUrl ?? null) : null;
+  };
+  const materialImages = new Map<string, string>();
+  const variantImages = new Map<string, string>();
+  for (const [id, links] of byMaterial) {
+    const url = bestUrl(links);
+    if (url) materialImages.set(id, url);
+  }
+  for (const [id, links] of byVariant) {
+    const url = bestUrl(links);
+    if (url) variantImages.set(id, url);
+  }
+
+  const pickAttr = (attrs: any, keys: string[]): string | null => {
+    if (!attrs || typeof attrs !== "object") return null;
+    const lower = new Map(Object.keys(attrs).map((k) => [k.toLowerCase(), k]));
+    for (const k of keys) {
+      const real = lower.get(k);
+      if (real && attrs[real] != null && attrs[real] !== "") return String(attrs[real]);
+    }
+    return null;
+  };
+
+  return materials.map((m, i) => ({
+    id: m.id,
+    _id: m.id,
+    name: m.materialName,
+    materialName: m.materialName,
+    materialCode: m.materialCode,
+    imageUrl: materialImages.get(m.id) ?? null,
+    baseSellingRate: m.baseSellingRate,
+    variants: variantsByMaterial[i]
+      .filter((v) => v.isActive)
+      .map((v) => ({
+        id: v.id,
+        sku: v.variantSku,
+        variantSku: v.variantSku,
+        name: v.variantName,
+        variantName: v.variantName,
+        color: pickAttr(v.variantAttributes, ["color", "colour", "gemstone", "stone"]),
+        finish: pickAttr(v.variantAttributes, ["finish", "metalfinish"]),
+        stock: availableByVariant.get(v.id) ?? 0,
+        sellingRate: m.baseSellingRate + (v.sellingRateModifier ?? 0),
+        imageUrl: variantImages.get(v.id) ?? materialImages.get(m.id) ?? null,
+        isActive: v.isActive,
+        variantAttributes: v.variantAttributes ?? {},
+      })),
+  }));
 }
 
 export async function getAdminMaterialById(

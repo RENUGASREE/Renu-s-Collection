@@ -25,6 +25,7 @@ import {
   type CustomerCharmSelection,
 } from "@/components/studio-v2/CircularWireCanvas";
 import { getVariantColorHex } from "@/lib/studio-v2/customerMaterials";
+import { cn } from "@/lib/utils";
 import { ArrowLeft, Check, ChevronDown, Gem, Loader2, Plus, RotateCcw, Ruler, ShoppingBag, Sparkles, X } from "lucide-react";
 
 interface SlotSelection {
@@ -207,6 +208,7 @@ export default function StudioDesignCustomize() {
   // Customer wrist size (mm) — drives the recommended bead count and the
   // fit hint. Persisted with the draft like the rest of the design.
   const [wristMm, setWristMm] = useState(160);
+  const [matFilter, setMatFilter] = useState<"all" | "beads" | "charms">("all");
   const [selectedBeadId, setSelectedBeadId] = useState<string | null>(null);
   // Material-type group key of the charm tapped on the canvas — drives the
   // same on-canvas detail card beads use.
@@ -360,6 +362,25 @@ export default function StudioDesignCustomize() {
   const BEAD_MIN = variantLimits.beadMin ?? 18;
   const BEAD_MAX = variantLimits.beadMax ?? 30;
   const CHARM_MAX_TOTAL = Math.max(1, variantLimits.charmMax ?? 3);
+
+  // ---- All / Beads / Charms filter for the customization options panel.
+  // Filtering is display-only — selections, pricing and canvas are untouched.
+  const displayGroupedSlots = useMemo(() => {
+    if (matFilter === "all") return groupedSlots;
+    return groupedSlots
+      .map(({ slot, groups }) => ({
+        slot,
+        groups: groups
+          .map((g) => {
+            const tk = typeKeyOfMaterial(g.materials[0]);
+            const want = matFilter === "charms" ? isCharmKind(tk) : isBeadKind(tk);
+            return want ? { ...g, materials: g.materials } : null;
+          })
+          .filter((g): g is NonNullable<typeof g> => g != null),
+      }))
+      .filter(({ groups }) => groups.length > 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupedSlots, matFilter, materialTypes]);
 
   // ---- Build price-quote choices: non-bead selections + aggregated bead
   // placements (identical variants collapse into quantity lines for pricing
@@ -1160,14 +1181,22 @@ export default function StudioDesignCustomize() {
         toast({ title: "Bead limit reached", description: `This design holds a maximum of ${BEAD_MAX} beads.` });
       return;
     }
-    setDirty(true);
     const explicit = variantId && variantId !== ASSORTMENT;
     const assortment = !explicit && (material.selectionPolicy === "seller_random" || material.variants.length > 1);
+    const resolvedVariantId = explicit ? variantId! : assortment ? null : (material.variants[0]?.id ?? null);
+    if (resolvedVariantId) {
+      const avail = stockAvailableFor(material.materialId, resolvedVariantId);
+      if (avail != null && beadsOnVariant(material.materialId, resolvedVariantId) >= avail) {
+        stockBlockToast(material.materialName, avail);
+        return;
+      }
+    }
+    setDirty(true);
     const p: BeadPlacement = {
       id: `bp-${beadSeqRef.current++}`,
       methodId,
       materialId: material.materialId,
-      variantId: explicit ? variantId : assortment ? null : (material.variants[0]?.id ?? null),
+      variantId: resolvedVariantId,
       assortment,
     };
     setPlacements((prev) => {
@@ -1187,6 +1216,18 @@ export default function StudioDesignCustomize() {
   };
 
   const updateBeadVariant = (placementId: string, variantId: string) => {
+    if (variantId !== ASSORTMENT) {
+      const p = placements.find((x) => x.id === placementId);
+      const avail = p ? stockAvailableFor(p.materialId, variantId) : null;
+      if (avail != null && p) {
+        const others = beadsOnVariant(p.materialId, variantId) -
+          (p.variantId === variantId && !p.assortment ? 1 : 0);
+        if (others + 1 > avail) {
+          stockBlockToast(p.materialId, avail);
+          return;
+        }
+      }
+    }
     setDirty(true);
     setPlacements((prev) =>
       prev.map((p) =>
@@ -1255,6 +1296,26 @@ export default function StudioDesignCustomize() {
         (p.variantId ?? null) === variantId
     ).length;
 
+  // ---- Stock enforcement ----
+  // availableQuantity comes from the customization-options API (on_hand -
+  // reserved). Only explicit variant picks can be checked client-side;
+  // assortment picks are validated server-side at checkout.
+  const stockAvailableFor = (materialId: string, variantId: string | null): number | null => {
+    if (!variantId) return null;
+    const v = materialById.get(materialId)?.variants.find((x) => x.id === variantId);
+    return v?.availableQuantity ?? null;
+  };
+  const beadsOnVariant = (materialId: string, variantId: string) =>
+    placements.filter((p) => p.materialId === materialId && !p.assortment && p.variantId === variantId).length;
+  const charmsOnVariant = (materialId: string, variantId: string) =>
+    charmPlacements.filter((cp) => cp.materialId === materialId && !cp.assortment && cp.variantId === variantId).length;
+  const stockBlockToast = (materialName: string, available: number) =>
+    toast({
+      title: "Out of stock",
+      description: `Only ${available} unit${available === 1 ? "" : "s"} of ${materialName} available — remove some or pick another variant.`,
+      variant: "destructive",
+    });
+
   // ---- Optional add-on charm operations ----
   // Charms are free-positioned like beads: no fixed slot, hang between
   // beads, draggable to any bead gap, each rendered with its own jump ring.
@@ -1266,16 +1327,24 @@ export default function StudioDesignCustomize() {
       });
       return;
     }
-    setDirty(true);
     const explicit = variantId && variantId !== ASSORTMENT;
     const assortment =
       !explicit &&
       (material.selectionPolicy === "seller_random" || material.variants.length > 1);
+    const resolvedVariantId = explicit ? variantId! : assortment ? null : (material.variants[0]?.id ?? null);
+    if (resolvedVariantId) {
+      const avail = stockAvailableFor(material.materialId, resolvedVariantId);
+      if (avail != null && charmsOnVariant(material.materialId, resolvedVariantId) >= avail) {
+        stockBlockToast(material.materialName, avail);
+        return;
+      }
+    }
+    setDirty(true);
     const cp: CharmPlacement = {
       id: `cp-${charmSeqRef.current++}`,
       methodId,
       materialId: material.materialId,
-      variantId: explicit ? variantId : assortment ? null : (material.variants[0]?.id ?? null),
+      variantId: resolvedVariantId,
       assortment,
       betweenIndex: null,
     };
@@ -1283,6 +1352,18 @@ export default function StudioDesignCustomize() {
   };
 
   const updateCharmVariant = (charmId: string, variantId: string) => {
+    if (variantId !== ASSORTMENT) {
+      const cp = charmPlacements.find((x) => x.id === charmId);
+      const avail = cp ? stockAvailableFor(cp.materialId, variantId) : null;
+      if (avail != null && cp) {
+        const others = charmsOnVariant(cp.materialId, variantId) -
+          (cp.variantId === variantId && !cp.assortment ? 1 : 0);
+        if (others + 1 > avail) {
+          stockBlockToast(cp.materialId, avail);
+          return;
+        }
+      }
+    }
     setDirty(true);
     setCharmPlacements((prev) =>
       prev.map((cp) =>
@@ -2082,6 +2163,31 @@ export default function StudioDesignCustomize() {
           {/* Right: customization slots — flows with normal page scroll so
               preview and options move together. */}
           <div className="lg:col-span-3 space-y-6">
+            {options.slots.length > 0 && (
+              <div className="flex items-center gap-1.5 rounded-xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card p-1.5">
+                {(
+                  [
+                    ["all", "All"],
+                    ["beads", "Beads"],
+                    ["charms", "Charms"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setMatFilter(key)}
+                    className={cn(
+                      "flex-1 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
+                      matFilter === key
+                        ? "bg-[#B66F72] text-white"
+                        : "text-[#756861] dark:text-muted-foreground hover:bg-[#F1E6DF] dark:hover:bg-muted"
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             {options.slots.length === 0 ? (
               <Card className="border-[#E6D8D0] dark:border-border">
                 <CardContent className="p-6 text-center text-sm text-[#756861] dark:text-muted-foreground">
@@ -2090,7 +2196,7 @@ export default function StudioDesignCustomize() {
                 </CardContent>
               </Card>
             ) : (
-              groupedSlots.map(({ slot, groups }) => (
+              displayGroupedSlots.map(({ slot, groups }) => (
                 <Card
                   key={slot.constructionMethodId}
                   className="border-[#E6D8D0] dark:border-border"

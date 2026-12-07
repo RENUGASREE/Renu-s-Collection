@@ -284,6 +284,8 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
           sellingRateModifier: v.sellingRateModifier,
           minCount: v.minCount ?? null,
           maxCount: v.maxCount ?? null,
+          availableQuantity:
+            availableByVariant.get(`${stockUnitId}:${v.id}`) ?? 0,
         })),
       });
     }

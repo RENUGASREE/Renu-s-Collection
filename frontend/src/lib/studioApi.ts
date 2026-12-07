@@ -88,6 +88,8 @@ export interface StudioVariantOption {
   /** Optional min/max units of this variant allowed in one design (NULL = unlimited). */
   minCount?: number | null;
   maxCount?: number | null;
+  /** Units currently available in stock (on_hand - reserved). 0/absent = none. */
+  availableQuantity?: number | null;
   /** Optional admin-uploaded image for this variant (falls back to material image / colour swatch). */
   imageUrl?: string | null;
 }
