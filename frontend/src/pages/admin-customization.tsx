@@ -18,6 +18,8 @@ interface CustomizationOption {
   priceModifier?: number;
   imageUrl?: string;
   materialId?: string | null;
+  materialName?: string | null;
+  materialImageUrl?: string | null;
   variantSku?: string | null;
 }
 
@@ -445,7 +447,10 @@ function FieldForm({
       finish?: string;
       stock: number;
       sellingRate: number;
+      variantImageUrl?: string | null;
     }> = [];
+    // imageUrl here is the material-level image; variantImageUrl is the
+    // variant's own photo when one exists.
     for (const mat of sharedCharms) {
       for (const v of mat.variants || []) {
         if (v.isActive && v.sku) {
@@ -458,6 +463,7 @@ function FieldForm({
             finish: v.finish || '',
             stock: typeof v.stock === 'number' ? v.stock : 0,
             sellingRate: typeof v.sellingRate === 'number' ? v.sellingRate : 0,
+            variantImageUrl: v.imageUrl ?? null,
           });
         }
       }
@@ -475,6 +481,34 @@ function FieldForm({
         v.sku.toLowerCase().includes(q)
     );
   }, [availableVariants, charmSearchQuery]);
+
+  // Group variants under their material so the admin can link a whole
+  // material (all its variants) in one click instead of ticking each variant.
+  const variantsByMaterial = React.useMemo(() => {
+    const map = new Map<string, { materialId: string; materialName: string; imageUrl?: string; variants: typeof filteredVariants }>();
+    for (const v of filteredVariants) {
+      const key = v.materialId || v.materialName;
+      if (!map.has(key)) {
+        map.set(key, { materialId: v.materialId, materialName: v.materialName, imageUrl: v.imageUrl, variants: [] });
+      }
+      map.get(key)!.variants.push(v);
+    }
+    return [...map.values()];
+  }, [filteredVariants]);
+
+  const linkedSkuSet = React.useMemo(
+    () => new Set((formData.options || []).map((o) => o.variantSku || o.value)),
+    [formData.options]
+  );
+
+  const handleToggleMaterial = (materialId: string, variants: typeof filteredVariants) => {
+    const skus = variants.filter((v) => !linkedSkuSet.has(v.sku)).map((v) => v.sku);
+    if (skus.length === 0) return;
+    const allSelected = skus.every((s) => selectedCharmSkus.includes(s));
+    setSelectedCharmSkus((prev) =>
+      allSelected ? prev.filter((s) => !skus.includes(s)) : Array.from(new Set([...prev, ...skus]))
+    );
+  };
 
   const handleToggleCharmSku = (sku: string) => {
     setSelectedCharmSkus((prev) =>
@@ -519,8 +553,10 @@ function FieldForm({
         value: variant.sku,
         label: optLabel,
         priceModifier: Number(variant.sellingRate) || 0,
-        imageUrl: variant.imageUrl ?? undefined,
+        imageUrl: variant.variantImageUrl ?? variant.imageUrl ?? undefined,
         materialId: variant.materialId,
+        materialName: variant.materialName,
+        materialImageUrl: variant.imageUrl ?? undefined,
         variantSku: variant.sku,
       });
 
@@ -1157,12 +1193,58 @@ function FieldForm({
 
             {/* Scrollable Checkbox List of Variants */}
             <div className="border border-[#E6D8D0] dark:border-border rounded-lg bg-white dark:bg-background max-h-56 overflow-y-auto divide-y divide-[#E6D8D0]/60 dark:divide-border/60">
-              {filteredVariants.length === 0 ? (
+              {variantsByMaterial.length === 0 ? (
                 <div className="p-4 text-center text-xs text-[#756861] dark:text-muted-foreground">
                   No charm variants match your search.
                 </div>
               ) : (
-                filteredVariants.map((v) => {
+                variantsByMaterial.map((group) => {
+                  const eligibleSkus = group.variants.filter((v) => !linkedSkuSet.has(v.sku)).map((v) => v.sku);
+                  const allSelected = eligibleSkus.length > 0 && eligibleSkus.every((s) => selectedCharmSkus.includes(s));
+                  const someSelected = !allSelected && eligibleSkus.some((s) => selectedCharmSkus.includes(s));
+                  return (
+                    <React.Fragment key={group.materialId || group.materialName}>
+                      {/* Material header — link/delink all its variants at once */}
+                      <div className="flex items-center gap-2.5 px-2.5 py-2 bg-[#F1E6DF]/70 dark:bg-muted/40">
+                        <input
+                          type="checkbox"
+                          checked={allSelected}
+                          disabled={eligibleSkus.length === 0}
+                          ref={(el) => { if (el) el.indeterminate = someSelected; }}
+                          onChange={() => handleToggleMaterial(group.materialId, group.variants)}
+                          className="w-4 h-4 rounded border-[#E6D8D0] accent-[#B66F72] cursor-pointer"
+                        />
+                        {group.imageUrl ? (
+                          <img
+                            src={getAssetUrl(group.imageUrl)}
+                            alt={group.materialName}
+                            className="w-7 h-7 rounded object-cover border border-[#E6D8D0] bg-white shrink-0"
+                          />
+                        ) : (
+                          <div className="w-7 h-7 rounded border border-[#E6D8D0] bg-stone-100 flex items-center justify-center text-[9px] text-stone-400 shrink-0">
+                            Mat
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-[#342824] dark:text-foreground truncate">
+                            {group.materialName}
+                          </p>
+                          <p className="text-[10px] text-[#756861] dark:text-muted-foreground">
+                            {group.variants.length} variant{group.variants.length === 1 ? '' : 's'}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-[11px] text-[#B66F72] hover:bg-[#B66F72]/10 shrink-0"
+                          onClick={() => handleToggleMaterial(group.materialId, group.variants)}
+                          disabled={eligibleSkus.length === 0}
+                        >
+                          {allSelected ? 'Deselect all' : 'Select all'}
+                        </Button>
+                      </div>
+                      {group.variants.map((v) => {
                   const isAlreadyLinked = formData.options?.some(
                     (o) => o.variantSku === v.sku || o.value === v.sku
                   );
@@ -1241,8 +1323,10 @@ function FieldForm({
                       ) : null}
                     </div>
                   );
-                })
-              )}
+                      })}
+                    </React.Fragment>
+                  );
+                }))}
             </div>
 
             {/* Selected Count & Action Button */}

@@ -3,7 +3,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Check, Plus, Minus, AlertTriangle } from 'lucide-react';
+import { Check, Plus, Minus, AlertTriangle, Gem } from 'lucide-react';
 import { getAssetUrl } from '@/lib/queryClient';
 import { toast } from '@/hooks/use-toast';
 import ProductImage from '@/components/ProductImage';
@@ -15,6 +15,8 @@ interface CustomizationOption {
   imageUrl?: string;
   metadata?: Record<string, string>;
   materialId?: string | null;
+  materialName?: string | null;
+  materialImageUrl?: string | null;
   variantSku?: string | null;
   inStock?: boolean;
   stock?: number;
@@ -66,6 +68,53 @@ function normalizeFieldLabel(key: string, label?: string): string {
     .join(' ');
 }
 
+// Strip a trailing "(detail)" suffix — e.g. "Bow Charm (Red)" -> "Bow Charm".
+function materialNameFromLabel(label: string): string {
+  return label.replace(/\s*\([^)]*\)\s*$/, '').trim() || label;
+}
+
+interface MaterialGroup {
+  materialId: string;
+  name: string;
+  imageUrl?: string;
+  options: CustomizationOption[];
+}
+
+/**
+ * Partition a field's options into studio-material groups (options linked to
+ * a material show as one material card; clicking reveals its variants) and
+ * plain options that render as before.
+ */
+function groupOptionsByMaterial(options: CustomizationOption[]): {
+  groups: MaterialGroup[];
+  plain: CustomizationOption[];
+} {
+  const map = new Map<string, MaterialGroup>();
+  const plain: CustomizationOption[] = [];
+  for (const o of options) {
+    if (o.materialId) {
+      let g = map.get(o.materialId);
+      if (!g) {
+        g = {
+          materialId: o.materialId,
+          name: o.materialName || materialNameFromLabel(o.label),
+          imageUrl: o.materialImageUrl || o.imageUrl,
+          options: [],
+        };
+        map.set(o.materialId, g);
+      }
+      g.options.push(o);
+      if (!g.imageUrl && o.imageUrl) g.imageUrl = o.imageUrl;
+      if ((!o.materialName || g.name === materialNameFromLabel(o.label)) && o.materialName) {
+        g.name = o.materialName;
+      }
+    } else {
+      plain.push(o);
+    }
+  }
+  return { groups: [...map.values()], plain };
+}
+
 export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
   fields,
   selections,
@@ -76,6 +125,94 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
   allUnitSelections,
   currentUnitIndex,
 }) => {
+  // Which material drill-down is open, keyed "<fieldKey>::<materialId>".
+  const [openMaterialKey, setOpenMaterialKey] = React.useState<string | null>(null);
+
+  // Resolve which material group (if any) is open for a field, and which
+  // options should render in the variant grid right now.
+  const materialView = (field: CustomizationField) => {
+    const { groups, plain } = groupOptionsByMaterial(field.options ?? []);
+    const prefix = `${field.key}::`;
+    const openId = openMaterialKey?.startsWith(prefix) ? openMaterialKey.slice(prefix.length) : null;
+    const openGroup = groups.find((g) => g.materialId === openId) ?? null;
+    return { groups, plain, openGroup };
+  };
+
+  // Count how many of a material's variant options are currently selected —
+  // shown as a badge on the material card.
+  const selectedCountInGroup = (field: CustomizationField, group: MaterialGroup) => {
+    const raw = selections[field.key];
+    const vals = Array.isArray(raw) ? raw.map(String) : raw ? [String(raw)] : [];
+    return group.options.filter(
+      (o) => vals.includes(String(o.value)) || vals.includes(String(o.label))
+    ).length;
+  };
+
+  const renderMaterialCard = (field: CustomizationField, group: MaterialGroup) => {
+    const selectedCount = selectedCountInGroup(field, group);
+    return (
+      <button
+        key={group.materialId}
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpenMaterialKey(`${field.key}::${group.materialId}`)}
+        className={`group relative rounded-lg border transition-all cursor-pointer flex flex-col overflow-hidden select-none text-left ${
+          selectedCount > 0
+            ? 'border-[#B66F72] ring-2 ring-[#B66F72]/30 bg-[#B66F72]/5 dark:bg-primary/10'
+            : 'border-[#E6D8D0] dark:border-border hover:border-[#B66F72]/50 hover:bg-[#FBF7F3]/60 dark:hover:bg-muted/30 bg-white dark:bg-card'
+        }`}
+      >
+        <div className="relative aspect-square w-full overflow-hidden bg-[#FBF7F3] dark:bg-muted/40 border-b border-[#E6D8D0]/60 dark:border-border/60 p-2">
+          {group.imageUrl ? (
+            <ProductImage
+              src={group.imageUrl}
+              alt={group.name}
+              name={group.name}
+              size="sm"
+              className="w-full h-full"
+              imgClassName="object-contain group-hover:scale-105"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-[#D8C4BC]">
+              <Gem className="w-6 h-6" />
+            </div>
+          )}
+          {selectedCount > 0 && (
+            <div className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#B66F72] text-white text-[10px] font-bold flex items-center justify-center shadow-xs">
+              {selectedCount}
+            </div>
+          )}
+        </div>
+        <div className="p-1.5 sm:p-2 text-center">
+          <p className="text-[11px] sm:text-xs font-medium text-[#342824] dark:text-foreground leading-tight line-clamp-2 break-words">
+            {group.name}
+          </p>
+          <p className="text-[9px] sm:text-[10px] text-[#756861]/70 mt-0.5">
+            {group.options.length} option{group.options.length === 1 ? '' : 's'} · tap to choose
+          </p>
+        </div>
+      </button>
+    );
+  };
+
+  const renderMaterialBrowser = (field: CustomizationField, groups: MaterialGroup[]) => {
+    if (groups.length === 0) return null;
+    return (
+      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-2.5">
+        {groups.map((g) => renderMaterialCard(field, g))}
+      </div>
+    );
+  };
+
+  const renderBackToMaterials = (field: CustomizationField) => (
+    <button
+      type="button"
+      onClick={() => setOpenMaterialKey(null)}
+      className="text-xs font-medium text-[#B66F72] hover:text-[#A05A5D] inline-flex items-center gap-1"
+    >
+      ← Back to all materials
+    </button>
+  );
   const renderOptionCard = (
     field: CustomizationField,
     option: CustomizationOption,
@@ -112,15 +249,16 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
               : 'border-[#E6D8D0] dark:border-border hover:border-[#B66F72]/50 hover:bg-[#FBF7F3]/60 dark:hover:bg-muted/30 bg-white dark:bg-card'
           }`}
         >
-          {/* Option Image Container */}
-          <div className="relative aspect-square w-full overflow-hidden bg-[#FBF7F3] dark:bg-muted/40 border-b border-[#E6D8D0]/60 dark:border-border/60">
+          {/* Option Image Container — studio-linked options (charms/beads)
+              get padding + contain fit so product shots aren't cropped huge. */}
+          <div className={`relative aspect-square w-full overflow-hidden bg-[#FBF7F3] dark:bg-muted/40 border-b border-[#E6D8D0]/60 dark:border-border/60 ${option.materialId ? 'p-1.5 sm:p-2' : ''}`}>
             <ProductImage
               src={option.imageUrl}
               alt={option.label}
               name={option.label}
               size="sm"
               className="w-full h-full"
-              imgClassName="group-hover:scale-105"
+              imgClassName={option.materialId ? "group-hover:scale-105 object-contain" : "group-hover:scale-105"}
             />
             {isMultiQuantity ? (
               <div
@@ -269,7 +407,11 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
   const renderSelectField = (field: CustomizationField) => {
     const value = selections[field.key] as string | undefined;
     const displayName = normalizeFieldLabel(field.key, field.label);
-    const hasAnyImages = field.options?.some((o) => !!o.imageUrl);
+    const { groups, plain, openGroup } = materialView(field);
+    // Material drill-down open → show only that material's variants.
+    // Otherwise show material cards + any plain (unlinked) options.
+    const gridOptions = openGroup ? openGroup.options : plain;
+    const hasAnyImages = gridOptions.some((o) => !!o.imageUrl);
 
     return (
       <div key={field.key} className="space-y-3">
@@ -289,18 +431,23 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
           )}
         </div>
 
-        <div
-          className={`grid gap-2 sm:gap-2.5 ${
-            hasAnyImages
-              ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6'
-              : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
-          }`}
-        >
-          {field.options?.map((option) => {
-            const isSelected = value === option.value || value === option.label;
-            return renderOptionCard(field, option, isSelected, () => onChange(field.key, option.value));
-          })}
-        </div>
+        {openGroup && renderBackToMaterials(field)}
+        {!openGroup && renderMaterialBrowser(field, groups)}
+
+        {gridOptions.length > 0 && (
+          <div
+            className={`grid gap-2 sm:gap-2.5 ${
+              hasAnyImages
+                ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6'
+                : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
+            }`}
+          >
+            {gridOptions.map((option) => {
+              const isSelected = value === option.value || value === option.label;
+              return renderOptionCard(field, option, isSelected, () => onChange(field.key, option.value));
+            })}
+          </div>
+        )}
       </div>
     );
   };
@@ -309,7 +456,9 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
     const rawVal = selections[field.key];
     const values = Array.isArray(rawVal) ? (rawVal as string[]) : rawVal ? [String(rawVal)] : [];
     const displayName = normalizeFieldLabel(field.key, field.label);
-    const hasAnyImages = field.options?.some((o) => !!o.imageUrl);
+    const { groups, plain, openGroup } = materialView(field);
+    const gridOptions = openGroup ? openGroup.options : plain;
+    const hasAnyImages = gridOptions.some((o) => !!o.imageUrl);
 
     // Instant validation: maximum charms allowed
     const effectiveMaxCharms = maxCharms ?? (field as any).max ?? 3;
@@ -345,14 +494,18 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
           </div>
         )}
 
-        <div
-          className={`grid gap-2 sm:gap-2.5 ${
-            hasAnyImages
-              ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6'
-              : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
-          }`}
-        >
-          {field.options?.map((option) => {
+        {openGroup && renderBackToMaterials(field)}
+        {!openGroup && renderMaterialBrowser(field, groups)}
+
+        {gridOptions.length > 0 && (
+          <div
+            className={`grid gap-2 sm:gap-2.5 ${
+              hasAnyImages
+                ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6'
+                : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
+            }`}
+          >
+          {gridOptions.map((option) => {
             const count = values.filter((v) => v === option.value || v === option.label).length;
             const isSelected = count > 0;
 
@@ -436,7 +589,8 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
               remainingStock
             );
           })}
-        </div>
+          </div>
+        )}
       </div>
     );
   };
