@@ -202,8 +202,10 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     // extreme bead counts can't produce absurd sizes.
     // Cap the growth factor so a bracelet with only a few beads doesn't
     // render comically large spheres — bead size stays proportional to mm.
+    // The cap is generous enough that a normal 18–30 bead strand always
+    // reaches the fill factor, so beads touch with no gaps.
     const maxSlot = Math.max(...slotRadii, 1);
-    const fCap = Math.min(5, 17 / maxSlot);
+    const fCap = Math.min(6, 26 / maxSlot);
     let f = 1;
     {
       let neededLen = 0;
@@ -239,15 +241,15 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     const stepRad = (i: number) =>
       2 * Math.asin(Math.min(1, (radii[i] + radii[(i + 1) % n]) / (2 * WIRE_RADIUS)));
     const totalStep = stepSum(radii);
-    // If the scale clamp prevented an exact fit, closed loops stretch
-    // positions to still cover the band; open arcs centre the bead run.
-    const posScale = isClosedLoop && totalStep > 0 ? spanRad / totalStep : 1;
+    // Beads always touch: positions are cumulative chord steps. Any leftover
+    // arc is centred (open arc) or left as a single seam gap (closed loop) —
+    // never stretched between beads.
     const leftover = Math.max(0, spanRad - totalStep);
     const offsetRad = isClosedLoop ? 0 : leftover / 2;
 
     let cursor = offsetRad;
     for (let i = 0; i < n; i++) {
-      const theta = startRad + cursor * posScale;
+      const theta = startRad + cursor;
       const sweepDeg = (theta * 180) / Math.PI;
       positions.push({
         index: i,

@@ -25,7 +25,7 @@ import {
   type CustomerCharmSelection,
 } from "@/components/studio-v2/CircularWireCanvas";
 import { getVariantColorHex } from "@/lib/studio-v2/customerMaterials";
-import { ArrowLeft, Check, ChevronDown, Gem, Loader2, Plus, RotateCcw, ShoppingBag, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Gem, Loader2, Plus, RotateCcw, Ruler, ShoppingBag, Sparkles, X } from "lucide-react";
 
 interface SlotSelection {
   materialId: string;
@@ -204,6 +204,9 @@ export default function StudioDesignCustomize() {
   const [zoomLevel, setZoomLevel] = useState(1);
   const [placements, setPlacements] = useState<BeadPlacement[]>([]);
   const [charmPlacements, setCharmPlacements] = useState<CharmPlacement[]>([]);
+  // Customer wrist size (mm) — drives the recommended bead count and the
+  // fit hint. Persisted with the draft like the rest of the design.
+  const [wristMm, setWristMm] = useState(160);
   const [selectedBeadId, setSelectedBeadId] = useState<string | null>(null);
   // Material-type group key of the charm tapped on the canvas — drives the
   // same on-canvas detail card beads use.
@@ -382,8 +385,11 @@ export default function StudioDesignCustomize() {
 
     for (const { slot, groups } of groupedSlots) {
       for (const group of groups) {
-        // Bead/spacer materials are customized per-placement, not per-group.
-        if (isBeadKind(typeKeyOfMaterial(group.materials[0]))) continue;
+        // Bead/spacer materials are customized per-placement, and charm
+        // materials per optional charm placement — neither uses group
+        // selections.
+        const gk = typeKeyOfMaterial(group.materials[0]);
+        if (isBeadKind(gk) || isCharmKind(gk)) continue;
         const key = groupKey(slot.constructionMethodId, group.materials[0]);
         const sel = selections[key];
         if (!sel) continue;
@@ -636,14 +642,27 @@ export default function StudioDesignCustomize() {
   const recipeTotals = useMemo(() => {
     let beads = 0;
     let charms = 0;
+    // Optional add-on charms are priced as customization components too —
+    // skip them here (they're counted via charmPlacements.length) so the
+    // bracelet-wide charm cap isn't double-counted.
+    const optRemaining = new Map<string, number>();
+    for (const cp of charmPlacements) {
+      const sig = `${cp.methodId}|${cp.materialId}|${cp.variantId ?? "ANY"}`;
+      optRemaining.set(sig, (optRemaining.get(sig) ?? 0) + 1);
+    }
     for (const v of componentVisuals) {
       if (isBeadKind(v.typeKey) && v.source === "base_recipe")
         beads += Math.min(v.quantity, 40);
-      else if (isCharmKind(v.typeKey)) charms += Math.min(v.quantity, 3);
+      else if (isCharmKind(v.typeKey)) {
+        const sig = `${v.constructionMethodId}|${v.materialId}|${v.variantId ?? "ANY"}`;
+        const skip = Math.min(v.quantity, optRemaining.get(sig) ?? 0);
+        optRemaining.set(sig, (optRemaining.get(sig) ?? 0) - skip);
+        charms += Math.min(Math.max(0, v.quantity - skip), 3);
+      }
     }
     return { beads, charms };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [componentVisuals]);
+  }, [componentVisuals, charmPlacements]);
 
   const totalBeads = recipeTotals.beads + placements.length;
   // Recipe charms already occupy slots in the bracelet-wide charm cap.
@@ -727,6 +746,8 @@ export default function StudioDesignCustomize() {
         if (dPlacements.length > 0 || dCharms.length > 0 || Object.keys(dSelections).length > 0) {
           setPlacements(dPlacements);
           setCharmPlacements(dCharms);
+          if (typeof draft.wristMm === "number" && draft.wristMm >= 100 && draft.wristMm <= 260)
+            setWristMm(draft.wristMm);
           setSelections(dSelections);
           setSelectedBeadId(null);
           setDirty(true);
@@ -762,11 +783,11 @@ export default function StudioDesignCustomize() {
     try {
       localStorage.setItem(
         draftKey(),
-        JSON.stringify({ placements, charmPlacements, selections, savedAt: Date.now() })
+        JSON.stringify({ placements, charmPlacements, selections, wristMm, savedAt: Date.now() })
       );
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placements, charmPlacements, selections, dirty, designId, options]);
+  }, [placements, charmPlacements, selections, wristMm, dirty, designId, options]);
 
   // Tap anywhere outside the on-canvas variant card (options panel, empty
   // canvas, page background) dismisses it — interactive canvas elements
@@ -1285,6 +1306,110 @@ export default function StudioDesignCustomize() {
   const charmCountFor = (materialId: string) =>
     charmPlacements.filter((cp) => cp.materialId === materialId).length;
 
+  // Remove every optional charm matching a material + variant signature —
+  // powers the × on each variant chip in the design options.
+  const removeCharmMatching = (
+    materialId: string,
+    variantId: string | null,
+    assortment: boolean
+  ) => {
+    setDirty(true);
+    setCharmPlacements((prev) =>
+      prev.filter(
+        (cp) =>
+          !(
+            cp.materialId === materialId &&
+            cp.assortment === assortment &&
+            (cp.variantId ?? null) === variantId
+          )
+      )
+    );
+  };
+
+  // ---- Wrist-size fit: recommended bead count ----
+  // Estimated strand length ≈ bead count × average bead diameter (mm).
+  // Target = wrist + a small ease allowance for the closure. The result is
+  // clamped to the admin-configured min/max strand limits.
+  const recommendedBeads = useMemo(() => {
+    if (!options) return null;
+    let sum = 0;
+    let count = 0;
+    for (const p of placements) {
+      const pv = placementVisual(p);
+      const m = (pv.sizeLabel ?? "").match(/(\d+(?:\.\d+)?)\s*mm/i);
+      sum += m ? parseFloat(m[1]) : 8;
+      count++;
+    }
+    const avgMm = count > 0 ? sum / count : 8;
+    const targetMm = wristMm + 15;
+    return Math.max(BEAD_MIN, Math.min(BEAD_MAX, Math.round(targetMm / avgMm)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wristMm, placements, options, BEAD_MIN, BEAD_MAX]);
+
+  // One-tap "fit to wrist": grow or shrink the customer bead strand to the
+  // recommended count. Added beads reuse the most-used placed material;
+  // removals come off the end of the strand (recipe beads never move).
+  const applyRecommendedBeads = () => {
+    const target = recommendedBeads;
+    if (target == null) return;
+    const current = totalBeads;
+    const diff = target - current;
+    if (diff === 0) return;
+    setDirty(true);
+    if (diff > 0) {
+      const freq = new Map<string, { n: number; methodId: string }>();
+      for (const p of placements) {
+        const cur = freq.get(p.materialId);
+        if (cur) cur.n += 1;
+        else freq.set(p.materialId, { n: 1, methodId: p.methodId });
+      }
+      let mat: StudioCustomizationMaterial | undefined;
+      let methodId = "";
+      let best = -1;
+      for (const [mid, f] of freq) {
+        const m = materialById.get(mid);
+        if (m && f.n > best) {
+          best = f.n;
+          mat = m;
+          methodId = f.methodId;
+        }
+      }
+      if (!mat) {
+        for (const { slot, groups } of groupedSlots) {
+          for (const g of groups) {
+            const m = g.materials.find((x) => isBeadKind(typeKeyOfMaterial(x)));
+            if (m) {
+              mat = m;
+              methodId = slot.constructionMethodId;
+              break;
+            }
+          }
+          if (mat) break;
+        }
+      }
+      if (!mat || !methodId) return;
+      const assortment =
+        mat.selectionPolicy === "seller_random" || mat.variants.length > 1;
+      const variantId = assortment ? null : (mat.variants[0]?.id ?? null);
+      const add = Math.min(diff, BEAD_MAX - current, 72 - placements.length);
+      if (add <= 0) return;
+      setPlacements((prev) => [
+        ...prev,
+        ...Array.from({ length: add }, () => ({
+          id: `bp-${beadSeqRef.current++}`,
+          methodId,
+          materialId: mat!.materialId,
+          variantId,
+          assortment,
+        })),
+      ]);
+    } else {
+      const removeCount = Math.min(-diff, placements.length);
+      if (removeCount <= 0) return;
+      setPlacements((prev) => prev.slice(0, Math.max(0, prev.length - removeCount)));
+    }
+  };
+
   // Human label for a selection's variant ("Blue", "Any variant", ...).
   const variantLabelOf = (
     mat: StudioCustomizationMaterial | undefined,
@@ -1558,7 +1683,7 @@ export default function StudioDesignCustomize() {
                 <button
                   type="button"
                   onClick={resetToBase}
-                  className="absolute top-2 right-2 z-20 inline-flex items-center gap-1.5 rounded-full bg-white/90 dark:bg-card/90 border border-[#E6D8D0] dark:border-border px-3 py-1.5 text-[11px] font-medium text-[#756861] dark:text-muted-foreground hover:text-[#B66F72] hover:border-[#B66F72]/50 shadow-sm transition-colors"
+                  className="absolute top-2 left-2 z-20 inline-flex items-center gap-1.5 rounded-full bg-white/90 dark:bg-card/90 border border-[#E6D8D0] dark:border-border px-3 py-1.5 text-[11px] font-medium text-[#756861] dark:text-muted-foreground hover:text-[#B66F72] hover:border-[#B66F72]/50 shadow-sm transition-colors"
                   title="Remove all customizations and return to the base design"
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> Reset to base
@@ -1889,6 +2014,51 @@ export default function StudioDesignCustomize() {
                 </Badge>
               )}
             </div>
+            {/* Wrist size — adjustable fit target. Drives the recommended
+                bead count; one tap resizes the strand to match. */}
+            <div className="mt-4 rounded-xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card px-3 py-2.5">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-xs font-medium text-[#3E2F2A] dark:text-foreground inline-flex items-center gap-1.5">
+                  <Ruler className="w-3.5 h-3.5 text-[#B66F72]" /> Wrist size
+                </span>
+                <span className="text-xs font-semibold text-[#B66F72]">
+                  {wristMm} mm ({(wristMm / 10).toFixed(1)} cm)
+                </span>
+              </div>
+              <input
+                type="range"
+                min={130}
+                max={220}
+                step={5}
+                value={wristMm}
+                onChange={(e) => setWristMm(Number(e.target.value))}
+                className="w-full h-2 rounded-full appearance-none cursor-pointer accent-[#B66F72]"
+                aria-label="Wrist size in millimetres"
+              />
+              <div className="flex justify-between text-[10px] text-[#756861]/70">
+                <span>130 mm</span>
+                <span>220 mm</span>
+              </div>
+              {recommendedBeads != null && (
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#F1E6DF] dark:border-border pt-2">
+                  <span className="text-[11px] text-[#756861] dark:text-muted-foreground">
+                    {totalBeads === recommendedBeads
+                      ? `Fits your wrist — ~${recommendedBeads} beads recommended`
+                      : `~${recommendedBeads} beads recommended for this wrist`}
+                  </span>
+                  {totalBeads !== recommendedBeads && (
+                    <button
+                      type="button"
+                      onClick={applyRecommendedBeads}
+                      className="text-[11px] font-medium text-[#B66F72] hover:text-[#A05A5D] shrink-0 inline-flex items-center gap-1"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      {recommendedBeads > totalBeads ? "Add" : "Remove"} to fit
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
             <p className="text-xs text-[#756861]/70 dark:text-muted-foreground mt-4">
               The base design and construction are fixed by our studio artisans.
               Choose from the permitted materials below to personalize your piece.
@@ -2183,6 +2353,150 @@ export default function StudioDesignCustomize() {
                               {group.materials.map((mat) => {
                                 const mKey = matKey(slot.constructionMethodId, mat.materialId);
                                 const open = !!expandedMats[mKey];
+                                // Charm materials are add-on placements (like
+                                // beads): each variant chip click adds one
+                                // charm that hangs between beads with its own
+                                // jump ring — no group selection, no fixed
+                                // position.
+                                if (isCharmKind(typeKeyOfMaterial(mat))) {
+                                  const cCount = charmCountFor(mat.materialId);
+                                  const atCap = charmPlacements.length >= optionalCharmSlots;
+                                  const capHint = `Maximum ${CHARM_MAX_TOTAL} charms on this design`;
+                                  return (
+                                    <div
+                                      key={mat.materialId}
+                                      className={`rounded-xl border overflow-hidden transition-all ${
+                                        cCount > 0
+                                          ? "border-[#B66F72] bg-[#B66F72]/5 ring-1 ring-[#B66F72]"
+                                          : "border-[#E6D8D0] dark:border-border bg-white dark:bg-card"
+                                      }`}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleMatExpanded(slot.constructionMethodId, mat.materialId)}
+                                        className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-[#F6EFEA]/60 transition-colors"
+                                      >
+                                        <span className="flex items-center gap-2.5 min-w-0">
+                                          <MaterialThumb mat={mat} className="w-9 h-9 rounded-lg" />
+                                          <span className="min-w-0">
+                                            <span className="text-sm font-medium text-[#3E2F2A] dark:text-foreground truncate block">
+                                              {mat.materialName}
+                                            </span>
+                                            <span className="text-[10px] text-[#756861] dark:text-muted-foreground">
+                                              {inr(mat.baseSellingRate)} / charm
+                                              {cCount > 0 && (
+                                                <span className="block text-[#B66F72]">
+                                                  ×{cCount} added — hangs between beads, drag on the bracelet to move
+                                                </span>
+                                              )}
+                                            </span>
+                                          </span>
+                                        </span>
+                                        <span className="flex items-center gap-1.5 shrink-0">
+                                          {cCount > 0 && <Check className="w-4 h-4 text-[#B66F72]" />}
+                                          <ChevronDown className={`w-4 h-4 text-[#756861] transition-transform ${open ? "rotate-180" : ""}`} />
+                                        </span>
+                                      </button>
+                                      {open && (
+                                        <div className="px-3 pb-3 pt-2 border-t border-[#F1E6DF] dark:border-border">
+                                          {mat.selectionPolicy === "seller_random" ? (
+                                            <div className="flex items-center justify-between gap-2">
+                                              <p className="text-[11px] text-[#756861] dark:text-muted-foreground">
+                                                Variant chosen by our team when your piece is crafted.
+                                              </p>
+                                              <span className="flex items-center gap-1.5 shrink-0">
+                                                {cCount > 0 && (
+                                                  <>
+                                                    <span className="text-[10px] text-[#756861]">×{cCount}</span>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => removeCharmMatching(mat.materialId, null, true)}
+                                                      className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[#B66F72] hover:bg-[#B66F72]/15"
+                                                      aria-label="Remove added charms"
+                                                    >
+                                                      <X className="w-3 h-3" />
+                                                    </button>
+                                                  </>
+                                                )}
+                                                <Button
+                                                  variant="outline" size="sm" className="h-7 px-2 text-xs shrink-0"
+                                                  disabled={atCap}
+                                                  title={atCap ? capHint : undefined}
+                                                  onClick={() => addCharm(mat, slot.constructionMethodId, ASSORTMENT)}
+                                                >
+                                                  <Plus className="w-3.5 h-3.5 mr-1" /> Add charm
+                                                </Button>
+                                              </span>
+                                            </div>
+                                          ) : mat.variants.length === 0 ? (
+                                            <div className="flex items-center justify-between gap-2">
+                                              <p className="text-[11px] text-[#756861] dark:text-muted-foreground">No variants available.</p>
+                                              <Button
+                                                variant="outline" size="sm" className="h-7 px-2 text-xs shrink-0"
+                                                disabled={atCap}
+                                                title={atCap ? capHint : undefined}
+                                                onClick={() => addCharm(mat, slot.constructionMethodId)}
+                                              >
+                                                <Plus className="w-3.5 h-3.5 mr-1" /> Add charm
+                                              </Button>
+                                            </div>
+                                          ) : (
+                                            <div className="flex flex-wrap gap-1.5">
+                                              {mat.variants.length > 1 && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => addCharm(mat, slot.constructionMethodId, ASSORTMENT)}
+                                                  className="px-2.5 py-1 rounded-lg text-[11px] border border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC] inline-flex items-center gap-1"
+                                                >
+                                                  Any variant
+                                                  {charmPlacements.filter((cp) => cp.materialId === mat.materialId && cp.assortment).length > 0 && (
+                                                    <span className="text-[#B66F72]">
+                                                      ×{charmPlacements.filter((cp) => cp.materialId === mat.materialId && cp.assortment).length}
+                                                    </span>
+                                                  )}
+                                                </button>
+                                              )}
+                                              {mat.variants.map((v) => {
+                                                const vCount = charmPlacements.filter(
+                                                  (cp) => cp.materialId === mat.materialId && !cp.assortment && cp.variantId === v.id
+                                                ).length;
+                                                return (
+                                                  <span key={v.id} className="inline-flex items-center">
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => addCharm(mat, slot.constructionMethodId, v.id)}
+                                                      title={variantAttrs(v)}
+                                                      className="px-2.5 py-1 rounded-lg text-[11px] border border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#B66F72] hover:text-[#B66F72] inline-flex items-center gap-1.5 rounded-r-none"
+                                                    >
+                                                      <VariantDot variant={v} />
+                                                      {v.variantName || v.variantSku || "Variant"}
+                                                      {vCount > 0 && (
+                                                        <span className="text-[#B66F72]">×{vCount}</span>
+                                                      )}
+                                                    </button>
+                                                    {vCount > 0 && (
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => removeCharmMatching(mat.materialId, v.id, false)}
+                                                        className="px-1 py-1 rounded-r-lg border border-l-0 border-[#E6D8D0] dark:border-border text-[#B66F72] hover:bg-[#B66F72]/15"
+                                                        aria-label={`Remove ${v.variantName ?? "variant"} charms`}
+                                                      >
+                                                        <X className="w-3 h-3" />
+                                                      </button>
+                                                    )}
+                                                  </span>
+                                                );
+                                              })}
+                                            </div>
+                                          )}
+                                          {atCap && cCount === 0 && (
+                                            <p className="text-[10px] text-[#756861]/70 mt-1.5">{capHint}</p>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                }
                                 const active = sel?.materialId === mat.materialId;
                                 return (
                                   <div
@@ -2302,24 +2616,6 @@ export default function StudioDesignCustomize() {
                                               );
                                             })}
                                             </div>
-                                          </div>
-                                        )}
-                                        {isCharmKind(typeKeyOfMaterial(mat)) && (
-                                          <div className="mt-2 pt-2 border-t border-[#F1E6DF] dark:border-border flex items-center justify-between gap-2">
-                                            <span className="text-[10px] text-[#756861] dark:text-muted-foreground">
-                                              {charmCountFor(mat.materialId) > 0
-                                                ? `×${charmCountFor(mat.materialId)} optional charm${charmCountFor(mat.materialId) === 1 ? "" : "s"} added — hangs between beads, drag on the bracelet to move`
-                                                : "Optional — add as an extra charm between beads (each comes with its own jump ring)"}
-                                            </span>
-                                            <Button
-                                              variant="outline"
-                                              size="sm"
-                                              className="h-7 px-2 text-xs shrink-0"
-                                              disabled={charmPlacements.length >= optionalCharmSlots}
-                                              onClick={() => addCharm(mat, slot.constructionMethodId)}
-                                            >
-                                              <Plus className="w-3.5 h-3.5 mr-1" /> Add charm
-                                            </Button>
                                           </div>
                                         )}
                                       </div>
