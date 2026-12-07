@@ -647,7 +647,7 @@ export default function ProductDetail() {
           keywords="jewelry, boutique, renu's collections"
           canonicalUrl={`https://renucollections.com/product/${productId}`}
         />
-        <main className="flex-grow container mx-auto px-4 py-8 pt-20 flex flex-col items-center justify-center text-center">
+        <main className="flex-grow container mx-auto px-4 py-8 pt-24 flex flex-col items-center justify-center text-center">
           <div className="w-12 h-12 rounded-full border-2 border-primary/20 border-t-primary animate-spin mb-4" />
           <h1 className="text-2xl font-playfair font-bold text-foreground mb-2">Loading Piece...</h1>
           <p className="text-muted-foreground text-sm">Retrieving bespoke craftsmanship details.</p>
@@ -665,7 +665,7 @@ export default function ProductDetail() {
           description="The requested jewellery piece could not be found."
           canonicalUrl={`https://renucollections.com/product/${productId}`}
         />
-        <main className="flex-grow container mx-auto px-4 py-8 pt-20 flex flex-col items-center justify-center text-center">
+        <main className="flex-grow container mx-auto px-4 py-8 pt-24 flex flex-col items-center justify-center text-center">
           <div className="p-8 bg-card border border-border/70 rounded-2xl max-w-md w-full shadow-sm">
             <PackageX className="h-12 w-12 text-destructive mx-auto mb-3" />
             <h1 className="text-2xl font-playfair font-bold text-foreground mb-2">
@@ -719,7 +719,7 @@ export default function ProductDetail() {
         canonicalUrl={`https://renucollections.com/product/${productId}`}
       />
 
-      <main className="flex-grow container mx-auto px-4 py-8 pt-20">
+      <main className="flex-grow container mx-auto px-4 py-8 pt-24">
         {/* Hierarchical Breadcrumbs */}
         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground mb-6 overflow-x-auto py-1">
           <button

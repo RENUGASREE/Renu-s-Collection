@@ -1719,7 +1719,25 @@ export default function StudioDesignCustomize() {
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
           {/* Left: preview + info */}
           <div className="lg:col-span-2">
-            <div className="aspect-square rounded-2xl overflow-hidden bg-[#F6EFEA] border border-[#E6D8D0] dark:border-border relative">
+            <h1 className="font-serif text-2xl text-[#3E2F2A] dark:text-foreground">
+              {detail.design.designName}
+            </h1>
+            {detail.design.description && (
+              <p className="text-sm text-[#756861] dark:text-muted-foreground mt-2">
+                {detail.design.description}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Badge variant="secondary" className="bg-[#B66F72]/10 text-[#B66F72] border-0">
+                {detail.components.length} fixed components
+              </Badge>
+              {options.slots.length > 0 && (
+                <Badge variant="secondary" className="bg-[#F1E6DF] text-[#756861] border-0">
+                  {options.slots.length} customization options
+                </Badge>
+              )}
+            </div>
+            <div className="aspect-square rounded-2xl overflow-hidden bg-[#F6EFEA] border border-[#E6D8D0] dark:border-border relative mt-4">
               {!dirty && preview?.storageUrl ? (
                 <img
                   src={getAssetUrl(preview.storageUrl)}
@@ -2091,24 +2109,6 @@ export default function StudioDesignCustomize() {
               </div>
             )}
 
-            <h1 className="font-serif text-2xl text-[#3E2F2A] dark:text-foreground mt-5">
-              {detail.design.designName}
-            </h1>
-            {detail.design.description && (
-              <p className="text-sm text-[#756861] dark:text-muted-foreground mt-2">
-                {detail.design.description}
-              </p>
-            )}
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Badge variant="secondary" className="bg-[#B66F72]/10 text-[#B66F72] border-0">
-                {detail.components.length} fixed components
-              </Badge>
-              {options.slots.length > 0 && (
-                <Badge variant="secondary" className="bg-[#F1E6DF] text-[#756861] border-0">
-                  {options.slots.length} customization options
-                </Badge>
-              )}
-            </div>
             {/* Wrist size — adjustable fit target. Drives the recommended
                 bead count; one tap resizes the strand to match. */}
             <div className="mt-4 rounded-xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card px-3 py-2.5">
