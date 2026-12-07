@@ -2164,7 +2164,7 @@ export default function StudioDesignCustomize() {
               preview and options move together. */}
           <div className="lg:col-span-3 space-y-6">
             {options.slots.length > 0 && (
-              <div className="flex items-center gap-1.5 rounded-xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card p-1.5">
+              <div className="inline-flex items-center gap-0.5 rounded-lg border border-[#E6D8D0] dark:border-border bg-white/70 dark:bg-card/60 p-0.5">
                 {(
                   [
                     ["all", "All"],
@@ -2177,7 +2177,7 @@ export default function StudioDesignCustomize() {
                     type="button"
                     onClick={() => setMatFilter(key)}
                     className={cn(
-                      "flex-1 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
+                      "rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors",
                       matFilter === key
                         ? "bg-[#B66F72] text-white"
                         : "text-[#756861] dark:text-muted-foreground hover:bg-[#F1E6DF] dark:hover:bg-muted"
