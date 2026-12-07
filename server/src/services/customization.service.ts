@@ -146,13 +146,22 @@ export async function resolveProductCustomization(
     ? await categoryRepo.findById(product.categoryId, client)
     : null;
 
-  // Use category customization fields directly
+  // Category customization fields, merged with the parent category's fields
+  // so options configured on a main category (e.g. "Bracelet") apply to all
+  // subcategories. A child's own field with the same key/label overrides the
+  // parent's; unmatched parent fields are inherited.
   const categoryFields: ICustomizationField[] = category?.customizationFields || [];
+  let parentFields: ICustomizationField[] = [];
+  if (category?.parentId) {
+    const parent = await categoryRepo.findById(category.parentId, client);
+    parentFields = parent?.customizationFields || [];
+  }
+  const fields = mergeCustomizationFields(parentFields, categoryFields);
 
   return {
     product,
     category,
-    fields: categoryFields,
+    fields,
     previewLayers: [],
     config: null,
   };
