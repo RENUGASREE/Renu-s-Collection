@@ -210,13 +210,19 @@ export async function updateCategory(
         );
       }
 
-      // Synchronize CustomizationConfig in PostgreSQL
-      const configCheck = await client.query<{ id: string }>(
-        "SELECT id FROM customization_configs WHERE category_id = $1 LIMIT 1;",
-        [id]
+      // Synchronize CustomizationConfig in PostgreSQL — legacy table from the
+      // old Supabase schema; absent on current databases, so skip when missing.
+      const configTable = await client.query<{ reg: string | null }>(
+        "SELECT to_regclass('customization_configs') AS reg;"
       );
+      const configCheck = configTable.rows[0]?.reg
+        ? await client.query<{ id: string }>(
+            "SELECT id FROM customization_configs WHERE category_id = $1 LIMIT 1;",
+            [id]
+          )
+        : { rowCount: 0, rows: [] as { id: string }[] };
 
-      if (configCheck.rowCount && configCheck.rowCount > 0) {
+      if (configTable.rows[0]?.reg && configCheck.rowCount && configCheck.rowCount > 0) {
         await client.query(
           `UPDATE customization_configs
            SET name = $1,
@@ -233,7 +239,7 @@ export async function updateCategory(
             id,
           ]
         );
-      } else {
+      } else if (configTable.rows[0]?.reg) {
         await client.query(
           `INSERT INTO customization_configs (
              name, product_type, category_id, fields, is_active
