@@ -420,7 +420,7 @@ function FieldForm({
     let isMounted = true;
     async function loadCharms() {
       try {
-        const res = await apiRequest('GET', '/api/v1/studio/admin/materials?includeVariants=true&typeCode=charm');
+        const res = await apiRequest('GET', '/api/v1/admin/studio/materials?includeVariants=true&typeCode=charm');
         const json = await res.json();
         if (isMounted && json.data) {
           setSharedCharms(json.data);
