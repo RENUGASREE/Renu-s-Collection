@@ -55,9 +55,10 @@ export function mapRowToPricingRule(row: IStudioV2PricingRuleDbRow): IStudioV2Pr
 // ---------------------------------------------------------------------------
 // Condition value normalization (migration 028)
 // ---------------------------------------------------------------------------
-// `condition_value` JSONB is mirrored into typed columns
-// (condition_min / condition_key / condition_operand). Reads prefer the
-// columns and fall back to the JSONB; writes update both.
+// `condition_value` JSONB was migrated into typed columns
+// (condition_min / condition_key / condition_operand) on
+// `studio_pricing_rule_conditions` (migration 028), which are now the single
+// source of truth for pricing rule conditions.
 
 const PRICING_CONDITION_EXTRA_COLUMNS = `condition_min, condition_key, condition_operand`;
 
@@ -92,7 +93,7 @@ function buildConditionValue(row: IStudioV2PricingRuleConditionDbRow): any {
     row.condition_min !== undefined && row.condition_min !== null ||
     (row.condition_key !== undefined && row.condition_key !== null && row.condition_key !== "") ||
     (row.condition_operand !== undefined && row.condition_operand !== null && row.condition_operand !== "");
-  if (!hasAny) return row.condition_value ?? {};
+  if (!hasAny) return {};
 
   const out: any = {};
   if (row.condition_min !== null && row.condition_min !== undefined) {
@@ -327,7 +328,7 @@ export class PostgresStudioPricingRepository {
 
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2PricingRuleConditionDbRow>(
-      `SELECT id, pricing_rule_id, material_id, condition_type, condition_value, ${PRICING_CONDITION_EXTRA_COLUMNS}, created_at, updated_at
+      `SELECT id, pricing_rule_id, material_id, condition_type, ${PRICING_CONDITION_EXTRA_COLUMNS}, created_at, updated_at
        FROM studio_pricing_rule_conditions
        WHERE pricing_rule_id = $1
        ORDER BY created_at ASC;`,
@@ -346,16 +347,15 @@ export class PostgresStudioPricingRepository {
 
     const result = await executor.query<IStudioV2PricingRuleConditionDbRow>(
       `INSERT INTO studio_pricing_rule_conditions (
-         pricing_rule_id, material_id, condition_type, condition_value, condition_min, condition_key, condition_operand, created_at, updated_at
+         pricing_rule_id, material_id, condition_type, condition_min, condition_key, condition_operand, created_at, updated_at
        ) VALUES (
-         $1, $2, $3, $4, $5, $6, $7, NOW(), NOW()
+         $1, $2, $3, $4, $5, $6, NOW(), NOW()
        )
-       RETURNING id, pricing_rule_id, material_id, condition_type, condition_value, ${PRICING_CONDITION_EXTRA_COLUMNS}, created_at, updated_at;`,
+       RETURNING id, pricing_rule_id, material_id, condition_type, ${PRICING_CONDITION_EXTRA_COLUMNS}, created_at, updated_at;`,
       [
         data.pricingRuleId,
         data.materialId,
         data.conditionType,
-        data.conditionValue,
         condCols.condition_min,
         condCols.condition_key,
         condCols.condition_operand,

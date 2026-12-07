@@ -32,14 +32,14 @@ import { PostgresDatabase } from "../db/postgres.js";
 import { isValidEntityId } from "../utils/helpers.js";
 
 const BASE_DESIGN_COLUMNS =
-  "id, design_code, design_name, description, additional_base_charge, base_price_override, base_charge, assembly_config, layout_type, metal_finish, closure_config, assembly_structure, is_active, created_at, updated_at";
+  "id, design_code, design_name, description, additional_base_charge, base_price_override, base_charge, layout_type, metal_finish, closure_config, assembly_structure, is_active, created_at, updated_at";
 
 // ---------------------------------------------------------------------------
 // Assembly config normalization (migration 028)
 // ---------------------------------------------------------------------------
 // Scalar fields live in typed columns; the node/edge graph stays in the
-// `assembly_structure` JSONB column. Reads merge columns + structure with the
-// legacy `assembly_config` JSONB as fallback; writes update both.
+// `assembly_structure` JSONB column (migration 028), which is now the single
+// source of truth for base design assembly settings.
 
 function assemblyConfigToColumns(cfg: any): {
   layout_type: any;
@@ -57,19 +57,16 @@ function assemblyConfigToColumns(cfg: any): {
 }
 
 function buildBaseDesignAssemblyConfig(row: IStudioV2BaseDesignDbRow): Record<string, any> | null {
-  const legacy = (row.assembly_config as Record<string, any> | null) ?? null;
   const hasAny =
     row.layout_type != null || row.metal_finish != null || row.closure_config != null ||
     row.assembly_structure != null;
-  if (!hasAny) return legacy;
+  if (!hasAny) return null;
 
-  const leg = legacy ?? {};
-  const structure = row.assembly_structure ?? leg.assemblyStructure ?? null;
   return {
-    layoutType: row.layout_type ?? leg.layoutType ?? null,
-    metalFinish: row.metal_finish ?? leg.metalFinish ?? null,
-    closureConfig: row.closure_config ?? leg.closureConfig ?? null,
-    assemblyStructure: structure,
+    layoutType: row.layout_type ?? null,
+    metalFinish: row.metal_finish ?? null,
+    closureConfig: row.closure_config ?? null,
+    assemblyStructure: row.assembly_structure ?? null,
   };
 }
 
@@ -217,9 +214,9 @@ export class PostgresStudioBaseDesignsRepository {
 
     const result = await executor.query<IStudioV2BaseDesignDbRow>(
       `INSERT INTO studio_base_designs (
-         design_code, design_name, description, additional_base_charge, base_price_override, base_charge, assembly_config, layout_type, metal_finish, closure_config, assembly_structure, is_active, created_at, updated_at
+         design_code, design_name, description, additional_base_charge, base_price_override, base_charge, layout_type, metal_finish, closure_config, assembly_structure, is_active, created_at, updated_at
        ) VALUES (
-         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW()
+         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW()
        )
        RETURNING ${BASE_DESIGN_COLUMNS};`,
       [
@@ -229,7 +226,6 @@ export class PostgresStudioBaseDesignsRepository {
         data.additionalBaseCharge,
         data.basePriceOverride,
         data.baseCharge ?? null,
-        data.assemblyConfig ?? null,
         cfgCols.layout_type,
         cfgCols.metal_finish,
         cfgCols.closure_config,
@@ -260,7 +256,6 @@ export class PostgresStudioBaseDesignsRepository {
       additionalBaseCharge: "additional_base_charge",
       basePriceOverride: "base_price_override",
       baseCharge: "base_charge",
-      assemblyConfig: "assembly_config",
       isActive: "is_active",
     };
 
@@ -272,7 +267,7 @@ export class PostgresStudioBaseDesignsRepository {
       }
     }
 
-    // Mirror assemblyConfig JSONB into typed columns + structure (migration 028).
+    // Decompose assemblyConfig into typed columns + structure (migration 028).
     if ("assemblyConfig" in data) {
       const cfgCols = assemblyConfigToColumns(data.assemblyConfig);
       for (const [col, val] of Object.entries(cfgCols)) {

@@ -30,7 +30,8 @@ export interface CategoryDbRow {
   is_active: boolean;
   show_in_menu: boolean;
   sort_order: number;
-  customization_fields: any;
+  /** @deprecated Legacy JSONB column dropped by migration 029; kept optional for test fixtures. */
+  customization_fields?: any;
   seo_title: string | null;
   seo_description: string | null;
   created_at: Date | string;
@@ -120,19 +121,6 @@ export const ALLOWED_CATEGORY_UPDATE_COLUMNS: Readonly<Record<string, string>> =
  * Handles nullables, JSON parsing, and camelCase conversion.
  */
 export function mapRowToCategory(row: CategoryDbRow): CategoryRecord {
-  let customizationFields: any[] = [];
-  if (Array.isArray(row.customization_fields)) {
-    customizationFields = row.customization_fields;
-  } else if (typeof row.customization_fields === "string") {
-    try {
-      customizationFields = JSON.parse(row.customization_fields);
-    } catch {
-      customizationFields = [];
-    }
-  } else if (row.customization_fields && typeof row.customization_fields === "object") {
-    customizationFields = [row.customization_fields];
-  }
-
   return {
     id: row.id,
     _id: row.id,
@@ -145,7 +133,7 @@ export function mapRowToCategory(row: CategoryDbRow): CategoryRecord {
     isActive: Boolean(row.is_active),
     showInMenu: Boolean(row.show_in_menu),
     sortOrder: Number(row.sort_order ?? 0),
-    customizationFields,
+    customizationFields: [],
     seoTitle: row.seo_title ?? null,
     seoDescription: row.seo_description ?? null,
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
@@ -164,7 +152,6 @@ const CATEGORY_SELECT_FIELDS = `
   is_active,
   show_in_menu,
   sort_order,
-  customization_fields,
   seo_title,
   seo_description,
   created_at,
@@ -174,10 +161,9 @@ const CATEGORY_SELECT_FIELDS = `
 // ---------------------------------------------------------------------------
 // Customization fields normalization (migration 028)
 // ---------------------------------------------------------------------------
-// `categories.customization_fields` JSONB is mirrored into the relational
-// `customization_fields` / `customization_field_options` tables. Reads prefer
-// the relational tables and fall back to the JSONB column for any category
-// that has not been synced yet.
+// `categories.customization_fields` JSONB was migrated into the relational
+// `customization_fields` / `customization_field_options` tables, which are now
+// the single source of truth for category customization fields.
 
 interface CustomizationFieldOptionRow {
   id: string;
@@ -582,7 +568,6 @@ export class PostgresCategoryRepository {
     addField("is_active", data.isActive ?? true);
     addField("show_in_menu", data.showInMenu ?? true);
     addField("sort_order", data.sortOrder ?? 0);
-    addField("customization_fields", JSON.stringify(data.customizationFields ?? []));
     addField("seo_title", data.seoTitle ?? null);
     addField("seo_description", data.seoDescription ?? null);
 
@@ -646,9 +631,6 @@ export class PostgresCategoryRepository {
     if (data.isActive !== undefined) addSet("is_active", data.isActive);
     if (data.showInMenu !== undefined) addSet("show_in_menu", data.showInMenu);
     if (data.sortOrder !== undefined) addSet("sort_order", data.sortOrder);
-    if (data.customizationFields !== undefined) {
-      addSet("customization_fields", JSON.stringify(data.customizationFields));
-    }
     if (data.seoTitle !== undefined) addSet("seo_title", data.seoTitle);
     if (data.seoDescription !== undefined) addSet("seo_description", data.seoDescription);
 
@@ -707,8 +689,7 @@ export class PostgresCategoryRepository {
 
   /**
    * Overrides `customizationFields` on the given records with data from the
-   * relational customization tables when available (JSONB column is the
-   * fallback for unsynced categories).
+   * relational customization tables.
    */
   private async attachCustomizationFields(
     records: CategoryRecord[],

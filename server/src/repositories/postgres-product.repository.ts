@@ -345,7 +345,6 @@ const PRODUCT_SELECT_FIELDS = `
   material_info,
   care_instructions,
   additional_info,
-  media,
   colors,
   materials,
   tags,
@@ -923,7 +922,6 @@ export class PostgresProductRepository {
       addField("material_info", data.materialInfo ?? null);
       addField("care_instructions", data.careInstructions ?? null);
       addField("additional_info", data.additionalInfo ?? null);
-      addField("media", JSON.stringify(normalizedMedia));
       addField("colors", data.colors ?? []);
       addField("materials", data.materials ?? []);
       addField("tags", data.tags ?? []);
@@ -952,7 +950,9 @@ export class PostgresProductRepository {
         await this.syncProductMedia(row.id, normalizedMedia, execClient);
       }
 
-      return mapRowToProduct(row);
+      const record = mapRowToProduct(row);
+      await this.attachProductMedia([record], execClient);
+      return record;
     };
 
     if (client) {
@@ -1055,10 +1055,6 @@ export class PostgresProductRepository {
       if (data.materialInfo !== undefined) addSet("material_info", data.materialInfo);
       if (data.careInstructions !== undefined) addSet("care_instructions", data.careInstructions);
       if (data.additionalInfo !== undefined) addSet("additional_info", data.additionalInfo);
-      if (data.media !== undefined) {
-        const normalizedMedia = Array.isArray(data.media) ? data.media : [];
-        addSet("media", JSON.stringify(normalizedMedia));
-      }
       if (data.colors !== undefined) addSet("colors", data.colors);
       if (data.materials !== undefined) addSet("materials", data.materials);
       if (data.tags !== undefined) addSet("tags", data.tags);
@@ -1105,7 +1101,9 @@ export class PostgresProductRepository {
         await this.syncProductMedia(id, normalizedMedia, execClient);
       }
 
-      return mapRowToProduct(result.rows[0]);
+      const record = mapRowToProduct(result.rows[0]);
+      await this.attachProductMedia([record], execClient);
+      return record;
     };
 
     if (client) {
@@ -1148,7 +1146,9 @@ export class PostgresProductRepository {
     if (result.rowCount === 0 || !result.rows[0]) {
       return null;
     }
-    return mapRowToProduct(result.rows[0]);
+    const record = mapRowToProduct(result.rows[0]);
+    await this.attachProductMedia([record], db);
+    return record;
   }
 
   /**
@@ -1192,7 +1192,9 @@ export class PostgresProductRepository {
       if (result.rowCount === 0 || !result.rows[0]) {
         throw new AppError(`Product not found (ID: ${id})`, 404);
       }
-      return mapRowToProduct(result.rows[0]);
+      const record = mapRowToProduct(result.rows[0]);
+      await this.attachProductMedia([record], db);
+      return record;
     }
 
     // delta < 0: atomic conditional decrement
@@ -1221,7 +1223,9 @@ export class PostgresProductRepository {
       );
     }
 
-    return mapRowToProduct(result.rows[0]);
+    const record = mapRowToProduct(result.rows[0]);
+    await this.attachProductMedia([record], db);
+    return record;
   }
 }
 
