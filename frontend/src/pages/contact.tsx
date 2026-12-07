@@ -227,7 +227,7 @@ export default function Contact() {
                   <div>
                     <h3 className="font-semibold text-foreground mb-1">Address</h3>
                     <p className="text-muted-foreground leading-relaxed">
-                      Renu's Collection
+                      Renu's Collections
                       <br />
                       Tuticorin
                       <br />
