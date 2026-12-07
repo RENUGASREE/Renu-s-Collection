@@ -1031,11 +1031,32 @@ export default function StudioDesignCustomize() {
       });
     }
 
-    // Optional add-on charms — no fixed position: they hang between beads at
-    // `betweenIndex` (or evenly spaced when unset) and each renders with its
-    // own jump-ring bail via the canvas charm connector.
+    // Closure config drives how many BASE charm slots the design has —
+    // computed before the charm loop so placements can be split into
+    // base-positioned charms vs free optional add-ons.
+    const configuredClosure = String(assemblyConfig.closureConfig ?? "");
+    const closureConfig: "double_chain" | "single_chain" | "no_hanging" =
+      configuredClosure === "double_chain" || configuredClosure === "single_chain" || configuredClosure === "no_hanging"
+        ? configuredClosure
+        : canvasLayout === "closed_loop"
+          ? "no_hanging"
+          : claspCount >= 2
+            ? "double_chain"
+            : claspCount === 1
+              ? "single_chain"
+              : "no_hanging";
+    // Base charm slots come from the admin-built assembly (charmSlotA/B):
+    // double-chain designs hold two, every other design holds one.
+    const charmBaseCount = closureConfig === "double_chain" ? 2 : 1;
+
+    // Customer charm placements. The first `charmBaseCount` occupy the
+    // design's fixed attachment slots (rendered by the canvas at the admin
+    // positions, no jump-ring bail — the assembly hardware connects them).
+    // The rest are optional add-ons: free position between beads, each with
+    // its own jump-ring bail.
     const recipeCharmRendered = charms.length;
-    for (const cp of charmPlacements) {
+    charmPlacements.forEach((cp, i) => {
+      const isBaseSlot = i < charmBaseCount;
       const cv = charmPlacementVisual(cp);
       const cid = `opt-${cp.id}`;
       charms.push({
@@ -1046,12 +1067,12 @@ export default function StudioDesignCustomize() {
         color: cv.color,
         finish: cv.finish,
         price: cv.price,
-        betweenIndex: cp.betweenIndex,
+        betweenIndex: isBaseSlot ? null : cp.betweenIndex,
         imageUrl: cv.imageUrl ?? undefined,
-        addOn: true,
+        addOn: !isBaseSlot,
       });
       charmMeta[cid] = { key: `opt:${cp.id}` };
-    }
+    });
 
     const slots: CustomerBeadSlot[] = strand.map((e, i) => ({
       ...e.slot,
@@ -1071,18 +1092,6 @@ export default function StudioDesignCustomize() {
     // Finish comes from the loaded base design's actual BOM variants — the
     // in-category finish toggle switches designs, it never just recolours.
     const metalFinish = defaultFinish;
-
-    const configuredClosure = String(assemblyConfig.closureConfig ?? "");
-    const closureConfig: "double_chain" | "single_chain" | "no_hanging" =
-      configuredClosure === "double_chain" || configuredClosure === "single_chain" || configuredClosure === "no_hanging"
-        ? configuredClosure
-        : canvasLayout === "closed_loop"
-          ? "no_hanging"
-          : claspCount >= 2
-            ? "double_chain"
-            : claspCount === 1
-              ? "single_chain"
-              : "no_hanging";
 
     const selectedIdx = selectedBeadId
       ? placements.findIndex((p) => p.id === selectedBeadId)
@@ -1566,12 +1575,17 @@ export default function StudioDesignCustomize() {
     cp: CharmPlacement;
     mat: StudioCustomizationMaterial;
     visual: ReturnType<typeof charmPlacementVisual>;
+    isBaseSlot: boolean;
   } | null = null;
   if (selectedCharmKey?.startsWith("opt:")) {
     const cpId = selectedCharmKey.slice(4);
     const cp = charmPlacements.find((x) => x.id === cpId);
     const mat = cp ? materialById.get(cp.materialId) : undefined;
-    if (cp && mat) optCharmCard = { cp, mat, visual: charmPlacementVisual(cp) };
+    // The first N placements occupy the design's fixed base charm slots
+    // (same rule as canvasModel); the rest are free optional add-ons.
+    const baseCount = canvasModel.closureConfig === "double_chain" ? 2 : 1;
+    const cpIndex = cp ? charmPlacements.findIndex((x) => x.id === cp.id) : -1;
+    if (cp && mat) optCharmCard = { cp, mat, visual: charmPlacementVisual(cp), isBaseSlot: cpIndex >= 0 && cpIndex < baseCount };
   }
 
   // Resolve the tapped charm back to its material-type group selection.
@@ -1782,11 +1796,11 @@ export default function StudioDesignCustomize() {
                           <MaterialThumb mat={optCharmCard.mat} className="w-7 h-7 rounded-lg" />
                           <span className="min-w-0">
                             <span className="text-xs font-medium text-[#3E2F2A] dark:text-foreground truncate block">
-                              Optional charm — {optCharmCard.mat.materialName}
+                              {optCharmCard.isBaseSlot ? "Charm" : "Optional charm"} — {optCharmCard.mat.materialName}
                             </span>
                             <span className="text-[10px] text-[#756861] dark:text-muted-foreground truncate block">
                               {optCharmCard.visual.variantName ?? variantLabelOf(optCharmCard.mat, optCharmCard.cp.variantId)}
-                              {" · drag on bracelet to move"}
+                              {!optCharmCard.isBaseSlot && " · drag on bracelet to move"}
                             </span>
                           </span>
                         </span>

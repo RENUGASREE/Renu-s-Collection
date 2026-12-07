@@ -3,7 +3,7 @@ import type { IStudioAssemblyStructure } from "@/lib/studio-v2/types";
 import { getAssetUrl } from "@/lib/queryClient";
 import { getVariantColorHex } from "@/lib/studio-v2/customerMaterials";
 import { resolveCustomerAssemblyHardware } from "@/lib/studio-v2/assemblyResolution";
-import { ZoomIn, ZoomOut, Maximize2, Sparkles, Trash2, MoveHorizontal, X } from "lucide-react";
+import { ZoomIn, ZoomOut, Maximize2, Trash2, MoveHorizontal, X } from "lucide-react";
 import {
   RealisticHardwareDefs,
   RealisticJumpRing,
@@ -94,7 +94,6 @@ const BEAD_TARGET_RADIUS = 14; // px — desired visual bead radius for touching
 export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
   slots,
   charms,
-  maxCharmsAllowed,
   metalFinish,
   closureConfig,
   focusedSlotIndex,
@@ -573,25 +572,72 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
     );
   }, [assemblyStructure, closureConfig, metalFinish, arcEndpointLeft, arcEndpointRight, hardwareFinishes, layout, bottomHardware]);
 
-  // Multi-charm layout positions:
-  // - Double chain: Charm 0 at Left Chain End, Charm 1 at Right Chain End, Charm 2 (optional) between beads
-  // - Single chain: Charm 0 at Left Chain End, Charm 1 & 2 (optional) between beads
-  // - No hanging: All charms (up to 3) between beads
+  // Charm layout positions:
+  // - Base charms (addOn === false) occupy the admin-built attachment slots
+  //   (charmSlotA / charmSlotB) in order — fixed by the base design, not
+  //   draggable, no jump-ring bail (the assembly hardware connects them).
+  // - Optional add-on charms (addOn === true) hang between beads at their
+  //   chosen gap (`betweenIndex`), each with its own jump-ring bail, and
+  //   are freely draggable to any bead gap.
   const charmLayouts = useMemo(() => {
-    const count = charms.length;
-    if (count === 0) return [];
+    if (charms.length === 0) return [];
 
-    const chains = resolvedHardware.extensionChains;
-    const isDouble = closureConfig === "double_chain" && chains.length >= 2;
-    const isSingle = closureConfig === "single_chain" && chains.length >= 1;
+    const layouts: Array<{
+      charm: CustomerCharmSelection;
+      slotId: string;
+      slotName: string;
+      bailX: number;
+      bailY: number;
+      charmX: number;
+      charmY: number;
+      isTiered: boolean;
+      isOptional: boolean;
+    }> = [];
 
-    // Chain end positions (where chain charms attach)
-    const leftChainEnd = chains.length > 0
-      ? { x: chains[0].endX, y: chains[0].endY }
-      : { x: Math.round(arcEndpointLeft.x) - 16, y: Math.round(arcEndpointLeft.y) + 85 };
-    const rightChainEnd = chains.length > 1
-      ? { x: chains[1].endX, y: chains[1].endY }
-      : { x: Math.round(arcEndpointRight.x) + 16, y: Math.round(arcEndpointRight.y) + 85 };
+    const baseCharms = charms.filter((c) => !c.addOn);
+    const optCharms = charms.filter((c) => c.addOn);
+
+    // ---- Base charms → admin attachment slots --------------------------
+    const slotNodes = [resolvedHardware.charmSlotA, resolvedHardware.charmSlotB];
+    const slotLabels = ["Charm Slot A", "Charm Slot B"];
+    baseCharms.slice(0, 2).forEach((ch, i) => {
+      const node = slotNodes[i];
+      layouts.push({
+        charm: ch,
+        slotId: node.id,
+        slotName: slotLabels[i],
+        // The attachment anchor is the bail point; the charm hangs below it.
+        bailX: node.x,
+        bailY: node.y - 14,
+        charmX: node.x,
+        charmY: node.y + 8,
+        isTiered: false,
+        isOptional: false,
+      });
+    });
+    // Base charms beyond the two admin slots (shouldn't happen — the model
+    // caps base slots at 2) fall back to between-bead placement.
+    const overflowBase = baseCharms.slice(2);
+
+    // ---- Optional charms → between-bead spaces -------------------------
+    const allOpt = [...overflowBase, ...optCharms];
+    const len = betweenBeadSpaces.length;
+
+    // Default gap for an optional charm with no chosen position. Memory
+    // wire beads arc over the top, so defaults hug the lower side ends
+    // (alternating left/right); closed elastic loops spread around the
+    // bottom where the hardware sits.
+    const defaultSpaceIdx = (i: number) => {
+      if (len === 0) return 0;
+      if (isClosedLoop) {
+        const mid = Math.floor(len / 2);
+        const spread = [0, -1, 1, -2, 2, -3, 3, -4, 4];
+        return Math.min(len - 1, Math.max(0, mid + (spread[i % spread.length] ?? 0)));
+      }
+      const k = Math.floor(i / 2);
+      const idx = i % 2 === 0 ? k : len - 1 - k;
+      return Math.min(len - 1, Math.max(0, idx));
+    };
 
     const getOptionalCharmPos = (charm: CustomerCharmSelection, fallbackSpaceIdx: number) => {
       const spaceIdx =
@@ -617,134 +663,23 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
       };
     };
 
-    const layouts: Array<{
-      charm: CustomerCharmSelection;
-      slotId: string;
-      slotName: string;
-      bailX: number;
-      bailY: number;
-      charmX: number;
-      charmY: number;
-      isTiered: boolean;
-      isOptional: boolean;
-    }> = [];
-
-    if (isDouble) {
-      // 1. Primary Left Chain Charm
-      if (count >= 1) {
-        layouts.push({
-          charm: charms[0],
-          slotId: resolvedHardware.charmSlotA.id,
-          slotName: "Left Chain Charm",
-          bailX: leftChainEnd.x,
-          bailY: leftChainEnd.y + 4,
-          charmX: leftChainEnd.x,
-          charmY: leftChainEnd.y + 22,
-          isTiered: false,
-          isOptional: false,
-        });
-      }
-      // 2. Primary Right Chain Charm
-      if (count >= 2) {
-        layouts.push({
-          charm: charms[1],
-          slotId: resolvedHardware.charmSlotB.id,
-          slotName: "Right Chain Charm",
-          bailX: rightChainEnd.x,
-          bailY: rightChainEnd.y + 4,
-          charmX: rightChainEnd.x,
-          charmY: rightChainEnd.y + 22,
-          isTiered: false,
-          isOptional: false,
-        });
-      }
-      // 3. Optional 3rd Charm: Between beads (default center space)
-      if (count >= 3) {
-        const opt = getOptionalCharmPos(charms[2], Math.floor(betweenBeadSpaces.length / 2));
-        layouts.push({
-          charm: charms[2],
-          slotId: "node-charm-optional-3",
-          slotName: opt.slotName,
-          bailX: opt.bailX,
-          bailY: opt.bailY,
-          charmX: opt.charmX,
-          charmY: opt.charmY,
-          isTiered: false,
-          isOptional: true,
-        });
-      }
-    } else if (isSingle) {
-      // Single Chain Configuration:
-      // 1. Primary Left Chain Charm
-      if (count >= 1) {
-        layouts.push({
-          charm: charms[0],
-          slotId: resolvedHardware.charmSlotA.id,
-          slotName: "Left Chain Charm",
-          bailX: leftChainEnd.x,
-          bailY: leftChainEnd.y + 4,
-          charmX: leftChainEnd.x,
-          charmY: leftChainEnd.y + 22,
-          isTiered: false,
-          isOptional: false,
-        });
-      }
-      // 2. Optional 2nd Charm: Between beads
-      if (count >= 2) {
-        const opt = getOptionalCharmPos(charms[1], Math.floor(betweenBeadSpaces.length * 0.4));
-        layouts.push({
-          charm: charms[1],
-          slotId: "node-charm-optional-2",
-          slotName: opt.slotName,
-          bailX: opt.bailX,
-          bailY: opt.bailY,
-          charmX: opt.charmX,
-          charmY: opt.charmY,
-          isTiered: false,
-          isOptional: true,
-        });
-      }
-      // 3. Optional 3rd Charm: Between beads
-      if (count >= 3) {
-        const opt = getOptionalCharmPos(charms[2], Math.floor(betweenBeadSpaces.length * 0.6));
-        layouts.push({
-          charm: charms[2],
-          slotId: "node-charm-optional-3",
-          slotName: opt.slotName,
-          bailX: opt.bailX,
-          bailY: opt.bailY,
-          charmX: opt.charmX,
-          charmY: opt.charmY,
-          isTiered: false,
-          isOptional: true,
-        });
-      }
-    } else {
-      // Direct Clasp / No Hanging: All charms (up to 3) hang between beads!
-      charms.slice(0, 3).forEach((ch, idx) => {
-        const defaultSpace =
-          idx === 0
-            ? Math.floor(betweenBeadSpaces.length / 2)
-            : idx === 1
-            ? Math.floor(betweenBeadSpaces.length * 0.35)
-            : Math.floor(betweenBeadSpaces.length * 0.65);
-        const opt = getOptionalCharmPos(ch, defaultSpace);
-        layouts.push({
-          charm: ch,
-          slotId: `node-charm-optional-${idx + 1}`,
-          slotName: opt.slotName,
-          bailX: opt.bailX,
-          bailY: opt.bailY,
-          charmX: opt.charmX,
-          charmY: opt.charmY,
-          isTiered: false,
-          isOptional: true,
-        });
+    allOpt.forEach((ch, i) => {
+      const opt = getOptionalCharmPos(ch, defaultSpaceIdx(i));
+      layouts.push({
+        charm: ch,
+        slotId: `node-charm-optional-${i + 1}`,
+        slotName: opt.slotName,
+        bailX: opt.bailX,
+        bailY: opt.bailY,
+        charmX: opt.charmX,
+        charmY: opt.charmY,
+        isTiered: false,
+        isOptional: true,
       });
-    }
+    });
 
     return layouts;
-  }, [charms, resolvedHardware, closureConfig, arcEndpointLeft, arcEndpointRight, betweenBeadSpaces, WIRE_RADIUS]);
+  }, [charms, resolvedHardware, betweenBeadSpaces, isClosedLoop]);
 
   return (
     <div className="relative w-full h-full flex flex-col items-center justify-center select-none">
@@ -1418,64 +1353,6 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             );
           })}
 
-          {/* 7. AVAILABLE CHARM PLACEMENT SLOTS (Positioned at chain terminal ends only) */}
-          {charms.length < maxCharmsAllowed && (() => {
-            if (closureConfig === "no_hanging") {
-              return null; // Direct clasp has no chains
-            }
-
-            const chains = resolvedHardware.extensionChains;
-            const isDouble = closureConfig === "double_chain" && chains.length >= 2;
-            const leftEnd = chains.length > 0
-              ? { x: chains[0].endX, y: chains[0].endY + 10 }
-              : null;
-            const rightEnd = chains.length > 1
-              ? { x: chains[1].endX, y: chains[1].endY + 10 }
-              : null;
-
-            const CharmSlotButton: React.FC<{ tx: number; ty: number; label: string }> = ({ tx, ty, label }) => (
-              <g
-                transform={`translate(${tx}, ${ty})`}
-                onClick={(e) => { e.stopPropagation(); onCharmClick(); }}
-                className="cursor-pointer group"
-              >
-                <ellipse cx="0" cy="-6" rx="4" ry="5" fill="none" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="2 2" />
-                <circle cx="0" cy="8" r="11"
-                  fill="rgba(255, 255, 255, 0.85)" stroke="#D8C8BF" strokeWidth="1.5" strokeDasharray="3 3"
-                  className="group-hover:stroke-[#B66F72] group-hover:fill-white transition-colors"
-                />
-                <Sparkles className="w-3 h-3 text-[#A0938D] group-hover:text-[#B66F72] transition-colors" x="-6" y="2" />
-                <text x="0" y="24" textAnchor="middle" fontSize="8" fontWeight="500" fill="#A0938D"
-                  className="group-hover:fill-[#B66F72] transition-colors"
-                >{label}</text>
-              </g>
-            );
-
-            if (isDouble && leftEnd && rightEnd) {
-              return (
-                <>
-                  {charms.length === 0 && (
-                    <>
-                      <CharmSlotButton tx={leftEnd.x} ty={leftEnd.y} label="+ Charm (Left Chain)" />
-                      <CharmSlotButton tx={rightEnd.x} ty={rightEnd.y} label="+ Charm (Right Chain)" />
-                    </>
-                  )}
-                  {charms.length === 1 && (
-                    <CharmSlotButton tx={rightEnd.x} ty={rightEnd.y} label="+ Charm (Right Chain)" />
-                  )}
-                </>
-              );
-            } else if (leftEnd) {
-              return (
-                <>
-                  {charms.length === 0 && (
-                    <CharmSlotButton tx={leftEnd.x} ty={leftEnd.y} label="+ Charm (Left Chain)" />
-                  )}
-                </>
-              );
-            }
-            return null;
-          })()}
         </svg>
 
         {/* Floating Viewport Controls (Positioned top-right to avoid overlapping bottom charms and hardware) */}
