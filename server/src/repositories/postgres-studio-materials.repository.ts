@@ -137,6 +137,75 @@ export function mapRowToVariantInventory(row: IStudioV2VariantInventoryDbRow): I
 }
 
 // ============================================================================
+// Variant Attributes (migration 028 normalization)
+// ============================================================================
+// `studio_material_variants.variant_attributes` JSONB is mirrored into the
+// relational `studio_variant_attributes` EAV table. Reads prefer the EAV
+// table and fall back to the JSONB column for unsynced variants.
+
+interface VariantAttributeRow {
+  variant_id: string;
+  attr_key: string;
+  attr_value: string | null;
+  attr_value_num: number | string | null;
+  sort_order: number;
+}
+
+async function loadVariantAttributesMap(
+  db: IDbClient,
+  variantIds: string[]
+): Promise<Map<string, Record<string, any>>> {
+  const map = new Map<string, Record<string, any>>();
+  if (variantIds.length === 0) return map;
+
+  const result = await db.query<VariantAttributeRow>(
+    `SELECT variant_id, attr_key, attr_value, attr_value_num, sort_order
+     FROM studio_variant_attributes
+     WHERE variant_id = ANY($1::uuid[])
+     ORDER BY sort_order ASC;`,
+    [variantIds]
+  );
+
+  for (const row of result.rows) {
+    const attrs = map.get(String(row.variant_id)) ?? {};
+    attrs[row.attr_key] =
+      row.attr_value_num !== null && row.attr_value_num !== undefined
+        ? Number(row.attr_value_num)
+        : row.attr_value;
+    map.set(String(row.variant_id), attrs);
+  }
+  return map;
+}
+
+async function syncVariantAttributes(
+  db: IDbClient,
+  variantId: string,
+  attributes: any
+): Promise<void> {
+  await db.query(`DELETE FROM studio_variant_attributes WHERE variant_id = $1;`, [variantId]);
+  if (!attributes || typeof attributes !== "object" || Array.isArray(attributes)) return;
+
+  const entries = Object.entries(attributes);
+  for (let i = 0; i < entries.length; i++) {
+    const [key, rawValue] = entries[i];
+    if (!key) continue;
+    const isNumber = typeof rawValue === "number" && Number.isFinite(rawValue);
+    await db.query(
+      `INSERT INTO studio_variant_attributes (variant_id, attr_key, attr_value, attr_value_num, sort_order)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (variant_id, attr_key) DO NOTHING;`,
+      [
+        variantId,
+        key,
+        rawValue === null || rawValue === undefined ? null : String(rawValue),
+        isNumber ? rawValue : null,
+        i,
+      ]
+    );
+  }
+}
+
+// ============================================================================
 // Repository Class
 // ============================================================================
 
@@ -149,6 +218,32 @@ export class PostgresStudioMaterialsRepository {
 
   private getExecutor(client?: IDbClient): IDbClient {
     return client ?? this.pool ?? PostgresDatabase.getPool();
+  }
+
+  /**
+   * Overrides `variantAttributes` on the given records with data from the
+   * relational `studio_variant_attributes` table when rows exist (the JSONB
+   * `variant_attributes` column remains the fallback for unsynced variants).
+   */
+  private async attachVariantAttributes(
+    records: IStudioV2MaterialVariantRecord[],
+    executor: IDbClient
+  ): Promise<void> {
+    if (records.length === 0) return;
+    try {
+      const map = await loadVariantAttributesMap(
+        executor,
+        records.map((r) => r.id)
+      );
+      for (const record of records) {
+        const attrs = map.get(record.id);
+        if (attrs) {
+          record.variantAttributes = attrs;
+        }
+      }
+    } catch {
+      // Table may not exist on unmigrated databases — keep JSONB fallback.
+    }
   }
 
   // ============================================================================
@@ -383,7 +478,9 @@ export class PostgresStudioMaterialsRepository {
     );
 
     if (result.rowCount === 0 || !result.rows[0]) return null;
-    return mapRowToMaterialVariant(result.rows[0]);
+    const record = mapRowToMaterialVariant(result.rows[0]);
+    await this.attachVariantAttributes([record], executor);
+    return record;
   }
 
   public async findVariantBySku(sku: string, client?: IDbClient): Promise<IStudioV2MaterialVariantRecord | null> {
@@ -399,7 +496,9 @@ export class PostgresStudioMaterialsRepository {
     );
 
     if (result.rowCount === 0 || !result.rows[0]) return null;
-    return mapRowToMaterialVariant(result.rows[0]);
+    const record = mapRowToMaterialVariant(result.rows[0]);
+    await this.attachVariantAttributes([record], executor);
+    return record;
   }
 
   public async findVariantsByMaterialId(
@@ -418,7 +517,9 @@ export class PostgresStudioMaterialsRepository {
       [materialId]
     );
 
-    return result.rows.map(mapRowToMaterialVariant);
+    const records = result.rows.map(mapRowToMaterialVariant);
+    await this.attachVariantAttributes(records, executor);
+    return records;
   }
 
   public async createVariant(
@@ -448,7 +549,10 @@ export class PostgresStudioMaterialsRepository {
       ]
     );
 
-    return mapRowToMaterialVariant(result.rows[0]);
+    const record = mapRowToMaterialVariant(result.rows[0]);
+    await syncVariantAttributes(executor, record.id, data.variantAttributes);
+    await this.attachVariantAttributes([record], executor);
+    return record;
   }
 
   public async updateVariant(
@@ -500,7 +604,12 @@ export class PostgresStudioMaterialsRepository {
     );
 
     if (result.rowCount === 0 || !result.rows[0]) return null;
-    return mapRowToMaterialVariant(result.rows[0]);
+    const record = mapRowToMaterialVariant(result.rows[0]);
+    if ("variantAttributes" in data) {
+      await syncVariantAttributes(executor, id, data.variantAttributes);
+    }
+    await this.attachVariantAttributes([record], executor);
+    return record;
   }
 
   // ============================================================================

@@ -526,6 +526,56 @@ export class PostgresProductRepository {
     }
   }
 
+  /**
+   * Overrides `media` on the given records with rows from the relational
+   * `product_media` table when present (the `products.media` JSONB column
+   * remains the fallback for products not yet synced).
+   */
+  private async attachProductMedia(
+    records: ProductRecord[],
+    db: IDbClient
+  ): Promise<void> {
+    if (records.length === 0) return;
+    try {
+      const result = await db.query<{
+        product_id: string;
+        url: string;
+        alt: string | null;
+        type: string | null;
+        is_primary: boolean | null;
+        sort_order: number | string | null;
+      }>(
+        `SELECT product_id, url, alt, type, is_primary, sort_order
+         FROM product_media
+         WHERE product_id = ANY($1::varchar[])
+         ORDER BY sort_order ASC;`,
+        [records.map((r) => r.id)]
+      );
+
+      const byProduct = new Map<string, ProductMedia[]>();
+      for (const row of result.rows) {
+        const list = byProduct.get(row.product_id) ?? [];
+        list.push({
+          url: row.url,
+          alt: row.alt ?? undefined,
+          type: row.type === "video" ? "video" : "image",
+          isPrimary: Boolean(row.is_primary),
+          sortOrder: Number(row.sort_order ?? list.length),
+        });
+        byProduct.set(row.product_id, list);
+      }
+
+      for (const record of records) {
+        const media = byProduct.get(record.id);
+        if (media && media.length > 0) {
+          record.media = media;
+        }
+      }
+    } catch {
+      // Table may not exist on unmigrated databases — keep JSONB fallback.
+    }
+  }
+
   // ==========================================================================
   // Read Operations
   // ==========================================================================
@@ -567,7 +617,9 @@ export class PostgresProductRepository {
     `;
 
     const result = await db.query<ProductDbRow>(sql, params);
-    return result.rows.map(mapRowToProduct);
+    const records = result.rows.map(mapRowToProduct);
+    await this.attachProductMedia(records, db);
+    return records;
   }
 
   /**
@@ -611,7 +663,9 @@ export class PostgresProductRepository {
     if (result.rowCount === 0 || !result.rows[0]) {
       return null;
     }
-    return mapRowToProduct(result.rows[0]);
+    const record = mapRowToProduct(result.rows[0]);
+    await this.attachProductMedia([record], db);
+    return record;
   }
 
   /**
@@ -648,7 +702,9 @@ export class PostgresProductRepository {
     if (result.rowCount === 0 || !result.rows[0]) {
       return null;
     }
-    return mapRowToProduct(result.rows[0]);
+    const record = mapRowToProduct(result.rows[0]);
+    await this.attachProductMedia([record], db);
+    return record;
   }
 
   /**
@@ -672,7 +728,9 @@ export class PostgresProductRepository {
     if (result.rowCount === 0 || !result.rows[0]) {
       return null;
     }
-    return mapRowToProduct(result.rows[0]);
+    const record = mapRowToProduct(result.rows[0]);
+    await this.attachProductMedia([record], db);
+    return record;
   }
 
   /**
@@ -702,7 +760,9 @@ export class PostgresProductRepository {
     `;
 
     const result = await db.query<ProductDbRow>(sql, params);
-    return result.rows.map(mapRowToProduct);
+    const records = result.rows.map(mapRowToProduct);
+    await this.attachProductMedia(records, db);
+    return records;
   }
 
   /**

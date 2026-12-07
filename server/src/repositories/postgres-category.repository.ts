@@ -171,6 +171,194 @@ const CATEGORY_SELECT_FIELDS = `
   updated_at
 `;
 
+// ---------------------------------------------------------------------------
+// Customization fields normalization (migration 028)
+// ---------------------------------------------------------------------------
+// `categories.customization_fields` JSONB is mirrored into the relational
+// `customization_fields` / `customization_field_options` tables. Reads prefer
+// the relational tables and fall back to the JSONB column for any category
+// that has not been synced yet.
+
+interface CustomizationFieldOptionRow {
+  id: string;
+  field_id: string;
+  label: string;
+  value: string;
+  material_id: string | null;
+  variant_id: string | null;
+  variant_sku: string | null;
+  material_name: string | null;
+  material_image_url: string | null;
+  image_url: string | null;
+  price_modifier: number | string | null;
+  sort_order: number;
+}
+
+interface CustomizationFieldRow {
+  id: string;
+  category_id: string;
+  field_key: string;
+  label: string;
+  field_type: string;
+  is_required: boolean;
+  sort_order: number;
+}
+
+/**
+ * Batch-loads customization fields + options for the given category IDs and
+ * returns them assembled into the legacy JSON shape consumed by services.
+ */
+async function loadCustomizationFieldsMap(
+  db: IDbClient,
+  categoryIds: string[]
+): Promise<Map<string, any[]>> {
+  const map = new Map<string, any[]>();
+  if (categoryIds.length === 0) return map;
+
+  const fieldsResult = await db.query<CustomizationFieldRow>(
+    `SELECT id, category_id, field_key, label, field_type, is_required, sort_order
+     FROM customization_fields
+     WHERE category_id = ANY($1::varchar[])
+     ORDER BY sort_order ASC, created_at ASC;`,
+    [categoryIds]
+  );
+  if (fieldsResult.rowCount === 0) return map;
+
+  const fieldIds = fieldsResult.rows.map((r) => r.id);
+  const optionsResult = await db.query<CustomizationFieldOptionRow>(
+    `SELECT id, field_id, label, value, material_id, variant_id, variant_sku,
+            material_name, material_image_url, image_url, price_modifier, sort_order
+     FROM customization_field_options
+     WHERE field_id = ANY($1::uuid[])
+     ORDER BY sort_order ASC, created_at ASC;`,
+    [fieldIds]
+  );
+
+  const optionsByField = new Map<string, any[]>();
+  for (const opt of optionsResult.rows) {
+    const list = optionsByField.get(opt.field_id) ?? [];
+    const option: any = {
+      label: opt.label,
+      value: opt.value,
+      priceModifier: Number(opt.price_modifier ?? 0),
+    };
+    if (opt.image_url) option.imageUrl = opt.image_url;
+    if (opt.material_id) option.materialId = opt.material_id;
+    if (opt.material_name) option.materialName = opt.material_name;
+    if (opt.material_image_url) option.materialImageUrl = opt.material_image_url;
+    if (opt.variant_sku) option.variantSku = opt.variant_sku;
+    list.push(option);
+    optionsByField.set(opt.field_id, list);
+  }
+
+  for (const field of fieldsResult.rows) {
+    const list = map.get(field.category_id) ?? [];
+    const assembled: any = {
+      key: field.field_key,
+      label: field.label,
+      type: field.field_type,
+      options: optionsByField.get(field.id) ?? [],
+      required: field.is_required,
+      sortOrder: field.sort_order,
+    };
+    list.push(assembled);
+    map.set(field.category_id, list);
+  }
+
+  return map;
+}
+
+/**
+ * Replaces the relational customization fields for a category with the
+ * provided field definitions. Also resolves variant UUIDs from SKUs.
+ */
+async function syncCustomizationFields(
+  db: IDbClient,
+  categoryId: string,
+  fields: any[] | undefined
+): Promise<void> {
+  // Cascade deletes existing options via field FK.
+  await db.query(`DELETE FROM customization_fields WHERE category_id = $1;`, [categoryId]);
+  if (!Array.isArray(fields) || fields.length === 0) return;
+
+  // Resolve variant SKUs -> variant UUIDs in one query.
+  const skus = [
+    ...new Set(
+      fields
+        .flatMap((f) => (Array.isArray(f?.options) ? f.options : []))
+        .map((o: any) => (typeof o?.variantSku === "string" ? o.variantSku.trim() : ""))
+        .filter(Boolean)
+    ),
+  ];
+  const variantIdBySku = new Map<string, string>();
+  if (skus.length > 0) {
+    const variantResult = await db.query<{ id: string; variant_sku: string | null }>(
+      `SELECT id, variant_sku FROM studio_material_variants WHERE variant_sku = ANY($1::text[]);`,
+      [skus]
+    );
+    for (const row of variantResult.rows) {
+      if (row.variant_sku) variantIdBySku.set(row.variant_sku, String(row.id));
+    }
+  }
+
+  for (let fieldIdx = 0; fieldIdx < fields.length; fieldIdx++) {
+    const field = fields[fieldIdx];
+    if (!field || typeof field !== "object") continue;
+    const fieldKey = String(field.key ?? "").trim();
+    if (!fieldKey) continue;
+
+    const fieldResult = await db.query<{ id: string }>(
+      `INSERT INTO customization_fields (category_id, field_key, label, field_type, is_required, sort_order)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id;`,
+      [
+        categoryId,
+        fieldKey,
+        String(field.label ?? fieldKey),
+        String(field.type ?? "select"),
+        Boolean(field.required),
+        Number.isInteger(field.sortOrder) ? field.sortOrder : fieldIdx,
+      ]
+    );
+    const fieldId = fieldResult.rows[0]?.id;
+    if (!fieldId) continue;
+
+    const options = Array.isArray(field.options) ? field.options : [];
+    for (let optIdx = 0; optIdx < options.length; optIdx++) {
+      const opt = options[optIdx];
+      if (!opt || typeof opt !== "object") continue;
+      const value = String(opt.value ?? "").trim();
+      if (!value) continue;
+      const variantSku = typeof opt.variantSku === "string" && opt.variantSku.trim() ? opt.variantSku.trim() : null;
+      const materialId =
+        typeof opt.materialId === "string" &&
+        /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(opt.materialId)
+          ? opt.materialId
+          : null;
+
+      await db.query(
+        `INSERT INTO customization_field_options (
+           field_id, label, value, material_id, variant_id, variant_sku,
+           material_name, material_image_url, image_url, price_modifier, sort_order
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11);`,
+        [
+          fieldId,
+          String(opt.label ?? value),
+          value,
+          materialId,
+          variantSku ? variantIdBySku.get(variantSku) ?? null : null,
+          variantSku,
+          typeof opt.materialName === "string" ? opt.materialName : null,
+          typeof opt.materialImageUrl === "string" ? opt.materialImageUrl : null,
+          typeof opt.imageUrl === "string" ? opt.imageUrl : null,
+          Number(opt.priceModifier ?? 0) || 0,
+          optIdx,
+        ]
+      );
+    }
+  }
+}
+
 export class PostgresCategoryRepository {
   constructor(private readonly defaultClient?: IDbClient) {}
 
@@ -222,7 +410,9 @@ export class PostgresCategoryRepository {
     `;
 
     const result = await db.query<CategoryDbRow>(sql, params);
-    return result.rows.map(mapRowToCategory);
+    const records = result.rows.map(mapRowToCategory);
+    await this.attachCustomizationFields(records, db);
+    return records;
   }
 
   /**
@@ -251,7 +441,9 @@ export class PostgresCategoryRepository {
     if (result.rowCount === 0 || !result.rows[0]) {
       return null;
     }
-    return mapRowToCategory(result.rows[0]);
+    const record = mapRowToCategory(result.rows[0]);
+    await this.attachCustomizationFields([record], db);
+    return record;
   }
 
   /**
@@ -276,7 +468,9 @@ export class PostgresCategoryRepository {
     if (result.rowCount === 0 || !result.rows[0]) {
       return null;
     }
-    return mapRowToCategory(result.rows[0]);
+    const record = mapRowToCategory(result.rows[0]);
+    await this.attachCustomizationFields([record], db);
+    return record;
   }
 
   /**
@@ -399,7 +593,12 @@ export class PostgresCategoryRepository {
     `;
 
     const result = await db.query<CategoryDbRow>(sql, params);
-    return mapRowToCategory(result.rows[0]);
+    const record = mapRowToCategory(result.rows[0]);
+    if (data.customizationFields !== undefined) {
+      await syncCustomizationFields(db, record.id, data.customizationFields);
+      await this.attachCustomizationFields([record], db);
+    }
+    return record;
   }
 
   /**
@@ -470,7 +669,12 @@ export class PostgresCategoryRepository {
     if (result.rowCount === 0 || !result.rows[0]) {
       return null;
     }
-    return mapRowToCategory(result.rows[0]);
+    const record = mapRowToCategory(result.rows[0]);
+    if (data.customizationFields !== undefined) {
+      await syncCustomizationFields(db, id, data.customizationFields);
+      await this.attachCustomizationFields([record], db);
+    }
+    return record;
   }
 
   /**
@@ -499,6 +703,32 @@ export class PostgresCategoryRepository {
       return null;
     }
     return mapRowToCategory(result.rows[0]);
+  }
+
+  /**
+   * Overrides `customizationFields` on the given records with data from the
+   * relational customization tables when available (JSONB column is the
+   * fallback for unsynced categories).
+   */
+  private async attachCustomizationFields(
+    records: CategoryRecord[],
+    db: IDbClient
+  ): Promise<void> {
+    if (records.length === 0) return;
+    try {
+      const map = await loadCustomizationFieldsMap(
+        db,
+        records.map((r) => r.id)
+      );
+      for (const record of records) {
+        const relational = map.get(record.id);
+        if (relational && relational.length > 0) {
+          record.customizationFields = relational;
+        }
+      }
+    } catch {
+      // Tables may not exist yet on unmigrated databases — keep JSONB fallback.
+    }
   }
 
   /**

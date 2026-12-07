@@ -1916,6 +1916,15 @@ export interface IStudioV2ConstructionMethodDbRow {
   component_role_id: string;
   internal_labour_cost: number | string;
   assembly_config: Record<string, any> | null;
+  layout_type?: string | null;
+  closure_config?: string | null;
+  default_metal_finish?: string | null;
+  end_loops_inside_coil?: boolean | null;
+  allowed_metal_finishes?: string[] | null;
+  left_extension_enabled?: boolean | null;
+  left_extension_length_mm?: number | string | null;
+  right_extension_enabled?: boolean | null;
+  right_extension_length_mm?: number | string | null;
   is_active: boolean;
   created_at: Date | string;
   updated_at: Date | string;
@@ -1975,6 +1984,10 @@ export interface IStudioV2BaseDesignDbRow {
   base_price_override: number | string | null;
   base_charge: number | string | null;
   assembly_config: Record<string, any> | null;
+  layout_type?: string | null;
+  metal_finish?: string | null;
+  closure_config?: string | null;
+  assembly_structure?: Record<string, any> | null;
   is_active: boolean;
   created_at: Date | string;
   updated_at: Date | string;
@@ -2059,6 +2072,9 @@ export interface IStudioV2PricingRuleConditionDbRow {
   material_id: string | null;
   condition_type: string;
   condition_value: any;
+  condition_min?: number | string | null;
+  condition_key?: string | null;
+  condition_operand?: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }

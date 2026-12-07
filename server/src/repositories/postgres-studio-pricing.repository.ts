@@ -52,6 +52,62 @@ export function mapRowToPricingRule(row: IStudioV2PricingRuleDbRow): IStudioV2Pr
   };
 }
 
+// ---------------------------------------------------------------------------
+// Condition value normalization (migration 028)
+// ---------------------------------------------------------------------------
+// `condition_value` JSONB is mirrored into typed columns
+// (condition_min / condition_key / condition_operand). Reads prefer the
+// columns and fall back to the JSONB; writes update both.
+
+const PRICING_CONDITION_EXTRA_COLUMNS = `condition_min, condition_key, condition_operand`;
+
+function conditionValueToColumns(cv: any): {
+  condition_min: number | null;
+  condition_key: string | null;
+  condition_operand: string | null;
+} {
+  const empty = { condition_min: null, condition_key: null, condition_operand: null };
+  if (cv === null || cv === undefined) return empty;
+  if (typeof cv === "number") {
+    return { ...empty, condition_min: Number.isFinite(cv) ? cv : null };
+  }
+  if (typeof cv === "string") {
+    return { ...empty, condition_operand: cv };
+  }
+  if (typeof cv === "object") {
+    const min = typeof cv.min === "number" ? cv.min : null;
+    const key = typeof cv.key === "string" && cv.key ? cv.key
+      : typeof cv.attribute === "string" && cv.attribute ? cv.attribute : null;
+    let operand: string | null = null;
+    if (cv.value !== undefined && cv.value !== null) operand = String(cv.value);
+    else if (cv.prefix !== undefined && cv.prefix !== null) operand = String(cv.prefix);
+    else if (!min && !key) operand = JSON.stringify(cv);
+    return { condition_min: min, condition_key: key, condition_operand: operand };
+  }
+  return empty;
+}
+
+function buildConditionValue(row: IStudioV2PricingRuleConditionDbRow): any {
+  const hasAny =
+    row.condition_min !== undefined && row.condition_min !== null ||
+    (row.condition_key !== undefined && row.condition_key !== null && row.condition_key !== "") ||
+    (row.condition_operand !== undefined && row.condition_operand !== null && row.condition_operand !== "");
+  if (!hasAny) return row.condition_value ?? {};
+
+  const out: any = {};
+  if (row.condition_min !== null && row.condition_min !== undefined) {
+    out.min = Number(row.condition_min);
+  }
+  if (row.condition_key) {
+    out.key = row.condition_key;
+    out.attribute = row.condition_key;
+  }
+  if (row.condition_operand !== null && row.condition_operand !== undefined && row.condition_operand !== "") {
+    out.value = row.condition_operand;
+  }
+  return out;
+}
+
 export function mapRowToPricingRuleCondition(row: IStudioV2PricingRuleConditionDbRow): IStudioV2PricingRuleConditionRecord {
   const idStr = String(row.id);
   return {
@@ -60,7 +116,7 @@ export function mapRowToPricingRuleCondition(row: IStudioV2PricingRuleConditionD
     pricingRuleId: String(row.pricing_rule_id),
     materialId: row.material_id ?? null,
     conditionType: String(row.condition_type),
-    conditionValue: row.condition_value,
+    conditionValue: buildConditionValue(row),
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
     updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
   };
@@ -271,7 +327,7 @@ export class PostgresStudioPricingRepository {
 
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2PricingRuleConditionDbRow>(
-      `SELECT id, pricing_rule_id, material_id, condition_type, condition_value, created_at, updated_at
+      `SELECT id, pricing_rule_id, material_id, condition_type, condition_value, ${PRICING_CONDITION_EXTRA_COLUMNS}, created_at, updated_at
        FROM studio_pricing_rule_conditions
        WHERE pricing_rule_id = $1
        ORDER BY created_at ASC;`,
@@ -286,19 +342,23 @@ export class PostgresStudioPricingRepository {
     client?: IDbClient
   ): Promise<IStudioV2PricingRuleConditionRecord> {
     const executor = this.getExecutor(client);
+    const condCols = conditionValueToColumns(data.conditionValue);
 
     const result = await executor.query<IStudioV2PricingRuleConditionDbRow>(
       `INSERT INTO studio_pricing_rule_conditions (
-         pricing_rule_id, material_id, condition_type, condition_value, created_at, updated_at
+         pricing_rule_id, material_id, condition_type, condition_value, condition_min, condition_key, condition_operand, created_at, updated_at
        ) VALUES (
-         $1, $2, $3, $4, NOW(), NOW()
+         $1, $2, $3, $4, $5, $6, $7, NOW(), NOW()
        )
-       RETURNING id, pricing_rule_id, material_id, condition_type, condition_value, created_at, updated_at;`,
+       RETURNING id, pricing_rule_id, material_id, condition_type, condition_value, ${PRICING_CONDITION_EXTRA_COLUMNS}, created_at, updated_at;`,
       [
         data.pricingRuleId,
         data.materialId,
         data.conditionType,
         data.conditionValue,
+        condCols.condition_min,
+        condCols.condition_key,
+        condCols.condition_operand,
       ]
     );
 

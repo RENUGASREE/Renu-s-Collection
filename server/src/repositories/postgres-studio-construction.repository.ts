@@ -29,6 +29,74 @@ import { isValidEntityId } from "../utils/helpers.js";
 // Row Mapping Functions
 // ============================================================================
 
+// ---------------------------------------------------------------------------
+// Assembly config normalization (migration 028)
+// ---------------------------------------------------------------------------
+// `assembly_config` JSONB is mirrored into typed columns. Reads merge the
+// columns with the legacy JSONB (columns win per-key); writes update both.
+
+const CONSTRUCTION_METHOD_EXTRA_COLUMNS = `
+  layout_type, closure_config, default_metal_finish, end_loops_inside_coil,
+  allowed_metal_finishes, left_extension_enabled, left_extension_length_mm,
+  right_extension_enabled, right_extension_length_mm
+`;
+
+const CONSTRUCTION_METHOD_ALL_COLUMNS = `id, method_code, method_name, description, component_role_id, internal_labour_cost, assembly_config, ${CONSTRUCTION_METHOD_EXTRA_COLUMNS}, is_active, created_at, updated_at`;
+
+function toNumberOrNull(v: any): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Extracts typed column values from an assemblyConfig object. */
+function assemblyConfigToColumns(cfg: any): Record<string, any> {
+  const c = cfg && typeof cfg === "object" ? cfg : {};
+  const left = c.leftExtension && typeof c.leftExtension === "object" ? c.leftExtension : {};
+  const right = c.rightExtension && typeof c.rightExtension === "object" ? c.rightExtension : {};
+  return {
+    layout_type: c.layoutType ?? null,
+    closure_config: c.closureConfig ?? null,
+    default_metal_finish: c.defaultMetalFinish ?? null,
+    end_loops_inside_coil: c.endLoopsInsideCoil ?? null,
+    allowed_metal_finishes: Array.isArray(c.allowedMetalFinishes) ? c.allowedMetalFinishes : null,
+    left_extension_enabled: left.enabled ?? null,
+    left_extension_length_mm: toNumberOrNull(left.lengthMm),
+    right_extension_enabled: right.enabled ?? null,
+    right_extension_length_mm: toNumberOrNull(right.lengthMm),
+  };
+}
+
+/** Rebuilds the assemblyConfig API object from columns + legacy JSONB fallback. */
+function buildAssemblyConfig(row: IStudioV2ConstructionMethodDbRow): Record<string, any> | null {
+  const legacy = (row.assembly_config as Record<string, any> | null) ?? null;
+  const hasAny =
+    row.layout_type != null || row.closure_config != null || row.default_metal_finish != null ||
+    row.end_loops_inside_coil != null || row.allowed_metal_finishes != null ||
+    row.left_extension_enabled != null || row.left_extension_length_mm != null ||
+    row.right_extension_enabled != null || row.right_extension_length_mm != null;
+  if (!hasAny) return legacy;
+
+  const leg = legacy ?? {};
+  const legLeft = (leg.leftExtension ?? {}) as any;
+  const legRight = (leg.rightExtension ?? {}) as any;
+  return {
+    layoutType: row.layout_type ?? leg.layoutType ?? null,
+    closureConfig: row.closure_config ?? leg.closureConfig ?? null,
+    defaultMetalFinish: row.default_metal_finish ?? leg.defaultMetalFinish ?? null,
+    endLoopsInsideCoil: row.end_loops_inside_coil ?? leg.endLoopsInsideCoil ?? false,
+    allowedMetalFinishes: row.allowed_metal_finishes ?? leg.allowedMetalFinishes ?? [],
+    leftExtension: {
+      enabled: row.left_extension_enabled ?? legLeft.enabled ?? false,
+      lengthMm: toNumberOrNull(row.left_extension_length_mm) ?? legLeft.lengthMm ?? 30,
+    },
+    rightExtension: {
+      enabled: row.right_extension_enabled ?? legRight.enabled ?? false,
+      lengthMm: toNumberOrNull(row.right_extension_length_mm) ?? legRight.lengthMm ?? 30,
+    },
+  };
+}
+
 export function mapRowToConstructionMethod(row: IStudioV2ConstructionMethodDbRow): IStudioV2ConstructionMethodRecord {
   const idStr = String(row.id);
   return {
@@ -39,7 +107,7 @@ export function mapRowToConstructionMethod(row: IStudioV2ConstructionMethodDbRow
     description: row.description ?? null,
     componentRoleId: String(row.component_role_id),
     internalLabourCost: Number(row.internal_labour_cost),
-    assemblyConfig: (row.assembly_config as Record<string, any> | null) ?? null,
+    assemblyConfig: buildAssemblyConfig(row),
     isActive: Boolean(row.is_active),
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
     updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
@@ -87,7 +155,7 @@ export class PostgresStudioConstructionRepository {
 
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2ConstructionMethodDbRow>(
-      `SELECT id, method_code, method_name, description, component_role_id, internal_labour_cost, assembly_config, is_active, created_at, updated_at
+      `SELECT id, method_code, method_name, description, component_role_id, internal_labour_cost, assembly_config, ${CONSTRUCTION_METHOD_EXTRA_COLUMNS}, is_active, created_at, updated_at
        FROM studio_construction_methods
        WHERE id = $1
        LIMIT 1;`,
@@ -103,7 +171,7 @@ export class PostgresStudioConstructionRepository {
 
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2ConstructionMethodDbRow>(
-      `SELECT id, method_code, method_name, description, component_role_id, internal_labour_cost, assembly_config, is_active, created_at, updated_at
+      `SELECT id, method_code, method_name, description, component_role_id, internal_labour_cost, assembly_config, ${CONSTRUCTION_METHOD_EXTRA_COLUMNS}, is_active, created_at, updated_at
        FROM studio_construction_methods
        WHERE method_code = $1
        LIMIT 1;`,
@@ -136,7 +204,7 @@ export class PostgresStudioConstructionRepository {
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
     const result = await executor.query<IStudioV2ConstructionMethodDbRow>(
-      `SELECT id, method_code, method_name, description, component_role_id, internal_labour_cost, assembly_config, is_active, created_at, updated_at
+      `SELECT id, method_code, method_name, description, component_role_id, internal_labour_cost, assembly_config, ${CONSTRUCTION_METHOD_EXTRA_COLUMNS}, is_active, created_at, updated_at
        FROM studio_construction_methods
        ${whereClause}
        ORDER BY method_name ASC;`,
@@ -151,14 +219,15 @@ export class PostgresStudioConstructionRepository {
     client?: IDbClient
   ): Promise<IStudioV2ConstructionMethodRecord> {
     const executor = this.getExecutor(client);
+    const cfgCols = assemblyConfigToColumns(data.assemblyConfig);
 
     const result = await executor.query<IStudioV2ConstructionMethodDbRow>(
       `INSERT INTO studio_construction_methods (
-         method_code, method_name, description, component_role_id, internal_labour_cost, assembly_config, is_active, created_at, updated_at
+         method_code, method_name, description, component_role_id, internal_labour_cost, assembly_config, ${CONSTRUCTION_METHOD_EXTRA_COLUMNS}, is_active, created_at, updated_at
        ) VALUES (
-         $1, $2, $3, $4, $5, $6, $7, NOW(), NOW()
+         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW(), NOW()
        )
-       RETURNING id, method_code, method_name, description, component_role_id, internal_labour_cost, assembly_config, is_active, created_at, updated_at;`,
+       RETURNING ${CONSTRUCTION_METHOD_ALL_COLUMNS};`,
       [
         data.methodCode,
         data.methodName,
@@ -166,6 +235,15 @@ export class PostgresStudioConstructionRepository {
         data.componentRoleId,
         data.internalLabourCost,
         data.assemblyConfig ?? null,
+        cfgCols.layout_type,
+        cfgCols.closure_config,
+        cfgCols.default_metal_finish,
+        cfgCols.end_loops_inside_coil,
+        cfgCols.allowed_metal_finishes,
+        cfgCols.left_extension_enabled,
+        cfgCols.left_extension_length_mm,
+        cfgCols.right_extension_enabled,
+        cfgCols.right_extension_length_mm,
         data.isActive,
       ]
     );
@@ -203,6 +281,15 @@ export class PostgresStudioConstructionRepository {
       }
     }
 
+    // Mirror assemblyConfig JSONB into typed columns (migration 028).
+    if ("assemblyConfig" in data) {
+      const cfgCols = assemblyConfigToColumns(data.assemblyConfig);
+      for (const [col, val] of Object.entries(cfgCols)) {
+        setClauses.push(`${col} = $${paramIndex++}`);
+        params.push(val === undefined ? null : val);
+      }
+    }
+
     if (setClauses.length === 0) {
       return this.findMethodById(id, client);
     }
@@ -214,7 +301,7 @@ export class PostgresStudioConstructionRepository {
       `UPDATE studio_construction_methods
        SET ${setClauses.join(", ")}
        WHERE id = $${paramIndex}
-       RETURNING id, method_code, method_name, description, component_role_id, internal_labour_cost, assembly_config, is_active, created_at, updated_at;`,
+       RETURNING id, method_code, method_name, description, component_role_id, internal_labour_cost, assembly_config, ${CONSTRUCTION_METHOD_EXTRA_COLUMNS}, is_active, created_at, updated_at;`,
       params
     );
 
