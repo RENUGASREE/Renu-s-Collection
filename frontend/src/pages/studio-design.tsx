@@ -2249,8 +2249,9 @@ export default function StudioDesignCustomize() {
                               </div>
 
                               {/* Each material expands to reveal variant chips —
-                                  tapping a variant adds that bead directly. */}
-                              <div className="space-y-2">
+                                  tapping a variant adds that bead directly.
+                                  Materials render as compact square tiles. */}
+                              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2">
                                 {group.materials.map((mat) => {
                                   const mKey = matKey(slot.constructionMethodId, mat.materialId);
                                   const open = !!expandedMats[mKey];
@@ -2258,27 +2259,23 @@ export default function StudioDesignCustomize() {
                                   return (
                                     <div
                                       key={mat.materialId}
-                                      className="rounded-xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card overflow-hidden"
+                                      className={`rounded-xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card overflow-hidden ${open ? "col-span-full" : ""}`}
                                     >
                                       <button
                                         type="button"
                                         onClick={() => toggleMatExpanded(slot.constructionMethodId, mat.materialId)}
-                                        className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-[#F6EFEA]/60 transition-colors"
+                                        className="relative w-full flex flex-col items-center gap-1 px-2 py-2.5 text-center hover:bg-[#F6EFEA]/60 transition-colors"
                                       >
-                                        <span className="flex items-center gap-2.5 min-w-0">
-                                          <MaterialThumb mat={mat} className="w-8 h-8 rounded-lg" />
-                                          <span className="min-w-0">
-                                            <span className="text-sm font-medium text-[#3E2F2A] dark:text-foreground truncate block">
-                                              {mat.materialName}
-                                            </span>
-                                            <span className="text-[10px] text-[#756861] dark:text-muted-foreground">
-                                              {inr(mat.baseSellingRate)} / bead
-                                              {count > 0 && ` · ${count} placed`}
-                                              {!mat.isOptional && " · required"}
-                                            </span>
-                                          </span>
+                                        <MaterialThumb mat={mat} className="w-11 h-11 rounded-xl" />
+                                        <span className="text-[11px] font-medium text-[#3E2F2A] dark:text-foreground leading-tight line-clamp-2 w-full">
+                                          {mat.materialName}
                                         </span>
-                                        <ChevronDown className={`w-4 h-4 text-[#756861] shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+                                        <span className="text-[9px] text-[#756861] dark:text-muted-foreground leading-tight">
+                                          {inr(mat.baseSellingRate)} / bead
+                                          {count > 0 && ` · ${count} placed`}
+                                          {!mat.isOptional && " · req"}
+                                        </span>
+                                        <ChevronDown className={`absolute top-1.5 right-1.5 w-3.5 h-3.5 text-[#756861] transition-transform ${open ? "rotate-180" : ""}`} />
                                       </button>
                                       {open && (
                                         <div className="px-3 pb-3 pt-2 border-t border-[#F1E6DF] dark:border-border">
@@ -2468,8 +2465,8 @@ export default function StudioDesignCustomize() {
                             </div>
 
                             {/* Materials — tap to expand, then tap a variant to
-                                select it in one click. */}
-                            <div className="space-y-2">
+                                select it in one click. Rendered as square tiles. */}
+                            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2">
                               {group.materials.map((mat) => {
                                 const mKey = matKey(slot.constructionMethodId, mat.materialId);
                                 const open = !!expandedMats[mKey];
@@ -2485,7 +2482,7 @@ export default function StudioDesignCustomize() {
                                   return (
                                     <div
                                       key={mat.materialId}
-                                      className={`rounded-xl border overflow-hidden transition-all ${
+                                      className={`rounded-xl border overflow-hidden transition-all ${open ? "col-span-full" : ""} ${
                                         cCount > 0
                                           ? "border-[#B66F72] bg-[#B66F72]/5 ring-1 ring-[#B66F72]"
                                           : "border-[#E6D8D0] dark:border-border bg-white dark:bg-card"
@@ -2494,27 +2491,19 @@ export default function StudioDesignCustomize() {
                                       <button
                                         type="button"
                                         onClick={() => toggleMatExpanded(slot.constructionMethodId, mat.materialId)}
-                                        className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-[#F6EFEA]/60 transition-colors"
+                                        className="relative w-full flex flex-col items-center gap-1 px-2 py-2.5 text-center hover:bg-[#F6EFEA]/60 transition-colors"
                                       >
-                                        <span className="flex items-center gap-2.5 min-w-0">
-                                          <MaterialThumb mat={mat} className="w-9 h-9 rounded-lg" />
-                                          <span className="min-w-0">
-                                            <span className="text-sm font-medium text-[#3E2F2A] dark:text-foreground truncate block">
-                                              {mat.materialName}
-                                            </span>
-                                            <span className="text-[10px] text-[#756861] dark:text-muted-foreground">
-                                              {inr(mat.baseSellingRate)} / charm
-                                              {cCount > 0 && (
-                                                <span className="block text-[#B66F72]">
-                                                  ×{cCount} added — hangs between beads, drag on the bracelet to move
-                                                </span>
-                                              )}
-                                            </span>
-                                          </span>
+                                        <MaterialThumb mat={mat} className="w-11 h-11 rounded-xl" />
+                                        <span className="text-[11px] font-medium text-[#3E2F2A] dark:text-foreground leading-tight line-clamp-2 w-full">
+                                          {mat.materialName}
                                         </span>
-                                        <span className="flex items-center gap-1.5 shrink-0">
-                                          {cCount > 0 && <Check className="w-4 h-4 text-[#B66F72]" />}
-                                          <ChevronDown className={`w-4 h-4 text-[#756861] transition-transform ${open ? "rotate-180" : ""}`} />
+                                        <span className="text-[9px] text-[#756861] dark:text-muted-foreground leading-tight">
+                                          {inr(mat.baseSellingRate)} / charm
+                                          {cCount > 0 && <span className="block text-[#B66F72]">×{cCount} added</span>}
+                                        </span>
+                                        <span className="absolute top-1.5 right-1.5 flex items-center gap-1">
+                                          {cCount > 0 && <Check className="w-3.5 h-3.5 text-[#B66F72]" />}
+                                          <ChevronDown className={`w-3.5 h-3.5 text-[#756861] transition-transform ${open ? "rotate-180" : ""}`} />
                                         </span>
                                       </button>
                                       {open && (
@@ -2621,7 +2610,7 @@ export default function StudioDesignCustomize() {
                                 return (
                                   <div
                                     key={mat.materialId}
-                                    className={`rounded-xl border overflow-hidden transition-all ${
+                                    className={`rounded-xl border overflow-hidden transition-all ${open ? "col-span-full" : ""} ${
                                       active
                                         ? "border-[#B66F72] bg-[#B66F72]/5 ring-1 ring-[#B66F72]"
                                         : "border-[#E6D8D0] dark:border-border bg-white dark:bg-card"
@@ -2641,29 +2630,25 @@ export default function StudioDesignCustomize() {
                                           selectMaterial(key, mat);
                                         }
                                       }}
-                                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-[#F6EFEA]/60 transition-colors"
+                                      className="relative w-full flex flex-col items-center gap-1 px-2 py-2.5 text-center hover:bg-[#F6EFEA]/60 transition-colors"
                                     >
-                                      <span className="flex items-center gap-2.5 min-w-0">
-                                        <MaterialThumb mat={mat} className="w-9 h-9 rounded-lg" />
-                                        <span className="min-w-0">
-                                          <span className="text-sm font-medium text-[#3E2F2A] dark:text-foreground truncate block">
-                                            {mat.materialName}
-                                          </span>
-                                          <span className="text-[10px] text-[#756861] dark:text-muted-foreground">
-                                            {inr(mat.baseSellingRate)} / unit
-                                            {mat.requiredQuantity > 1 && ` · qty ${mat.requiredQuantity}`}
-                                            {!mat.isOptional && " · required"}
-                                            {active && sel && (
-                                              <span className="block text-[#B66F72]">
-                                                Selected: {variantLabelOf(mat, sel.variantId)}
-                                              </span>
-                                            )}
-                                          </span>
-                                        </span>
+                                      <MaterialThumb mat={mat} className="w-11 h-11 rounded-xl" />
+                                      <span className="text-[11px] font-medium text-[#3E2F2A] dark:text-foreground leading-tight line-clamp-2 w-full">
+                                        {mat.materialName}
                                       </span>
-                                      <span className="flex items-center gap-1.5 shrink-0">
-                                        {active && <Check className="w-4 h-4 text-[#B66F72]" />}
-                                        <ChevronDown className={`w-4 h-4 text-[#756861] transition-transform ${open ? "rotate-180" : ""}`} />
+                                      <span className="text-[9px] text-[#756861] dark:text-muted-foreground leading-tight">
+                                        {inr(mat.baseSellingRate)} / unit
+                                        {mat.requiredQuantity > 1 && ` · qty ${mat.requiredQuantity}`}
+                                        {!mat.isOptional && " · req"}
+                                        {active && sel && (
+                                          <span className="block text-[#B66F72]">
+                                            {variantLabelOf(mat, sel.variantId)}
+                                          </span>
+                                        )}
+                                      </span>
+                                      <span className="absolute top-1.5 right-1.5 flex items-center gap-1">
+                                        {active && <Check className="w-3.5 h-3.5 text-[#B66F72]" />}
+                                        <ChevronDown className={`w-3.5 h-3.5 text-[#756861] transition-transform ${open ? "rotate-180" : ""}`} />
                                       </span>
                                     </button>
                                     {open && (
