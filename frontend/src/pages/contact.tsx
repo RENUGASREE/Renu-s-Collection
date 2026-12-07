@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Mail, Phone, MapPin, Send, Clock, Loader2, CheckCircle2, AlertCircle, Instagram } from "lucide-react";
+import { Mail, Phone, MapPin, Send, Clock, Loader2, CheckCircle2, AlertCircle, Instagram, Youtube } from "lucide-react";
 import Footer from "@/components/footer";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -197,16 +197,41 @@ export default function Contact() {
 
                 <div className="flex items-start space-x-4">
                   <div className="p-3 bg-primary/15 rounded-lg flex-shrink-0">
+                    <Youtube className="h-6 w-6 text-primary" />
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-semibold text-foreground mb-1">YouTube</h3>
+                      <span className="text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                        Watch & Subscribe
+                      </span>
+                    </div>
+                    <a
+                      href="https://youtube.com/@renuscollections"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary font-medium hover:underline text-sm block mb-1"
+                    >
+                      @renuscollections
+                    </a>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      Watch bracelet making, styling tips and behind-the-scenes from our studio.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start space-x-4">
+                  <div className="p-3 bg-primary/15 rounded-lg flex-shrink-0">
                     <MapPin className="h-6 w-6 text-primary" />
                   </div>
                   <div>
                     <h3 className="font-semibold text-foreground mb-1">Address</h3>
                     <p className="text-muted-foreground leading-relaxed">
-                      Renu's Collections
+                      Renu's Collection
                       <br />
-                      MG Road, Jewelry District
+                      Tuticorin
                       <br />
-                      Chennai, Tamil Nadu 600001
+                      Tamil Nadu
                       <br />
                       India
                     </p>
