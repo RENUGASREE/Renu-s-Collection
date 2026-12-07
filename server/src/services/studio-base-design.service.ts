@@ -110,8 +110,10 @@ export async function getBaseDesignWithRecipe(
   components: IStudioV2BaseDesignComponentRecord[];
   primaryMethodComponent: IStudioV2BaseDesignComponentRecord | null;
 }> {
-  const design = await getBaseDesignById(id, client);
-  const components = await getRepo().findComponentsByBaseDesignId(design.id, undefined, client);
+  const [design, components] = await Promise.all([
+    getBaseDesignById(id, client),
+    getRepo().findComponentsByBaseDesignId(id, undefined, client),
+  ]);
   const primary = components.find((c) => c.isPrimaryMethod) ?? null;
   return { design, components, primaryMethodComponent: primary };
 }
@@ -218,14 +220,19 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
     role: any;
     permitted: any[];
     isPrimary: boolean;
-  }> = [];
-  for (const methodId of methodOrder) {
-    const method = await getConstructionRepo().findMethodById(methodId, client);
-    if (!method || !method.isActive) continue;
-    const role = await getConfigRepo().findComponentRoleById(method.componentRoleId, client);
-    const permitted = await getConstructionRepo().findMaterialsByMethodId(method.id, client);
-    methodSlots.push({ method, role, permitted, isPrimary: primaryByMethod.get(method.id) ?? false });
-  }
+  }> = (
+    await Promise.all(
+      methodOrder.map(async (methodId) => {
+        const method = await getConstructionRepo().findMethodById(methodId, client);
+        if (!method || !method.isActive) return null;
+        const [role, permitted] = await Promise.all([
+          getConfigRepo().findComponentRoleById(method.componentRoleId, client),
+          getConstructionRepo().findMaterialsByMethodId(method.id, client),
+        ]);
+        return { method, role, permitted, isPrimary: primaryByMethod.get(method.id) ?? false };
+      })
+    )
+  ).filter((s): s is NonNullable<typeof s> => s !== null);
 
   // Phase 2 — batch fetch every needed variant set in 2 queries total
   // instead of ~2 per material (~60 round-trips before).
