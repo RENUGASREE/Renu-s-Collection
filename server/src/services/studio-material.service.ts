@@ -169,9 +169,12 @@ export async function listAdminMaterialVariantPicker(
   if (materials.length === 0) return [];
 
   const materialsRepo = getMaterialsRepo();
-  const variantsByMaterial = await Promise.all(
-    materials.map((m) => materialsRepo.findVariantsByMaterialId(m.id, true, client))
+  const variantsMap = await materialsRepo.findVariantsByMaterialIds(
+    materials.map((m) => m.id),
+    true,
+    client
   );
+  const variantsByMaterial = materials.map((m) => variantsMap.get(m.id) ?? []);
 
   // Available stock per variant (on_hand - reserved) in each material's base unit.
   const availableByVariant = new Map<string, number>();

@@ -521,6 +521,39 @@ export class PostgresStudioMaterialsRepository {
     return records;
   }
 
+  /**
+   * Batch variant fetch for many materials in two queries total
+   * (one for variants, one for their EAV attributes) instead of two per
+   * material. Returns a map keyed by material_id.
+   */
+  public async findVariantsByMaterialIds(
+    materialIds: string[],
+    activeOnly: boolean = false,
+    client?: IDbClient
+  ): Promise<Map<string, IStudioV2MaterialVariantRecord[]>> {
+    const map = new Map<string, IStudioV2MaterialVariantRecord[]>();
+    const ids = materialIds.filter((id) => isValidEntityId(id));
+    if (ids.length === 0) return map;
+
+    const executor = this.getExecutor(client);
+    const result = await executor.query<IStudioV2MaterialVariantDbRow>(
+      `SELECT id, material_id, variant_sku, variant_name, selling_rate_modifier, low_stock_threshold, is_active, min_count, max_count, link_to_customization, created_at, updated_at
+       FROM studio_material_variants
+       WHERE material_id = ANY($1::uuid[]) ${activeOnly ? "AND is_active = true" : ""}
+       ORDER BY variant_name ASC NULLS LAST;`,
+      [ids]
+    );
+
+    const records = result.rows.map(mapRowToMaterialVariant);
+    await this.attachVariantAttributes(records, executor);
+    for (const record of records) {
+      const list = map.get(record.materialId) ?? [];
+      list.push(record);
+      map.set(record.materialId, list);
+    }
+    return map;
+  }
+
   public async createVariant(
     data: Omit<IStudioV2MaterialVariantRecord, "id" | "_id" | "createdAt" | "updatedAt">,
     client?: IDbClient

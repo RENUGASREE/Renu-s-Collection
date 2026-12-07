@@ -68,12 +68,18 @@ export function createApp() {
     })
   );
 
+  // Public catalog GETs change rarely — allow a short shared cache so repeat
+  // page loads don't hit the DB every time. Everything else stays no-store.
+  const PUBLIC_CACHEABLE_GET = /^\/api\/v1\/(categories|products|studio\/(materials|base-designs|config)|customization\/products\/[^/]+\/customization)(\/|$)/;
   app.use((req, res, next) => {
-    // Only apply no-cache headers to non-static/non-image API responses
     if (req.path.startsWith("/api/") && !req.path.includes("/products/images/")) {
-      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
-      res.setHeader("Pragma", "no-cache");
-      res.setHeader("Expires", "0");
+      if (req.method === "GET" && PUBLIC_CACHEABLE_GET.test(req.path)) {
+        res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+      } else {
+        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+        res.setHeader("Pragma", "no-cache");
+        res.setHeader("Expires", "0");
+      }
     }
     next();
   });

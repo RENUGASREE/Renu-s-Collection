@@ -210,31 +210,58 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
     if (comp.isPrimaryMethod) primaryByMethod.set(comp.constructionMethodId, true);
   }
 
-  const slots = [];
+  const materialsRepo = getMaterialsRepo();
+
+  // Phase 1 — per-method metadata + permitted material links (few queries).
+  const methodSlots: Array<{
+    method: any;
+    role: any;
+    permitted: any[];
+    isPrimary: boolean;
+  }> = [];
   for (const methodId of methodOrder) {
     const method = await getConstructionRepo().findMethodById(methodId, client);
     if (!method || !method.isActive) continue;
     const role = await getConfigRepo().findComponentRoleById(method.componentRoleId, client);
-
     const permitted = await getConstructionRepo().findMaterialsByMethodId(method.id, client);
-    const materialsRepo = getMaterialsRepo();
+    methodSlots.push({ method, role, permitted, isPrimary: primaryByMethod.get(method.id) ?? false });
+  }
 
-    // Pass 1 — fetch material + variants for every permitted material in
-    // parallel (pool executor when no transaction client is supplied).
-    const fetched = await Promise.all(
-      permitted.map(async (pm) => {
-        const material = await materialsRepo.findMaterialCustomerSafeById(pm.materialId, client);
-        if (!material || !material.isActive) return null;
-        const selectionPolicy = pm.selectionPolicy ?? "customer_selects";
-        const activeVariants = selectionPolicy === "seller_random"
-          // Seller-random materials never expose individual variants to the
-          // customer — the seller allocates the actual SKU at fulfillment.
-          ? []
-          : await materialsRepo.findVariantsByMaterialId(material.id, true, client);
-        return { pm, material, selectionPolicy, activeVariants };
-      })
-    );
-    const valid = fetched.filter((f): f is NonNullable<typeof f> => f !== null);
+  // Phase 2 — batch fetch every needed variant set in 2 queries total
+  // instead of ~2 per material (~60 round-trips before).
+  const variantFetchIds = [
+    ...new Set(
+      methodSlots.flatMap((s) =>
+        s.permitted
+          .filter((p) => (p.selectionPolicy ?? "customer_selects") !== "seller_random")
+          .map((p) => String(p.materialId))
+      )
+    ),
+  ];
+  const [allSafeMaterials, variantsByMaterial] = await Promise.all([
+    materialsRepo.findAllMaterialsCustomerSafe({}, client),
+    materialsRepo.findVariantsByMaterialIds(variantFetchIds, true, client),
+  ]);
+  const safeById = new Map(
+    allSafeMaterials.filter((m) => m.isActive).map((m) => [String(m.id), m])
+  );
+
+  // Phase 3 — assemble slots using the prefetched maps.
+  const slots = [];
+  for (const { method, role, permitted, isPrimary } of methodSlots) {
+    const valid = [];
+    for (const pm of permitted) {
+      const material = safeById.get(String(pm.materialId));
+      if (!material) continue;
+      const selectionPolicy = pm.selectionPolicy ?? "customer_selects";
+      const activeVariants =
+        selectionPolicy === "seller_random"
+          ? // Seller-random materials never expose individual variants to the
+            // customer — the seller allocates the actual SKU at fulfillment.
+            []
+          : variantsByMaterial.get(material.id) ?? [];
+      valid.push({ pm, material, selectionPolicy, activeVariants });
+    }
 
     // Pass 2 — batch stock check: one inventory query per distinct stock unit
     // instead of one query per variant (was ~90 sequential round-trips).
@@ -299,7 +326,7 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
       componentRoleId: method.componentRoleId,
       componentRoleCode: role?.roleCode ?? null,
       componentRoleName: role?.roleName ?? null,
-      isPrimaryMethod: primaryByMethod.get(method.id) ?? false,
+      isPrimaryMethod: isPrimary,
       assemblyConfig: method.assemblyConfig ?? null,
       materials,
     });
