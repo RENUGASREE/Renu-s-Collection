@@ -105,6 +105,8 @@ export async function sendEmail(params: {
     return { delivered: false, configured: false };
   }
 
+  let lastError: string | undefined;
+
   // Priority 1: Google Gmail REST API (Port 443 HTTPS - Works 100% on Render Free Tier)
   if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN) {
     try {
@@ -152,11 +154,11 @@ export async function sendEmail(params: {
       } else {
         const errMsg = data?.error?.message || JSON.stringify(data);
         console.error("[Email] Gmail API send error:", errMsg);
-        return { delivered: false, configured: true, error: `Gmail API: ${errMsg}` };
+        lastError = `Gmail API: ${errMsg}`;
       }
     } catch (err: any) {
       console.error("[Email] Gmail API dispatch failed:", err?.message || err);
-      return { delivered: false, configured: true, error: err?.message || "Gmail API error" };
+      lastError = err?.message || "Gmail API error";
     }
   }
 
@@ -191,11 +193,11 @@ export async function sendEmail(params: {
       } else {
         const errMsg = data?.message || JSON.stringify(data);
         console.error("[Email] Resend API error:", errMsg);
-        return { delivered: false, configured: true, error: `Resend error: ${errMsg}` };
+        lastError = `Resend error: ${errMsg}`;
       }
     } catch (err: any) {
       console.error("[Email] Resend fetch failed:", err?.message || err);
-      return { delivered: false, configured: true, error: err?.message || "Resend network error" };
+      lastError = err?.message || "Resend network error";
     }
   }
 
@@ -230,11 +232,11 @@ export async function sendEmail(params: {
       } else {
         const errMsg = data?.message || JSON.stringify(data);
         console.error("[Email] Brevo API error:", errMsg);
-        return { delivered: false, configured: true, error: `Brevo error: ${errMsg}` };
+        lastError = `Brevo error: ${errMsg}`;
       }
     } catch (err: any) {
       console.error("[Email] Brevo fetch failed:", err?.message || err);
-      return { delivered: false, configured: true, error: err?.message || "Brevo network error" };
+      lastError = err?.message || "Brevo network error";
     }
   }
 
@@ -249,7 +251,7 @@ export async function sendEmail(params: {
 
   let mailer = createTransporter();
   if (!mailer) {
-    return { delivered: false, configured: false };
+    return { delivered: false, configured: true, error: lastError ?? "No mail transport available" };
   }
 
   try {
@@ -291,7 +293,7 @@ export async function sendEmail(params: {
       }
     }
 
-    return { delivered: false, configured: true, error: errorMsg };
+    return { delivered: false, configured: true, error: errorMsg || lastError };
   }
 }
 
