@@ -11,8 +11,8 @@ import { z } from "zod";
 const router = Router();
 
 const paramSchema = z.object({
-  id: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid ID format").optional(),
-  productId: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid ID format").optional(),
+  id: z.string().uuid("Invalid ID format").optional(),
+  productId: z.string().uuid("Invalid ID format").optional(),
 });
 
 // Get customization configuration for a product
