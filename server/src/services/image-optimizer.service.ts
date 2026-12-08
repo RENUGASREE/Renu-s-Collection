@@ -86,8 +86,17 @@ export async function optimizeImageBuffer(
     (meta.width ?? Number.MAX_SAFE_INTEGER) <= profile.maxWidth &&
     (meta.height ?? Number.MAX_SAFE_INTEGER) <= profile.maxHeight;
 
-  // Already-WebP within caps and size budget: skip re-encode entirely.
-  if (detectedMime === "image/webp" && withinDims && originalSize <= profile.maxBytes) {
+  const hasAlpha = Boolean(meta.hasAlpha);
+
+  // Already-WebP within caps and size budget: skip re-encode entirely —
+  // except transparent cutouts, which still go through the pipeline so
+  // their transparent margins can be trimmed and the subject fills frame.
+  if (
+    detectedMime === "image/webp" &&
+    withinDims &&
+    originalSize <= profile.maxBytes &&
+    !hasAlpha
+  ) {
     return {
       buffer,
       contentType: "image/webp",
@@ -99,14 +108,27 @@ export async function optimizeImageBuffer(
     };
   }
 
-  const out = await sharp(buffer, { animated: false })
-    .rotate() // honor EXIF orientation, then strip the tag
-    .resize(profile.maxWidth, profile.maxHeight, {
-      fit: "inside",
-      withoutEnlargement: true,
-    })
-    .webp({ quality: profile.quality })
-    .toBuffer();
+  const buildPipeline = (trimMargins: boolean) => {
+    let pipe = sharp(buffer, { animated: false })
+      .rotate() // honor EXIF orientation, then strip the tag
+      .resize(profile.maxWidth, profile.maxHeight, {
+        fit: "inside",
+        withoutEnlargement: true,
+      });
+    // Transparent cutouts (beads, charms): crop away empty margins so the
+    // subject fills the frame — canvas slots render the image as-is.
+    if (trimMargins) pipe = pipe.trim({ threshold: 10 });
+    return pipe.webp({ quality: profile.quality }).toBuffer();
+  };
+
+  let out: Buffer;
+  try {
+    out = await buildPipeline(hasAlpha);
+  } catch {
+    // Trim can fail on degenerate (e.g. fully transparent) images — fall
+    // back to the untrimmed encode rather than failing the upload.
+    out = await buildPipeline(false);
+  }
 
   // Verify the encoder produced a real WebP before it reaches storage.
   if (detectImageFormat(out) !== "image/webp") {
