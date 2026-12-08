@@ -670,7 +670,9 @@ export default function StudioDesignCustomize() {
         materialName: mat?.materialName ?? c.materialName ?? "Material",
         variantSku,
         variantName,
-        imageUrl: variantImageUrl ?? mat?.imageUrl ?? null,
+        // Variant's own photo only (exact variantId) — assortment recipe
+        // components keep the procedural bead rendering.
+        imageUrl: c.variantId ? variantImageUrl : null,
         price: c.lineTotal,
         quantity: Math.max(1, Math.round(c.quantity || 1)),
       };
@@ -717,10 +719,12 @@ export default function StudioDesignCustomize() {
     const v = cp.variantId
       ? findVariant(cp.materialId, cp.variantId)
       : (mat?.variants?.[0] ?? extraVariants[cp.materialId]?.[0]);
-    const imageUrl =
-      (v as { imageUrl?: string | null } | undefined)?.imageUrl ??
-      mat?.imageUrl ??
-      null;
+    // Only the exact chosen variant's own photo — variants without an
+    // upload (and assortment placements) keep the keyword-matched SVG
+    // charm motifs. Material photos never override a variant's motif.
+    const imageUrl = cp.variantId
+      ? ((v as { imageUrl?: string | null } | undefined)?.imageUrl ?? null)
+      : null;
     const price = (mat?.baseSellingRate ?? 0) + ((v as { sellingRateModifier?: number } | undefined)?.sellingRateModifier ?? 0);
     return { ...base, imageUrl, price };
   };
@@ -923,9 +927,11 @@ export default function StudioDesignCustomize() {
       isCrackle: /crackle/i.test(
         `${color ?? ""} ${finish ?? ""} ${variantName ?? ""} ${mat?.materialName ?? ""}`
       ),
-      // Variant photo wins; material photo is the fallback. Rendered on the
-      // canvas clipped to the bead's circle (see CircularWireCanvas).
-      imageUrl: variantImageUrl ?? mat?.imageUrl ?? null,
+      // Only the exact chosen variant's own photo renders on the canvas —
+      // assortment placements and variants without an upload keep the old
+      // procedural/keyword-matched rendering. Material photos never
+      // override a variant's motif on the bracelet.
+      imageUrl: p.variantId ? variantImageUrl : null,
     };
   };
 
@@ -1001,6 +1007,7 @@ export default function StudioDesignCustomize() {
             color: v.color,
             finish: v.finish,
             price: v.price,
+            imageUrl: v.imageUrl ?? undefined,
           });
           charmMeta[cid] = { key: cKey };
         }
