@@ -1017,14 +1017,11 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                         <stop offset="100%" stopColor="#000000" stopOpacity="0.60" />
                       </radialGradient>
 
-                      {/* Exact Circular Extraction ClipPath */}
-                      <clipPath id={`bead-clip-${pos.index}`}>
-                        <circle cx="0" cy="0" r={r} />
-                      </clipPath>
                     </defs>
 
                     {slot?.imageUrl ? (
-                      // Authentic photographed bead image with circular extraction & 3D sphere depth
+                      // Transparent variant photo rendered as-is — no circle
+                      // clip, the bead's own alpha shape is the bead.
                       <g>
                         <image
                           href={getAssetUrl(slot.imageUrl)}
@@ -1032,8 +1029,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                           y={-r}
                           width={r * 2}
                           height={r * 2}
-                          preserveAspectRatio="xMidYMid slice"
-                          clipPath={`url(#bead-clip-${pos.index})`}
+                          preserveAspectRatio="xMidYMid meet"
                         />
                         {/* 3D Sphere Spherical Depth Shader */}
                         <circle
@@ -1105,19 +1101,13 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
               <ellipse cx="2" cy="7" rx={dragR} ry={dragR * 0.8} fill="rgba(0, 0, 0, 0.35)" filter="url(#soft-glow)" />
               {slots[draggingSlotIndex]?.imageUrl ? (
                 <g>
-                  <defs>
-                    <clipPath id="dragged-bead-clip">
-                      <circle cx="0" cy="0" r={dragR} />
-                    </clipPath>
-                  </defs>
                   <image
                     href={getAssetUrl(slots[draggingSlotIndex].imageUrl)}
                     x={-dragR}
                     y={-dragR}
                     width={dragR * 2}
                     height={dragR * 2}
-                    preserveAspectRatio="xMidYMid slice"
-                    clipPath="url(#dragged-bead-clip)"
+                    preserveAspectRatio="xMidYMid meet"
                   />
                   <circle cx="0" cy="0" r={dragR} fill="none" stroke="#FFFFFF" strokeWidth="1.5" />
                   <ellipse cx={-dragR * 0.3} cy={-dragR * 0.3} rx={dragR * 0.3} ry={dragR * 0.18} fill="#FFFFFF" opacity="0.85" />
