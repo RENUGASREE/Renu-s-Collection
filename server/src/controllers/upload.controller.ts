@@ -9,7 +9,7 @@ import {
   deleteGridFSImage,
 } from "../services/gridfs.service.js";
 import { detectImageFormat, detectImageTransparency } from "../middleware/upload.js";
-import { optimizeImageBuffer, ensureWebpFilename } from "../services/image-optimizer.service.js";
+import { optimizeImageBuffer, ensureWebpFilename, slugifyFilename } from "../services/image-optimizer.service.js";
 import { Product } from "../models/Product.js";
 import { AppError } from "../middleware/errorHandler.js";
 import {
@@ -402,6 +402,14 @@ export class UploadController {
         (file as any).size = optimized.buffer.length;
       }
 
+      // Optional product-name hint (sent by the admin product form) makes the
+      // stored object findable by product name in Supabase Storage.
+      const productSlug = slugifyFilename(
+        typeof req.body?.productName === "string" ? req.body.productName : null,
+        "",
+        60
+      );
+
       // 1. Primary path: Supabase Storage
       if (this.storageAdapter) {
         const bucket = "product-images";
@@ -409,7 +417,14 @@ export class UploadController {
           const imageId = crypto.randomUUID().replace(/-/g, "").substring(0, 24);
           const sanitizedFilename = (file.originalname || "image")
             .replace(/[^a-zA-Z0-9._-]/g, "_");
-          const destinationPath = `products/${imageId}-${sanitizedFilename}`;
+          const origSlug = slugifyFilename(
+            sanitizedFilename.replace(/\.[a-zA-Z0-9]+$/, ""),
+            "image",
+            60
+          );
+          const destinationPath = productSlug
+            ? `products/${productSlug}-${imageId}-${origSlug}.webp`
+            : `products/${imageId}-${sanitizedFilename}`;
 
           const stream = Readable.from(file.buffer);
           let uploadResult;

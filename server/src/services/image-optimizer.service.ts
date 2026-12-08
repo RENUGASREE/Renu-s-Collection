@@ -129,3 +129,18 @@ export function ensureWebpFilename(filename: string): string {
   const base = filename.replace(/\.[a-zA-Z0-9]+$/, "");
   return `${base}.webp`;
 }
+
+/**
+ * Converts an arbitrary display name (material / variant / product / design)
+ * into a storage-safe filename slug: lowercase, dash-separated, no special
+ * characters, capped length, with a fallback when nothing usable remains.
+ */
+export function slugifyFilename(name: string | null | undefined, fallback = "image", maxLen = 80): string {
+  const slug = (name ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, maxLen)
+    .replace(/-+$/g, "");
+  return slug || fallback;
+}

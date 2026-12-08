@@ -165,7 +165,8 @@ export async function refreshAccessToken(): Promise<boolean> {
 export async function uploadImageFiles(
   files: File[],
   onProgress?: (percent: number) => void,
-  requireTransparency?: boolean
+  requireTransparency?: boolean,
+  productName?: string
 ): Promise<any[]> {
   if (!files || files.length === 0) {
     throw new Error("No files selected for upload.");
@@ -188,6 +189,9 @@ export async function uploadImageFiles(
   files.forEach((file) => {
     uploadFormData.append("images", file);
   });
+  if (productName) {
+    uploadFormData.append("productName", productName);
+  }
 
   const doUpload = (authToken: string | null): Promise<any> => {
     return new Promise((resolve, reject) => {

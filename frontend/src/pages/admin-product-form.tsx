@@ -341,7 +341,7 @@ export default function AdminProductForm() {
     try {
       const uploadedItems = await uploadImageFiles(filesToUpload, (percent) => {
         setUploadProgress(Math.max(10, Math.round(percent * 0.9)));
-      });
+      }, undefined, formData.name.trim() || undefined);
 
       setUploadProgress(100);
 

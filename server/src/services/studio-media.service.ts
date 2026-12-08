@@ -15,6 +15,9 @@
 
 import { PostgresStudioMediaRepository } from "../repositories/postgres-studio-media.repository.js";
 import { PostgresStudioConfigRepository } from "../repositories/postgres-studio-config.repository.js";
+import { PostgresStudioMaterialsRepository } from "../repositories/postgres-studio-materials.repository.js";
+import { PostgresStudioBaseDesignsRepository } from "../repositories/postgres-studio-base-designs.repository.js";
+import { PostgresStudioCustomerDesignsRepository } from "../repositories/postgres-studio-customer-designs.repository.js";
 import { SupabaseStorageAdapter } from "../db/supabase-storage.js";
 import { env } from "../config/env.js";
 import type {
@@ -29,6 +32,7 @@ import { detectImageFormat } from "../middleware/upload.js";
 import {
   optimizeImageBuffer,
   ensureWebpFilename,
+  slugifyFilename,
   type ImageProfileKey,
 } from "./image-optimizer.service.js";
 import { isValidEntityId } from "../utils/helpers.js";
@@ -43,6 +47,9 @@ let activePool: IDbPool | null = null;
 let activeRepo: PostgresStudioMediaRepository | null = null;
 let activeConfigRepo: PostgresStudioConfigRepository | null = null;
 let activeStorage: SupabaseStorageAdapter | null = null;
+let activeMaterialsRepo: PostgresStudioMaterialsRepository | null = null;
+let activeBaseDesignsRepo: PostgresStudioBaseDesignsRepository | null = null;
+let activeCustomerDesignsRepo: PostgresStudioCustomerDesignsRepository | null = null;
 
 function getPool(): IDbPool {
   if (!activePool) activePool = PostgresDatabase.getPool();
@@ -59,6 +66,21 @@ function getConfigRepo(): PostgresStudioConfigRepository {
   return activeConfigRepo;
 }
 
+function getMaterialsRepo(): PostgresStudioMaterialsRepository {
+  if (!activeMaterialsRepo) activeMaterialsRepo = new PostgresStudioMaterialsRepository(getPool());
+  return activeMaterialsRepo;
+}
+
+function getBaseDesignsRepo(): PostgresStudioBaseDesignsRepository {
+  if (!activeBaseDesignsRepo) activeBaseDesignsRepo = new PostgresStudioBaseDesignsRepository(getPool());
+  return activeBaseDesignsRepo;
+}
+
+function getCustomerDesignsRepo(): PostgresStudioCustomerDesignsRepository {
+  if (!activeCustomerDesignsRepo) activeCustomerDesignsRepo = new PostgresStudioCustomerDesignsRepository(getPool());
+  return activeCustomerDesignsRepo;
+}
+
 function getStorage(): SupabaseStorageAdapter {
   if (!activeStorage) activeStorage = new SupabaseStorageAdapter();
   return activeStorage;
@@ -72,6 +94,9 @@ export function setStudioMediaDatabasePool(pool: IDbPool): void {
   activePool = pool;
   activeRepo = new PostgresStudioMediaRepository(pool);
   activeConfigRepo = new PostgresStudioConfigRepository(pool);
+  activeMaterialsRepo = new PostgresStudioMaterialsRepository(pool);
+  activeBaseDesignsRepo = new PostgresStudioBaseDesignsRepository(pool);
+  activeCustomerDesignsRepo = new PostgresStudioCustomerDesignsRepository(pool);
 }
 
 export function setStudioMediaRepository(repo: PostgresStudioMediaRepository): void {
@@ -115,6 +140,47 @@ export interface IUploadStudioMediaInput {
   baseDesignId?: string;
   customerDesignId?: string;
   displayOrder?: number;
+}
+
+/**
+ * Resolves a human-meaningful slug for the stored filename from the media's
+ * link target — variant name + material name, material name, or design name —
+ * so files are findable by name in Supabase Storage. Best-effort: returns
+ * null when nothing resolves and never blocks an upload.
+ */
+async function resolveMediaNameBase(input: IUploadStudioMediaInput): Promise<string | null> {
+  try {
+    const materialsRepo = getMaterialsRepo();
+    if (input.variantId && isValidEntityId(input.variantId)) {
+      const variant = await materialsRepo.findVariantById(input.variantId);
+      if (variant) {
+        const parts: string[] = [];
+        const vName = variant.variantName || variant.variantSku;
+        if (vName) parts.push(slugifyFilename(vName, "", 40));
+        if (variant.materialId && isValidEntityId(variant.materialId)) {
+          const mat = await materialsRepo.findMaterialById(variant.materialId);
+          if (mat?.materialName) parts.push(slugifyFilename(mat.materialName, "", 40));
+        }
+        const joined = parts.filter(Boolean).join("--");
+        if (joined) return joined;
+      }
+    }
+    if (input.materialId && isValidEntityId(input.materialId)) {
+      const mat = await materialsRepo.findMaterialById(input.materialId);
+      if (mat?.materialName) return slugifyFilename(mat.materialName);
+    }
+    if (input.baseDesignId && isValidEntityId(input.baseDesignId)) {
+      const design = await getBaseDesignsRepo().findBaseDesignById(input.baseDesignId);
+      if (design) return slugifyFilename(design.designName || design.designCode);
+    }
+    if (input.customerDesignId && isValidEntityId(input.customerDesignId)) {
+      const design = await getCustomerDesignsRepo().findCustomerDesignById(input.customerDesignId);
+      if (design) return slugifyFilename(design.designName);
+    }
+  } catch {
+    // Name lookup is cosmetic — fall through to the original filename.
+  }
+  return null;
 }
 
 /**
@@ -172,8 +238,19 @@ export async function uploadMedia(input: IUploadStudioMediaInput): Promise<{
     throw new AppError("No active studio media type configured", 500);
   }
 
-  const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const storagePath = `${STUDIO_MEDIA_FOLDER}/${Date.now()}_${safeName}`;
+  // Meaningful filename: "{variant--material | material | design}-{original
+  // name}-{timestamp}.webp" so objects are findable by name in Supabase.
+  const nameBase = await resolveMediaNameBase(input);
+  const origBase = slugifyFilename(
+    input.fileName.replace(/\.[a-zA-Z0-9]+$/, ""),
+    "media",
+    60
+  );
+  const fileSlug = nameBase ? `${nameBase}-${origBase}` : origBase;
+  const ext = input.fileName.includes(".")
+    ? input.fileName.slice(input.fileName.lastIndexOf("."))
+    : ".webp";
+  const storagePath = `${STUDIO_MEDIA_FOLDER}/${fileSlug}-${Date.now()}${ext}`;
   const bucket = getBucket();
 
   const storage = getStorage();
