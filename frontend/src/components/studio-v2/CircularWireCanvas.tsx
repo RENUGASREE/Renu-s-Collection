@@ -1020,38 +1020,16 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                     </defs>
 
                     {slot?.imageUrl ? (
-                      // Transparent variant photo rendered as-is — no circle
-                      // clip, the bead's own alpha shape is the bead.
-                      <g>
-                        <image
-                          href={getAssetUrl(slot.imageUrl)}
-                          x={-r}
-                          y={-r}
-                          width={r * 2}
-                          height={r * 2}
-                          preserveAspectRatio="xMidYMid meet"
-                        />
-                        {/* 3D Sphere Spherical Depth Shader */}
-                        <circle
-                          cx="0"
-                          cy="0"
-                          r={r}
-                          fill={`url(#bead-shade-${pos.index})`}
-                          pointerEvents="none"
-                        />
-                        {/* Glassy Specular Surface Reflection */}
-                        <ellipse cx="-3.5" cy="-3.5" rx="3" ry="1.8" fill="#FFFFFF" opacity="0.8" pointerEvents="none" />
-                        {/* Crisp Bezel Edge Highlight */}
-                        <circle
-                          cx="0"
-                          cy="0"
-                          r={r}
-                          fill="none"
-                          stroke="rgba(255, 255, 255, 0.45)"
-                          strokeWidth="0.8"
-                          pointerEvents="none"
-                        />
-                      </g>
+                      // Transparent variant photo rendered exactly as uploaded
+                      // — no shading, specular or bezel overlays.
+                      <image
+                        href={getAssetUrl(slot.imageUrl)}
+                        x={-r}
+                        y={-r}
+                        width={r * 2}
+                        height={r * 2}
+                        preserveAspectRatio="xMidYMid meet"
+                      />
                     ) : (
                       // Procedural realistic radial gradient bead (fallback when no image uploaded yet)
                       <g>
@@ -1100,18 +1078,14 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             >
               <ellipse cx="2" cy="7" rx={dragR} ry={dragR * 0.8} fill="rgba(0, 0, 0, 0.35)" filter="url(#soft-glow)" />
               {slots[draggingSlotIndex]?.imageUrl ? (
-                <g>
-                  <image
-                    href={getAssetUrl(slots[draggingSlotIndex].imageUrl)}
-                    x={-dragR}
-                    y={-dragR}
-                    width={dragR * 2}
-                    height={dragR * 2}
-                    preserveAspectRatio="xMidYMid meet"
-                  />
-                  <circle cx="0" cy="0" r={dragR} fill="none" stroke="#FFFFFF" strokeWidth="1.5" />
-                  <ellipse cx={-dragR * 0.3} cy={-dragR * 0.3} rx={dragR * 0.3} ry={dragR * 0.18} fill="#FFFFFF" opacity="0.85" />
-                </g>
+                <image
+                  href={getAssetUrl(slots[draggingSlotIndex].imageUrl)}
+                  x={-dragR}
+                  y={-dragR}
+                  width={dragR * 2}
+                  height={dragR * 2}
+                  preserveAspectRatio="xMidYMid meet"
+                />
               ) : (
                 <g>
                   <circle
