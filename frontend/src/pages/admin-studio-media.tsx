@@ -33,6 +33,8 @@ import {
   type StudioMaterial,
   type StudioBaseDesign,
 } from "@/lib/studioApi";
+import { optimizeImageFile, type OptimizedImage } from "@/lib/imageOptimizer";
+import ImageOptimizationReview from "@/components/admin/ImageOptimizationReview";
 import { Plus, Loader2, Image as ImageIcon, Trash2, Link2, Star } from "lucide-react";
 
 export default function AdminStudioMedia() {
@@ -49,6 +51,8 @@ export default function AdminStudioMedia() {
   const [linkForm, setLinkForm] = useState({ type: "design" as "design" | "material", targetId: "", displayOrder: 0 });
   const [savingLink, setSavingLink] = useState(false);
   const [filterType, setFilterType] = useState<string>("all");
+  const [reviewItems, setReviewItems] = useState<OptimizedImage[]>([]);
+  const [reviewOpen, setReviewOpen] = useState(false);
 
   const load = async () => {
     try {
@@ -78,16 +82,28 @@ export default function AdminStudioMedia() {
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    // Optimize in-browser with the design profile, then review before upload.
+    const optimized = await optimizeImageFile(file, "studio_design");
+    setReviewItems([optimized]);
+    setReviewOpen(true);
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
+  const confirmUpload = async (filesToUpload: File[]) => {
+    if (filesToUpload.length === 0) {
+      setReviewOpen(false);
+      return;
+    }
+    setReviewOpen(false);
     setUploading(true);
     try {
-      await uploadStudioMedia(file, {});
+      await uploadStudioMedia(filesToUpload[0], {});
       toast({ title: "Image uploaded" });
       load();
     } catch (err: any) {
       toast({ title: "Upload failed", description: formatApiErrorMessage(err), variant: "destructive" });
     } finally {
       setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
     }
   };
 
@@ -246,6 +262,14 @@ export default function AdminStudioMedia() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ImageOptimizationReview
+        open={reviewOpen}
+        items={reviewItems}
+        uploading={uploading}
+        onConfirm={confirmUpload}
+        onCancel={() => setReviewOpen(false)}
+      />
 
       <Footer />
     </div>

@@ -338,6 +338,7 @@ export default function AdminCategories() {
 
               <ImageUploadField
                 label="Category Cover Image (Optional)"
+                profile="studio_design"
                 value={formData.imageUrl}
                 onChange={(url) => setFormData({ ...formData, imageUrl: url })}
                 placeholder="e.g. /assets/categories/... or https://..."

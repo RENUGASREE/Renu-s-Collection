@@ -9,6 +9,7 @@ import {
   deleteGridFSImage,
 } from "../services/gridfs.service.js";
 import { detectImageFormat, detectImageTransparency } from "../middleware/upload.js";
+import { optimizeImageBuffer, ensureWebpFilename } from "../services/image-optimizer.service.js";
 import { Product } from "../models/Product.js";
 import { AppError } from "../middleware/errorHandler.js";
 import {
@@ -387,6 +388,18 @@ export class UploadController {
             );
           }
         }
+      }
+
+      // Optimize every upload to the product profile (WebP, ≤1600px, q85)
+      // before it reaches storage. Animated WebP passes through untouched.
+      for (const file of files) {
+        const detected = detectImageFormat(file.buffer);
+        if (!detected) continue; // already rejected above
+        const optimized = await optimizeImageBuffer(file.buffer, detected, "product");
+        file.buffer = optimized.buffer;
+        file.mimetype = optimized.contentType;
+        file.originalname = ensureWebpFilename(file.originalname || "image");
+        (file as any).size = optimized.buffer.length;
       }
 
       // 1. Primary path: Supabase Storage

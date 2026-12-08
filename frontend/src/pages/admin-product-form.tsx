@@ -13,6 +13,8 @@ import { SEO } from "@/components/SEO";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import AdminNav from "@/components/AdminNav";
+import ImageOptimizationReview from "@/components/admin/ImageOptimizationReview";
+import { optimizeImageFiles, type OptimizedImage } from "@/lib/imageOptimizer";
 import {
   ArrowLeft,
   Package,
@@ -80,6 +82,8 @@ export default function AdminProductForm() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [reviewItems, setReviewItems] = useState<OptimizedImage[]>([]);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [formData, setFormData] = useState<ProductFormData>({
     name: "",
@@ -320,12 +324,22 @@ export default function AdminProductForm() {
       return;
     }
 
+    // Optimize in-browser (product profile), then let the admin review
+    // sizes/savings before anything is uploaded.
+    const optimized = await optimizeImageFiles(validFiles, "product");
+    setReviewItems(optimized);
+    setReviewOpen(true);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const confirmOptimizedUpload = async (filesToUpload: File[]) => {
+    setReviewOpen(false);
     setIsUploading(true);
     setUploadProgress(10);
     setUploadError(null);
 
     try {
-      const uploadedItems = await uploadImageFiles(validFiles, (percent) => {
+      const uploadedItems = await uploadImageFiles(filesToUpload, (percent) => {
         setUploadProgress(Math.max(10, Math.round(percent * 0.9)));
       });
 
@@ -1013,6 +1027,13 @@ export default function AdminProductForm() {
         </form>
       </main>
       <Footer />
+      <ImageOptimizationReview
+        open={reviewOpen}
+        items={reviewItems}
+        uploading={isUploading}
+        onConfirm={confirmOptimizedUpload}
+        onCancel={() => setReviewOpen(false)}
+      />
     </div>
   );
 }

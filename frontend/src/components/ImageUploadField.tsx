@@ -5,6 +5,12 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { getAssetUrl, uploadImageFile, formatApiErrorMessage } from "@/lib/queryClient";
 import {
+  optimizeImageFile,
+  type ClientImageProfileKey,
+  type OptimizedImage,
+} from "@/lib/imageOptimizer";
+import ImageOptimizationReview from "@/components/admin/ImageOptimizationReview";
+import {
   Upload,
   ImageIcon,
   Loader2,
@@ -25,6 +31,8 @@ interface ImageUploadFieldProps {
   className?: string;
   compact?: boolean;
   requireTransparency?: boolean;
+  /** Optimization profile — defaults to the studio material preset. */
+  profile?: ClientImageProfileKey;
 }
 
 export default function ImageUploadField({
@@ -37,6 +45,7 @@ export default function ImageUploadField({
   className = "",
   compact = false,
   requireTransparency = false,
+  profile = "studio_material",
 }: ImageUploadFieldProps) {
   const isTransparentField = requireTransparency || Boolean(label?.toLowerCase().includes("transparent"));
   const effectiveHelpText =
@@ -50,23 +59,17 @@ export default function ImageUploadField({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [reviewItems, setReviewItems] = useState<OptimizedImage[]>([]);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleFileProcess = async (file: File) => {
-    setUploadError(null);
-
-    // Client-side format pre-validation for transparent assets
-    if (isTransparentField && (file.type === "image/jpeg" || file.type === "image/jpg")) {
-      setUploadError("Transparent cutouts must be in PNG or WebP format with an alpha channel. JPEG images do not support transparency.");
-      return;
-    }
-
+  const doUpload = async (fileToUpload: File) => {
     setIsUploading(true);
     setUploadProgress(10);
 
     try {
       const uploadedUrl = await uploadImageFile(
-        file,
+        fileToUpload,
         (percent) => {
           setUploadProgress(Math.max(10, percent));
         },
@@ -84,6 +87,21 @@ export default function ImageUploadField({
         fileInputRef.current.value = "";
       }
     }
+  };
+
+  const handleFileProcess = async (file: File) => {
+    setUploadError(null);
+
+    // Client-side format pre-validation for transparent assets
+    if (isTransparentField && (file.type === "image/jpeg" || file.type === "image/jpg")) {
+      setUploadError("Transparent cutouts must be in PNG or WebP format with an alpha channel. JPEG images do not support transparency.");
+      return;
+    }
+
+    // Optimize in-browser, then let the admin review sizes before upload.
+    const optimized = await optimizeImageFile(file, profile);
+    setReviewItems([optimized]);
+    setReviewOpen(true);
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -182,6 +200,16 @@ export default function ImageUploadField({
             {uploadError}
           </p>
         )}
+        <ImageOptimizationReview
+          open={reviewOpen}
+          items={reviewItems}
+          uploading={isUploading}
+          onConfirm={(files) => {
+            setReviewOpen(false);
+            if (files[0]) doUpload(files[0]);
+          }}
+          onCancel={() => setReviewOpen(false)}
+        />
       </div>
     );
   }
@@ -338,6 +366,17 @@ export default function ImageUploadField({
           </div>
         </div>
       )}
+
+      <ImageOptimizationReview
+        open={reviewOpen}
+        items={reviewItems}
+        uploading={isUploading}
+        onConfirm={(files) => {
+          setReviewOpen(false);
+          if (files[0]) doUpload(files[0]);
+        }}
+        onCancel={() => setReviewOpen(false)}
+      />
     </div>
   );
 }

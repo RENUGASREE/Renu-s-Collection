@@ -25,6 +25,12 @@ import type {
   IDbPool,
 } from "../types/database.types.js";
 import { AppError } from "../middleware/errorHandler.js";
+import { detectImageFormat } from "../middleware/upload.js";
+import {
+  optimizeImageBuffer,
+  ensureWebpFilename,
+  type ImageProfileKey,
+} from "./image-optimizer.service.js";
 import { isValidEntityId } from "../utils/helpers.js";
 import { PostgresDatabase } from "../db/postgres.js";
 import { Readable } from "stream";
@@ -128,6 +134,30 @@ export async function uploadMedia(input: IUploadStudioMediaInput): Promise<{
     throw new AppError(`Unsupported media type: ${input.mimeType}`, 400);
   }
 
+  // Content-level validation: the client-declared MIME type is not trusted.
+  // The buffer must contain real JPEG/PNG/WebP magic bytes.
+  const detectedMime = detectImageFormat(input.buffer);
+  if (!detectedMime) {
+    throw new AppError(
+      `File "${input.fileName}" is not a valid JPEG, PNG, or WebP image. The file content does not match image binary signatures.`,
+      400
+    );
+  }
+
+  // Pick the optimization profile from the link target, then normalize to
+  // WebP before storage. Animated WebP passes through untouched.
+  const profile: ImageProfileKey = input.variantId
+    ? "studio_variant"
+    : input.materialId
+      ? "studio_material"
+      : input.baseDesignId || input.customerDesignId
+        ? "studio_design"
+        : "studio_media";
+  const optimized = await optimizeImageBuffer(input.buffer, detectedMime, profile);
+  input.buffer = optimized.buffer;
+  input.mimeType = optimized.contentType;
+  input.fileName = ensureWebpFilename(input.fileName);
+
   // Resolve media_type_id.
   let mediaTypeId = input.mediaTypeId ?? null;
   if (!mediaTypeId && input.mediaType) {
@@ -150,8 +180,9 @@ export async function uploadMedia(input: IUploadStudioMediaInput): Promise<{
   const stream = Readable.from(input.buffer);
   const uploaded = await storage.uploadStream(bucket, storagePath, stream, input.mimeType);
 
+  let media: IStudioV2MediaRecord | null = null;
   try {
-    const media = await getRepo().createMedia({
+    media = await getRepo().createMedia({
       mediaTypeId,
       storagePath: uploaded.path,
       storageUrl: uploaded.publicUrl,
@@ -190,13 +221,19 @@ export async function uploadMedia(input: IUploadStudioMediaInput): Promise<{
       });
     }
 
-    return { media, link };
+    return { media: media as IStudioV2MediaRecord, link };
   } catch (err) {
-    // Best-effort cleanup of orphaned storage object.
+    // Best-effort cleanup: remove the storage object AND the media row so a
+    // failed link doesn't leave an orphaned record pointing at nothing.
     try {
       await storage.deleteFile(bucket, storagePath);
     } catch (cleanupErr) {
       console.warn(`Failed to cleanup orphaned studio media ${storagePath}:`, cleanupErr);
+    }
+    try {
+      if (media) await getRepo().deleteMedia(media.id);
+    } catch (cleanupErr) {
+      console.warn(`Failed to cleanup orphaned studio media record ${media?.id}:`, cleanupErr);
     }
     throw err;
   }

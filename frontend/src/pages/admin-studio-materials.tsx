@@ -29,6 +29,8 @@ import { useToast } from "@/hooks/use-toast";
 import { formatApiErrorMessage } from "@/lib/queryClient";
 import { adminStudioApi, uploadStudioMedia, type StudioMaterial, type StudioVariantRecord, type StudioLookups } from "@/lib/studioApi";
 import { getAssetUrl } from "@/lib/queryClient";
+import { optimizeImageFile, type OptimizedImage } from "@/lib/imageOptimizer";
+import ImageOptimizationReview from "@/components/admin/ImageOptimizationReview";
 import { Search, Plus, Pencil, Package, Loader2, ImagePlus, ImageOff, Trash2, Power } from "lucide-react";
 
 const EMPTY_MATERIAL = {
@@ -83,6 +85,8 @@ export default function AdminStudioMaterials() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadTarget, setUploadTarget] = useState<{ materialId: string; variantId?: string } | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [reviewItems, setReviewItems] = useState<OptimizedImage[]>([]);
+  const [reviewOpen, setReviewOpen] = useState(false);
 
   const load = async () => {
     try {
@@ -217,16 +221,32 @@ export default function AdminStudioMaterials() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !uploadTarget) return;
+    // Optimize in-browser with the variant or material profile, then review.
+    const optimized = await optimizeImageFile(
+      file,
+      uploadTarget.variantId ? "studio_variant" : "studio_material"
+    );
+    setReviewItems([optimized]);
+    setReviewOpen(true);
+  };
+
+  const confirmImageUpload = async (filesToUpload: File[]) => {
+    const target = uploadTarget;
+    if (!target || filesToUpload.length === 0) {
+      setReviewOpen(false);
+      return;
+    }
+    setReviewOpen(false);
     setUploading(true);
     try {
-      await uploadStudioMedia(file, {
-        materialId: uploadTarget.materialId,
-        variantId: uploadTarget.variantId,
-        altText: file.name,
+      await uploadStudioMedia(filesToUpload[0], {
+        materialId: target.materialId,
+        variantId: target.variantId,
+        altText: filesToUpload[0].name,
         isPrimary: true,
       });
-      toast({ title: uploadTarget.variantId ? "Variant image uploaded" : "Material image uploaded" });
-      await reloadMaterialDetail(uploadTarget.materialId);
+      toast({ title: target.variantId ? "Variant image uploaded" : "Material image uploaded" });
+      await reloadMaterialDetail(target.materialId);
     } catch (err: any) {
       toast({ title: "Upload failed", description: formatApiErrorMessage(err), variant: "destructive" });
     } finally {
@@ -761,6 +781,17 @@ export default function AdminStudioMaterials() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ImageOptimizationReview
+        open={reviewOpen}
+        items={reviewItems}
+        uploading={uploading}
+        onConfirm={confirmImageUpload}
+        onCancel={() => {
+          setReviewOpen(false);
+          setUploadTarget(null);
+        }}
+      />
 
       <Footer />
     </div>
