@@ -92,7 +92,46 @@ export async function listCustomerVariantsByMaterial(
   client?: IDbClient
 ): Promise<IStudioV2MaterialVariantRecord[]> {
   if (!isValidEntityId(materialId)) throw new AppError("Invalid material id", 400);
-  return getMaterialsRepo().findVariantsByMaterialId(materialId, activeOnly, client);
+  const variants = await getMaterialsRepo().findVariantsByMaterialId(materialId, activeOnly, client);
+  if (variants.length === 0) return variants;
+
+  // Attach each variant's primary media image (same ranking as the
+  // customization-options endpoint) so the studio canvas can render the
+  // actual variant photo. Degrades to no images if media links are
+  // unavailable — never fails the variants read over it.
+  try {
+    const mediaRepo = getMediaRepo();
+    const links = await mediaRepo.findMaterialMediaByVariantIds(
+      variants.map((v) => v.id),
+      client
+    );
+    if (links.length > 0) {
+      const mediaRows = await mediaRepo.findMediaByIds(
+        [...new Set(links.map((l) => l.mediaId))],
+        client
+      );
+      const mediaById = new Map(mediaRows.map((m) => [m.id, m]));
+      const byVariant = new Map<string, typeof links>();
+      for (const l of links) {
+        if (!l.variantId) continue;
+        const arr = byVariant.get(l.variantId) ?? [];
+        arr.push(l);
+        byVariant.set(l.variantId, arr);
+      }
+      const rank = (l: (typeof links)[number]) =>
+        (mediaById.get(l.mediaId)?.isPrimary ? 0 : 1) * 1000 + (l.displayOrder ?? 0);
+      for (const v of variants) {
+        const ls = byVariant.get(v.id);
+        if (!ls?.length) continue;
+        const best = [...ls].sort((a, b) => rank(a) - rank(b))[0];
+        const url = best ? mediaById.get(best.mediaId)?.storageUrl : null;
+        if (url) (v as any).imageUrl = url;
+      }
+    }
+  } catch {
+    // Media enrichment is optional.
+  }
+  return variants;
 }
 
 export async function getCustomerVariantById(

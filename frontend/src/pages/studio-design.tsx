@@ -611,6 +611,7 @@ export default function StudioDesignCustomize() {
     materialName: string;
     variantSku?: string | null;
     variantName?: string | null;
+    imageUrl?: string | null;
     price: number;
     quantity: number;
   }
@@ -629,6 +630,7 @@ export default function StudioDesignCustomize() {
       let attrs: Record<string, any> = {};
       let variantSku = c.variantSku ?? null;
       let variantName = c.variantName ?? null;
+      let variantImageUrl: string | null = null;
       const tryVariant = (vid?: string | null) => {
         if (!vid) return;
         const v = findVariant(c.materialId, vid);
@@ -636,6 +638,7 @@ export default function StudioDesignCustomize() {
           attrs = v.variantAttributes ?? {};
           variantSku = v.variantSku ?? variantSku;
           variantName = v.variantName ?? variantName;
+          variantImageUrl = v.imageUrl ?? variantImageUrl;
         }
       };
       if (c.variantId) tryVariant(c.variantId);
@@ -667,6 +670,7 @@ export default function StudioDesignCustomize() {
         materialName: mat?.materialName ?? c.materialName ?? "Material",
         variantSku,
         variantName,
+        imageUrl: variantImageUrl ?? mat?.imageUrl ?? null,
         price: c.lineTotal,
         quantity: Math.max(1, Math.round(c.quantity || 1)),
       };
@@ -888,6 +892,7 @@ export default function StudioDesignCustomize() {
     let attrs: Record<string, any> = {};
     let variantSku: string | null = null;
     let variantName: string | null = null;
+    let variantImageUrl: string | null = null;
     const tryVariant = (vid?: string | null) => {
       if (!vid) return;
       const v = findVariant(p.materialId, vid);
@@ -895,6 +900,7 @@ export default function StudioDesignCustomize() {
         attrs = v.variantAttributes ?? {};
         variantSku = v.variantSku ?? null;
         variantName = v.variantName ?? null;
+        variantImageUrl = (v as { imageUrl?: string | null }).imageUrl ?? null;
       }
     };
     if (p.variantId) tryVariant(p.variantId);
@@ -917,6 +923,9 @@ export default function StudioDesignCustomize() {
       isCrackle: /crackle/i.test(
         `${color ?? ""} ${finish ?? ""} ${variantName ?? ""} ${mat?.materialName ?? ""}`
       ),
+      // Variant photo wins; material photo is the fallback. Rendered on the
+      // canvas clipped to the bead's circle (see CircularWireCanvas).
+      imageUrl: variantImageUrl ?? mat?.imageUrl ?? null,
     };
   };
 
@@ -1017,6 +1026,7 @@ export default function StudioDesignCustomize() {
                 sizeLabel: v.sizeLabel,
                 colorHex: v.colorHex,
                 isCrackle: v.isCrackle,
+                imageUrl: v.imageUrl ?? undefined,
               },
             });
           }
@@ -1065,6 +1075,7 @@ export default function StudioDesignCustomize() {
           sizeLabel: pv.sizeLabel,
           colorHex: pv.colorHex,
           isCrackle: pv.isCrackle,
+          imageUrl: pv.imageUrl ?? undefined,
         },
       });
     }
@@ -1258,11 +1269,10 @@ export default function StudioDesignCustomize() {
     );
   };
 
+  // Beads may always be removed — even below BEAD_MIN — so customers can
+  // swap colours/variants freely. The minimum is enforced when the design
+  // is validated at add-to-cart, not during editing.
   const removeBead = (placementId: string) => {
-    if (totalBeads - 1 < BEAD_MIN) {
-      toast({ title: "Minimum beads", description: `This design requires at least ${BEAD_MIN} beads.` });
-      return;
-    }
     setDirty(true);
     setPlacements((prev) => prev.filter((p) => p.id !== placementId));
     setSelectedBeadId((cur) => (cur === placementId ? null : cur));
@@ -1281,10 +1291,7 @@ export default function StudioDesignCustomize() {
         p.assortment === assortment &&
         (p.variantId ?? null) === variantId
     ).length;
-    if (totalBeads - removing < BEAD_MIN) {
-      toast({ title: "Minimum beads", description: `This design requires at least ${BEAD_MIN} beads.` });
-      return;
-    }
+    if (removing === 0) return;
     setDirty(true);
     setPlacements((prev) => {
       const next = prev.filter(
@@ -1594,6 +1601,14 @@ export default function StudioDesignCustomize() {
     if (!user) {
       toast({ title: "Please log in", description: "You need an account to add designs to your cart.", variant: "destructive" });
       navigate("/login");
+      return;
+    }
+    if (totalBeads < BEAD_MIN) {
+      toast({
+        title: "Minimum beads",
+        description: `This design requires at least ${BEAD_MIN} beads before it can be added to your cart.`,
+        variant: "destructive",
+      });
       return;
     }
     setAdding(true);

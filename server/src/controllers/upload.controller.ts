@@ -402,13 +402,14 @@ export class UploadController {
         (file as any).size = optimized.buffer.length;
       }
 
-      // Optional product-name hint (sent by the admin product form) makes the
-      // stored object findable by product name in Supabase Storage.
-      const productSlug = slugifyFilename(
-        typeof req.body?.productName === "string" ? req.body.productName : null,
-        "",
-        60
-      );
+      // Optional name hint (product name from the product form, category or
+      // option name elsewhere) makes the stored object findable by name in
+      // Supabase Storage.
+      const nameHintRaw =
+        (typeof req.body?.nameHint === "string" && req.body.nameHint) ||
+        (typeof req.body?.productName === "string" && req.body.productName) ||
+        null;
+      const productSlug = slugifyFilename(nameHintRaw, "", 60);
 
       // 1. Primary path: Supabase Storage
       if (this.storageAdapter) {

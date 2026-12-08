@@ -33,6 +33,8 @@ interface ImageUploadFieldProps {
   requireTransparency?: boolean;
   /** Optimization profile — defaults to the studio material preset. */
   profile?: ClientImageProfileKey;
+  /** Name used to make the stored file findable in Supabase Storage. */
+  nameHint?: string;
 }
 
 export default function ImageUploadField({
@@ -46,6 +48,7 @@ export default function ImageUploadField({
   compact = false,
   requireTransparency = false,
   profile = "studio_material",
+  nameHint,
 }: ImageUploadFieldProps) {
   const isTransparentField = requireTransparency || Boolean(label?.toLowerCase().includes("transparent"));
   const effectiveHelpText =
@@ -73,7 +76,8 @@ export default function ImageUploadField({
         (percent) => {
           setUploadProgress(Math.max(10, percent));
         },
-        isTransparentField
+        isTransparentField,
+        nameHint
       );
       onChange(uploadedUrl);
       setShowUrlInput(false);

@@ -860,6 +860,7 @@ function FieldForm({
                       <div className="flex-1">
                         <ImageUploadField
                           compact
+                          nameHint={[formData.label, option.label].filter(Boolean).join(' ')}
                           value={tempImageUrl}
                           onChange={(url) => setTempImageUrl(url)}
                           placeholder="Image URL or upload"
@@ -936,6 +937,7 @@ function FieldForm({
             <div className="pt-1">
               <ImageUploadField
                 compact
+                nameHint={[formData.label, colorLabel || colorHex].filter(Boolean).join(' ')}
                 value={colorImageUrl}
                 onChange={(url) => setColorImageUrl(url)}
                 placeholder="Optional Swatch/Bead Image (or paste URL)"
@@ -1064,6 +1066,7 @@ function FieldForm({
                       <div className="flex-1">
                         <ImageUploadField
                           compact
+                          nameHint={[formData.label, option.label].filter(Boolean).join(' ')}
                           value={tempImageUrl}
                           onChange={(url) => setTempImageUrl(url)}
                           placeholder="Image URL or upload"
@@ -1127,6 +1130,7 @@ function FieldForm({
             <div className="pt-1">
               <ImageUploadField
                 compact
+                nameHint={[formData.label, newOption.label || newOption.value].filter(Boolean).join(' ')}
                 value={newOption.imageUrl}
                 onChange={(url) => setNewOption({ ...newOption, imageUrl: url })}
                 placeholder="Optional Option Image (or paste URL)"

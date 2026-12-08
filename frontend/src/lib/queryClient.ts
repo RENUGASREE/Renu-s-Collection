@@ -166,7 +166,7 @@ export async function uploadImageFiles(
   files: File[],
   onProgress?: (percent: number) => void,
   requireTransparency?: boolean,
-  productName?: string
+  nameHint?: string
 ): Promise<any[]> {
   if (!files || files.length === 0) {
     throw new Error("No files selected for upload.");
@@ -189,8 +189,8 @@ export async function uploadImageFiles(
   files.forEach((file) => {
     uploadFormData.append("images", file);
   });
-  if (productName) {
-    uploadFormData.append("productName", productName);
+  if (nameHint) {
+    uploadFormData.append("nameHint", nameHint);
   }
 
   const doUpload = (authToken: string | null): Promise<any> => {
@@ -278,9 +278,10 @@ export async function uploadImageFiles(
 export async function uploadImageFile(
   file: File,
   onProgress?: (percent: number) => void,
-  requireTransparency?: boolean
+  requireTransparency?: boolean,
+  nameHint?: string
 ): Promise<string> {
-  const items = await uploadImageFiles([file], onProgress, requireTransparency);
+  const items = await uploadImageFiles([file], onProgress, requireTransparency, nameHint);
   const uploaded = items[0];
   if (!uploaded?.url && !uploaded?.secureUrl) {
     throw new Error("No image URL returned from upload server.");

@@ -242,6 +242,8 @@ export interface StudioVariantRecord {
   /** When true (default), this variant appears in the customization-option
    *  admin form's variant picker for linking options to studio variants. */
   linkToCustomization?: boolean;
+  /** Admin-uploaded image for this variant (customer variants endpoint). */
+  imageUrl?: string | null;
 }
 
 export interface StudioConstructionMethod {
