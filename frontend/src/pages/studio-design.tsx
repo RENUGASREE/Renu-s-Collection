@@ -187,6 +187,22 @@ function VariantDot({ variant }: { variant: { variantName?: string; variantSku?:
   return <span className="w-3 h-3 rounded-full shrink-0 border border-black/10" style={{ background: hex }} />;
 }
 
+// Variant chip visual: when the variant has its own uploaded image, show the
+// actual variant picture large enough to inspect (the exact item being placed
+// in the design). Falls back to the tiny VariantDot swatch otherwise.
+function VariantThumb({ variant }: { variant: { variantName?: string; variantSku?: string; variantAttributes?: Record<string, any>; imageUrl?: string | null } }) {
+  if (variant.imageUrl) {
+    return (
+      <img
+        src={variant.imageUrl}
+        alt=""
+        className="w-9 h-9 rounded-lg object-contain bg-white dark:bg-[#1A1615] border border-[#E6D8D0] dark:border-border shrink-0"
+      />
+    );
+  }
+  return <VariantDot variant={variant} />;
+}
+
 export default function StudioDesignCustomize() {
   const { designId } = useParams<{ designId: string }>();
   const navigate = useNavigate();
@@ -1867,7 +1883,7 @@ export default function StudioDesignCustomize() {
                                   : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground"
                               }`}
                             >
-                              <VariantDot variant={v} />
+                              <VariantThumb variant={v} />
                               {v.variantName || v.variantSku || "Variant"}
                             </button>
                           ))}
@@ -1946,7 +1962,7 @@ export default function StudioDesignCustomize() {
                                   : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground"
                               }`}
                             >
-                              <VariantDot variant={v} />
+                              <VariantThumb variant={v} />
                               {v.variantName || v.variantSku || "Variant"}
                             </button>
                           ))}
@@ -2024,7 +2040,7 @@ export default function StudioDesignCustomize() {
                                   : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground"
                               }`}
                             >
-                              <VariantDot variant={v} />
+                              <VariantThumb variant={v} />
                               {v.variantName || v.variantSku || "Variant"}
                             </button>
                           ))}
@@ -2360,7 +2376,7 @@ export default function StudioDesignCustomize() {
                                                       title={variantAttrs(v)}
                                                       className="px-2.5 py-1 rounded-lg text-[11px] border border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#B66F72] hover:text-[#B66F72] inline-flex items-center gap-1.5 rounded-r-none"
                                                     >
-                                                      <VariantDot variant={v} />
+                                                      <VariantThumb variant={v} />
                                                       {v.variantName || v.variantSku || "Variant"}
                                                       {vCount > 0 && (
                                                         <span className="text-[#B66F72]">×{vCount}</span>
@@ -2579,7 +2595,7 @@ export default function StudioDesignCustomize() {
                                                       title={variantAttrs(v)}
                                                       className="px-2.5 py-1 rounded-lg text-[11px] border border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#B66F72] hover:text-[#B66F72] inline-flex items-center gap-1.5 rounded-r-none"
                                                     >
-                                                      <VariantDot variant={v} />
+                                                      <VariantThumb variant={v} />
                                                       {v.variantName || v.variantSku || "Variant"}
                                                       {vCount > 0 && (
                                                         <span className="text-[#B66F72]">×{vCount}</span>
@@ -2716,7 +2732,7 @@ export default function StudioDesignCustomize() {
                                                       : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#B66F72] hover:text-[#B66F72]"
                                                   }`}
                                                 >
-                                                  <VariantDot variant={v} />
+                                                  <VariantThumb variant={v} />
                                                   {v.variantName || v.variantSku || "Variant"}
                                                   {vActive && <X className="w-3 h-3" />}
                                                 </button>

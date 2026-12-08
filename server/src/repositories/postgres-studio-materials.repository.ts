@@ -554,6 +554,26 @@ export class PostgresStudioMaterialsRepository {
     return map;
   }
 
+  /**
+   * Distinct numeric variant sizes per material, sourced from the
+   * `sizeMm`/`diameterMm`/`size` attributes in `studio_variant_attributes`.
+   * Used by the admin materials page size filter.
+   */
+  public async findMaterialVariantSizes(
+    client?: IDbClient
+  ): Promise<Array<{ materialId: string; size: number }>> {
+    const executor = this.getExecutor(client);
+    const result = await executor.query<{ material_id: string; size: number | string }>(
+      `SELECT DISTINCT v.material_id, a.attr_value_num AS size
+       FROM studio_variant_attributes a
+       JOIN studio_material_variants v ON v.id = a.variant_id
+       WHERE a.attr_key IN ('sizeMm', 'diameterMm', 'size')
+         AND a.attr_value_num IS NOT NULL;`,
+      []
+    );
+    return result.rows.map((r) => ({ materialId: String(r.material_id), size: Number(r.size) }));
+  }
+
   public async createVariant(
     data: Omit<IStudioV2MaterialVariantRecord, "id" | "_id" | "createdAt" | "updatedAt">,
     client?: IDbClient

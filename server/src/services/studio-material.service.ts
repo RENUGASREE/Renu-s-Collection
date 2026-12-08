@@ -116,6 +116,24 @@ export async function listAdminMaterials(
   return getMaterialsRepo().findAllMaterials(filters, client);
 }
 
+/**
+ * Distinct variant sizes per material (from sizeMm/diameterMm/size variant
+ * attributes), aggregated for the admin materials-page size filter.
+ */
+export async function listMaterialVariantSizes(
+  client?: IDbClient
+): Promise<Record<string, number[]>> {
+  const rows = await getMaterialsRepo().findMaterialVariantSizes(client);
+  const map: Record<string, number[]> = {};
+  for (const row of rows) {
+    (map[row.materialId] ??= []).push(row.size);
+  }
+  for (const id of Object.keys(map)) {
+    map[id] = [...new Set(map[id])].sort((a, b) => a - b);
+  }
+  return map;
+}
+
 // ---------------------------------------------------------------------------
 // Variant picker for the legacy customization-option admin form
 // ---------------------------------------------------------------------------

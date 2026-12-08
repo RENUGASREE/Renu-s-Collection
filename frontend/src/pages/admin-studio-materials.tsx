@@ -62,6 +62,8 @@ const EMPTY_VARIANT = {
 export default function AdminStudioMaterials() {
   const { toast } = useToast();
   const [materials, setMaterials] = useState<StudioMaterial[]>([]);
+  const [materialSizes, setMaterialSizes] = useState<Record<string, number[]>>({});
+  const [sizeFilter, setSizeFilter] = useState<number | null>(null);
   const [lookups, setLookups] = useState<StudioLookups | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -91,12 +93,14 @@ export default function AdminStudioMaterials() {
   const load = async () => {
     try {
       setLoading(true);
-      const [m, l] = await Promise.all([
+      const [m, l, sz] = await Promise.all([
         adminStudioApi.listMaterials(),
         adminStudioApi.getLookups(),
+        adminStudioApi.getMaterialVariantSizes().catch(() => ({})),
       ]);
       setMaterials(Array.isArray(m) ? m : []);
       setLookups(l);
+      setMaterialSizes(sz ?? {});
     } catch (err: any) {
       toast({ title: "Failed to load materials", description: formatApiErrorMessage(err), variant: "destructive" });
     } finally {
@@ -109,15 +113,27 @@ export default function AdminStudioMaterials() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const sizeOptions = useMemo(() => {
+    const set = new Set<number>();
+    for (const sizes of Object.values(materialSizes)) {
+      for (const s of sizes) set.add(s);
+    }
+    return [...set].sort((a, b) => a - b);
+  }, [materialSizes]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return materials;
-    return materials.filter(
-      (m) =>
+    return materials.filter((m) => {
+      if (sizeFilter !== null && !(materialSizes[m.id] ?? []).includes(sizeFilter)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         m.materialName?.toLowerCase().includes(q) ||
         m.materialCode?.toLowerCase().includes(q)
-    );
-  }, [materials, search]);
+      );
+    });
+  }, [materials, search, sizeFilter, materialSizes]);
 
   const typeName = (id: string) =>
     lookups?.materialTypes.find((t: any) => t.id === id)?.typeName ??
@@ -412,6 +428,37 @@ export default function AdminStudioMaterials() {
             className="pl-9 border-[#E6D8D0] dark:border-border"
           />
         </div>
+
+        {sizeOptions.length > 0 && (
+          <div className="flex items-center gap-2 flex-wrap mb-4">
+            <span className="text-xs text-[#756861] dark:text-muted-foreground">Size:</span>
+            <button
+              type="button"
+              onClick={() => setSizeFilter(null)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] border transition-colors ${
+                sizeFilter === null
+                  ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                  : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#B66F72]"
+              }`}
+            >
+              All sizes
+            </button>
+            {sizeOptions.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setSizeFilter(sizeFilter === s ? null : s)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] border transition-colors ${
+                  sizeFilter === s
+                    ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
+                    : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#B66F72]"
+                }`}
+              >
+                {s} mm
+              </button>
+            ))}
+          </div>
+        )}
 
         {loading ? (
           <div className="flex justify-center py-16">

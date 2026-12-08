@@ -381,6 +381,9 @@ export const adminStudioApi = {
     const qs = q.toString();
     return get<StudioMaterial[]>(`${ADMIN}/materials${qs ? `?${qs}` : ""}`);
   },
+  /** materialId -> distinct variant sizes (mm) from variant attributes */
+  getMaterialVariantSizes: () =>
+    get<Record<string, number[]>>(`${ADMIN}/materials/variant-sizes`),
   getMaterial: (id: string) => get<StudioMaterial>(`${ADMIN}/materials/${id}`),
   createMaterial: (body: Record<string, unknown>) => post<StudioMaterial>(`${ADMIN}/materials`, body),
   updateMaterial: (id: string, body: Record<string, unknown>) => patch<StudioMaterial>(`${ADMIN}/materials/${id}`, body),

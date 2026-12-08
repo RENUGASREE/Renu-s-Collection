@@ -193,6 +193,17 @@ router.get("/materials", async (req: Request, res: Response, next: NextFunction)
   }
 });
 
+// Distinct variant sizes per material — powers the admin size filter.
+// Declared before /materials/:id so the literal segment wins.
+router.get("/materials/variant-sizes", async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const sizes = await materialService.listMaterialVariantSizes();
+    res.json({ success: true, data: sizes });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/materials/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const material = await materialService.getAdminMaterialById(req.params.id);
