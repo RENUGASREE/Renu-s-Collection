@@ -62,8 +62,7 @@ const EMPTY_VARIANT = {
 export default function AdminStudioMaterials() {
   const { toast } = useToast();
   const [materials, setMaterials] = useState<StudioMaterial[]>([]);
-  const [materialSizes, setMaterialSizes] = useState<Record<string, number[]>>({});
-  const [sizeFilter, setSizeFilter] = useState<number | null>(null);
+  const [typeFilter, setTypeFilter] = useState<string | null>(null);
   const [lookups, setLookups] = useState<StudioLookups | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -93,14 +92,12 @@ export default function AdminStudioMaterials() {
   const load = async () => {
     try {
       setLoading(true);
-      const [m, l, sz] = await Promise.all([
+      const [m, l] = await Promise.all([
         adminStudioApi.listMaterials(),
         adminStudioApi.getLookups(),
-        adminStudioApi.getMaterialVariantSizes().catch(() => ({})),
       ]);
       setMaterials(Array.isArray(m) ? m : []);
       setLookups(l);
-      setMaterialSizes(sz ?? {});
     } catch (err: any) {
       toast({ title: "Failed to load materials", description: formatApiErrorMessage(err), variant: "destructive" });
     } finally {
@@ -113,18 +110,10 @@ export default function AdminStudioMaterials() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const sizeOptions = useMemo(() => {
-    const set = new Set<number>();
-    for (const sizes of Object.values(materialSizes)) {
-      for (const s of sizes) set.add(s);
-    }
-    return [...set].sort((a, b) => a - b);
-  }, [materialSizes]);
-
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return materials.filter((m) => {
-      if (sizeFilter !== null && !(materialSizes[m.id] ?? []).includes(sizeFilter)) {
+      if (typeFilter !== null && m.materialTypeId !== typeFilter) {
         return false;
       }
       if (!q) return true;
@@ -133,7 +122,7 @@ export default function AdminStudioMaterials() {
         m.materialCode?.toLowerCase().includes(q)
       );
     });
-  }, [materials, search, sizeFilter, materialSizes]);
+  }, [materials, search, typeFilter]);
 
   const typeName = (id: string) =>
     lookups?.materialTypes.find((t: any) => t.id === id)?.typeName ??
@@ -429,32 +418,32 @@ export default function AdminStudioMaterials() {
           />
         </div>
 
-        {sizeOptions.length > 0 && (
+        {(lookups?.materialTypes?.length ?? 0) > 0 && (
           <div className="flex items-center gap-2 flex-wrap mb-4">
-            <span className="text-xs text-[#756861] dark:text-muted-foreground">Size:</span>
+            <span className="text-xs text-[#756861] dark:text-muted-foreground">Type:</span>
             <button
               type="button"
-              onClick={() => setSizeFilter(null)}
+              onClick={() => setTypeFilter(null)}
               className={`px-2.5 py-1 rounded-lg text-[11px] border transition-colors ${
-                sizeFilter === null
+                typeFilter === null
                   ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
                   : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#B66F72]"
               }`}
             >
-              All sizes
+              All types
             </button>
-            {sizeOptions.map((s) => (
+            {(lookups?.materialTypes ?? []).map((t: any) => (
               <button
-                key={s}
+                key={t.id}
                 type="button"
-                onClick={() => setSizeFilter(sizeFilter === s ? null : s)}
+                onClick={() => setTypeFilter(typeFilter === t.id ? null : t.id)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] border transition-colors ${
-                  sizeFilter === s
+                  typeFilter === t.id
                     ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72]"
                     : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#B66F72]"
                 }`}
               >
-                {s} mm
+                {t.typeName ?? t.typeCode}
               </button>
             ))}
           </div>
