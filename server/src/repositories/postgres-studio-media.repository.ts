@@ -337,6 +337,24 @@ export class PostgresStudioMediaRepository {
     return (result.rowCount ?? 0) > 0;
   }
 
+  /**
+   * Counts remaining link rows (material-level, variant-level and design-level)
+   * pointing at a media record — used to garbage-collect unreferenced media
+   * after an unlink so the storage object and row are not orphaned.
+   */
+  public async countMediaLinks(mediaId: string, client?: IDbClient): Promise<number> {
+    if (!isValidEntityId(mediaId)) return 0;
+    const executor = this.getExecutor(client);
+    const result = await executor.query<{ count: string }>(
+      `SELECT (
+         (SELECT COUNT(*) FROM studio_material_media WHERE media_id = $1) +
+         (SELECT COUNT(*) FROM studio_design_media WHERE media_id = $1)
+       )::text AS count;`,
+      [mediaId]
+    );
+    return Number(result.rows[0]?.count ?? 0);
+  }
+
   // ============================================================================
   // Design Media
   // ============================================================================

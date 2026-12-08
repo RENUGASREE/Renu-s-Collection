@@ -30,6 +30,8 @@ import {
   postgresCategoryRepository,
 } from "../repositories/postgres-category.repository.js";
 import { PostgresDatabase, withTransaction } from "../db/postgres.js";
+import { PostgresImageMappingRepository } from "../repositories/postgres-image-mapping.repository.js";
+import { SupabaseStorageAdapter } from "../db/supabase-storage.js";
 import { IDbPool } from "../types/database.types.js";
 import type { z } from "zod";
 import type {
@@ -52,9 +54,59 @@ export { computeEffectivePrice };
 let activeProductRepository: PostgresProductRepository = postgresProductRepository;
 let activeCategoryRepository: PostgresCategoryRepository = postgresCategoryRepository;
 let activeDatabasePool: IDbPool | null = null;
+let activeImageMappingRepo: PostgresImageMappingRepository | null = null;
+let activeStorageAdapter: SupabaseStorageAdapter | null = null;
 
 function getPool(): IDbPool {
   return activeDatabasePool ?? PostgresDatabase.getPool();
+}
+
+function getImageMappingRepo(): PostgresImageMappingRepository {
+  if (!activeImageMappingRepo) activeImageMappingRepo = new PostgresImageMappingRepository();
+  return activeImageMappingRepo;
+}
+
+function getStorageAdapter(): SupabaseStorageAdapter {
+  if (!activeStorageAdapter) activeStorageAdapter = new SupabaseStorageAdapter();
+  return activeStorageAdapter;
+}
+
+/** Extracts the internal image id from a `/api/v1/products/images/{id}` URL. */
+function extractInternalImageId(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  const m = url.match(/\/products\/images\/([A-Za-z0-9_-]+)/);
+  return m ? m[1] : null;
+}
+
+/**
+ * Deletes storage objects + image_mappings rows for internal product images
+ * that were removed from a product's media list during an update. Skips
+ * images still referenced anywhere else. Best-effort — never fails the
+ * product update.
+ */
+async function cleanupRemovedProductImages(
+  removedImageIds: string[]
+): Promise<void> {
+  const mappingRepo = getImageMappingRepo();
+  const storage = getStorageAdapter();
+  for (const imageId of removedImageIds) {
+    try {
+      const mapping = await mappingRepo.findById(imageId).catch(() => null);
+      if (!mapping) continue;
+      const refs = await mappingRepo.checkReferences(imageId).catch(() => null);
+      if (refs?.isReferenced) continue;
+      const deleted = await mappingRepo.deleteMapping(imageId).catch(() => false);
+      if (deleted && mapping.supabase_path) {
+        await storage
+          .deleteFile(mapping.supabase_bucket, mapping.supabase_path)
+          .catch((err) =>
+            console.warn(`[product.service] Failed to delete storage object ${mapping.supabase_path}:`, err)
+          );
+      }
+    } catch (err) {
+      console.warn(`[product.service] Failed to clean up removed image ${imageId}:`, err);
+    }
+  }
 }
 
 /** Allows overriding the product repository instance for isolated unit tests. */
@@ -320,6 +372,14 @@ export async function updateProduct(
   }
 
   // Handle media updates: prioritize media array if provided; otherwise fallback to single imageUrl if specified
+  const mediaOverwritten = input.media !== undefined || Boolean(imageUrl);
+  let previousMediaUrls: string[] = [];
+  if (mediaOverwritten) {
+    const existing = await repo.findById(id).catch(() => null);
+    previousMediaUrls = (existing?.media ?? [])
+      .map((m: any) => m?.url)
+      .filter((u: any): u is string => typeof u === "string");
+  }
   if (input.media !== undefined) {
     updateData.media = input.media;
   } else if (imageUrl) {
@@ -329,6 +389,30 @@ export async function updateProduct(
   try {
     const product = await repo.updateById(id, updateData);
     if (!product) throw new AppError("Product not found", 404);
+
+    // Garbage-collect storage objects for internal images dropped from the
+    // product's media list — the form only edits references, so without this
+    // removed uploads would stay orphaned in Supabase Storage forever.
+    if (mediaOverwritten && previousMediaUrls.length > 0) {
+      const nextUrls =
+        input.media !== undefined
+          ? (input.media ?? []).map((m: any) => m?.url)
+          : [imageUrl];
+      const keepIds = new Set(
+        nextUrls.map((u: any) => extractInternalImageId(u)).filter(Boolean) as string[]
+      );
+      const removedIds = [
+        ...new Set(
+          previousMediaUrls
+            .map((u) => extractInternalImageId(u))
+            .filter((x): x is string => typeof x === "string" && x.length > 0 && !keepIds.has(x))
+        ),
+      ];
+      if (removedIds.length > 0) {
+        await cleanupRemovedProductImages(removedIds);
+      }
+    }
+
     return product;
   } catch (err: any) {
     if (err?.code === "23505") {

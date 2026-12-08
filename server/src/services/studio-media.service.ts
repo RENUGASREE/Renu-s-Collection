@@ -363,6 +363,20 @@ export async function linkMediaToMaterial(
   return getRepo().createMaterialMedia({ mediaId, materialId, variantId: variantId ?? null, displayOrder }, client);
 }
 
+/**
+ * After an unlink, deletes the underlying media record AND its storage object
+ * when no material/design links still reference it — prevents orphaned files
+ * accumulating in Supabase Storage. Best-effort: never fails the unlink.
+ */
+async function garbageCollectMediaIfUnlinked(mediaId: string, client?: IDbClient): Promise<void> {
+  try {
+    const remaining = await getRepo().countMediaLinks(mediaId, client);
+    if (remaining === 0) await deleteMedia(mediaId, client);
+  } catch (err) {
+    console.warn(`Failed to garbage-collect unlinked studio media ${mediaId}:`, err);
+  }
+}
+
 export async function unlinkMediaFromMaterial(
   mediaId: string,
   materialId: string,
@@ -370,7 +384,9 @@ export async function unlinkMediaFromMaterial(
   client?: IDbClient
 ): Promise<boolean> {
   if (!isValidEntityId(mediaId) || !isValidEntityId(materialId)) throw new AppError("Invalid id", 400);
-  return getRepo().deleteMaterialMedia(mediaId, materialId, variantId ?? null, client);
+  const deleted = await getRepo().deleteMaterialMedia(mediaId, materialId, variantId ?? null, client);
+  if (deleted) await garbageCollectMediaIfUnlinked(mediaId, client);
+  return deleted;
 }
 
 export async function linkMediaToBaseDesign(
@@ -388,7 +404,9 @@ export async function linkMediaToBaseDesign(
 
 export async function unlinkMediaFromBaseDesign(mediaId: string, baseDesignId: string, client?: IDbClient): Promise<boolean> {
   if (!isValidEntityId(mediaId) || !isValidEntityId(baseDesignId)) throw new AppError("Invalid id", 400);
-  return getRepo().deleteDesignMedia(mediaId, baseDesignId, undefined, client);
+  const deleted = await getRepo().deleteDesignMedia(mediaId, baseDesignId, undefined, client);
+  if (deleted) await garbageCollectMediaIfUnlinked(mediaId, client);
+  return deleted;
 }
 
 // ---------------------------------------------------------------------------
