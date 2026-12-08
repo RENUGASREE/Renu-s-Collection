@@ -478,6 +478,9 @@ export const adminStudioApi = {
   },
   updateMedia: (id: string, body: Record<string, unknown>) => patch<StudioMedia>(`${ADMIN}/media/${id}`, body),
   deleteMedia: (id: string) => del(`${ADMIN}/media/${id}`),
+  /** Removes media rows whose storage object no longer exists in the bucket. */
+  cleanupMissingMedia: () =>
+    post<{ checked: number; removed: number }>(`${ADMIN}/media/cleanup-missing`, {}),
   linkMediaToMaterial: (mediaId: string, materialId: string, displayOrder = 0, variantId?: string | null) =>
     post<any>(`${ADMIN}/media/${mediaId}/link-material`, { materialId, displayOrder, variantId: variantId ?? undefined }),
   unlinkMediaFromMaterial: (mediaId: string, materialId: string, variantId?: string | null) =>

@@ -145,6 +145,24 @@ export default function AdminStudioMedia() {
     }
   };
 
+  const [cleaningUp, setCleaningUp] = useState(false);
+  const cleanupMissing = async () => {
+    setCleaningUp(true);
+    try {
+      const res: any = await adminStudioApi.cleanupMissingMedia();
+      const removed = res?.removed ?? 0;
+      toast({
+        title: removed > 0 ? `Removed ${removed} broken media item${removed === 1 ? "" : "s"}` : "All media files are intact",
+        description: removed > 0 ? "Entries whose files were missing from storage were deleted." : undefined,
+      });
+      load();
+    } catch (err: any) {
+      toast({ title: "Cleanup failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    } finally {
+      setCleaningUp(false);
+    }
+  };
+
   const mediaTypeName = (id: string) =>
     lookups?.mediaTypes.find((t: any) => t.id === id)?.typeName ??
     lookups?.mediaTypes.find((t: any) => t.id === id)?.typeCode ??
@@ -175,6 +193,10 @@ export default function AdminStudioMedia() {
                 ))}
               </SelectContent>
             </Select>
+            <Button variant="outline" onClick={cleanupMissing} disabled={cleaningUp} className="border-[#E6D8D0] dark:border-border">
+              {cleaningUp ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Trash2 className="w-4 h-4 mr-2" />}
+              Clean up missing
+            </Button>
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleUpload} />
             <Button onClick={() => fileRef.current?.click()} disabled={uploading} className="bg-[#B66F72] hover:bg-[#A05A5D] text-white">
               {uploading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
@@ -192,10 +214,16 @@ export default function AdminStudioMedia() {
             {filtered.map((m) => (
               <Card key={m.id} className="border-[#E6D8D0] dark:border-border bg-white dark:bg-card overflow-hidden">
                 <div className="aspect-square bg-[#F6EFEA] dark:bg-muted relative">
-                  {m.storageUrl ? (
-                    <img src={m.storageUrl} alt={m.altText ?? ""} className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center"><ImageIcon className="w-8 h-8 text-[#D8C4BC]" /></div>
+                  <div className="w-full h-full flex items-center justify-center"><ImageIcon className="w-8 h-8 text-[#D8C4BC]" /></div>
+                  {m.storageUrl && (
+                    <img
+                      src={m.storageUrl}
+                      alt={m.altText ?? ""}
+                      className="absolute inset-0 w-full h-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).style.display = "none";
+                      }}
+                    />
                   )}
                   {m.isPrimary && (
                     <Badge className="absolute top-2 left-2 text-[10px] bg-[#B66F72] text-white border-0">

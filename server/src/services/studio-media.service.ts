@@ -333,6 +333,9 @@ export async function deleteMedia(id: string, client?: IDbClient): Promise<boole
   const media = await getRepo().findMediaById(id, client);
   if (!media) throw new AppError("Media not found", 404);
 
+  // Clear link rows first — prod FK constraints don't all cascade, so a
+  // linked media row would otherwise fail to delete.
+  await getRepo().deleteLinksForMedia(id, client);
   const deleted = await getRepo().deleteMedia(id, client);
   if (deleted && media.storagePath) {
     try {
@@ -342,6 +345,43 @@ export async function deleteMedia(id: string, client?: IDbClient): Promise<boole
     }
   }
   return deleted;
+}
+
+/**
+ * Removes media rows whose storage object no longer exists in the bucket
+ * (e.g. the file was deleted directly in Supabase). Link rows cascade via
+ * FK. Each candidate is confirmed with an actual download before deletion
+ * so a transient list error can never remove live media.
+ */
+export async function cleanupMissingMedia(): Promise<{
+  checked: number;
+  removed: number;
+  removedIds: string[];
+}> {
+  const all = await getRepo().findAllMedia({}, undefined);
+  const storage = getStorage();
+  const bucket = getBucket();
+  const removedIds: string[] = [];
+
+  for (const media of all) {
+    if (!media.storagePath) continue;
+    const exists = await storage.fileExists(bucket, media.storagePath).catch(() => true);
+    if (exists) continue;
+    // Confirm with a real download — list() can false-negative on errors.
+    const reallyMissing = await storage
+      .downloadFile(bucket, media.storagePath)
+      .then(() => false)
+      .catch(() => true);
+    if (!reallyMissing) continue;
+    try {
+      await deleteMedia(media.id);
+      removedIds.push(media.id);
+    } catch (err) {
+      console.warn(`Failed to remove missing studio media ${media.id}:`, err);
+    }
+  }
+
+  return { checked: all.length, removed: removedIds.length, removedIds };
 }
 
 // ---------------------------------------------------------------------------

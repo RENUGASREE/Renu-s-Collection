@@ -338,6 +338,18 @@ export class PostgresStudioMediaRepository {
   }
 
   /**
+   * Deletes every material- and design-level link pointing at a media record.
+   * Needed because prod FK constraints don't all cascade — callers removing
+   * a media row must clear links first.
+   */
+  public async deleteLinksForMedia(mediaId: string, client?: IDbClient): Promise<void> {
+    if (!isValidEntityId(mediaId)) return;
+    const executor = this.getExecutor(client);
+    await executor.query(`DELETE FROM studio_material_media WHERE media_id = $1;`, [mediaId]);
+    await executor.query(`DELETE FROM studio_design_media WHERE media_id = $1;`, [mediaId]);
+  }
+
+  /**
    * Counts remaining link rows (material-level, variant-level and design-level)
    * pointing at a media record — used to garbage-collect unreferenced media
    * after an unlink so the storage object and row are not orphaned.

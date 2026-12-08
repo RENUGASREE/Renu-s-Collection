@@ -757,6 +757,17 @@ router.post(
   }
 );
 
+// Removes media rows whose storage object was deleted directly in Supabase —
+// keeps the admin media list and customer site in sync with the bucket.
+router.post("/media/cleanup-missing", async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const result = await mediaService.cleanupMissingMedia();
+    res.json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.patch("/media/:id", validateParams(uuidParam), validateBody(studioV2AdminMediaUpdateSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const media = await mediaService.updateMedia(req.params.id, req.body);
