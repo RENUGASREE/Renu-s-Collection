@@ -670,8 +670,10 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
       return {
         bailX: space.wireX,
         bailY: space.wireY,
-        charmX: space.charmX,
-        charmY: space.charmY,
+        // Charm attaches exactly at the marked between-bead dot — same rule
+        // as base charms; it hangs directly from the wire point.
+        charmX: space.wireX,
+        charmY: space.wireY,
         spaceIndex: spaceIdx,
         slotName: space.label,
       };
