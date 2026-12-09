@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
@@ -232,6 +232,7 @@ export default function StudioDesignCustomize() {
   const beadSeqRef = useRef(0);
   const charmSeqRef = useRef(0);
   const seededRef = useRef<string | null>(null);
+  const requestedVariantsRef = useRef<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -257,6 +258,7 @@ export default function StudioDesignCustomize() {
     if (!designId) return;
     let cancelled = false;
     setLoading(true);
+    requestedVariantsRef.current.clear();
     Promise.all([
       studioApi.getBaseDesign(designId),
       studioApi.getCustomizationOptions(designId),
@@ -541,40 +543,6 @@ export default function StudioDesignCustomize() {
     return map;
   }, [allDesigns]);
 
-  // Fetch variants for recipe materials that are not part of the
-  // customization options (their attributes drive bead colors).
-  useEffect(() => {
-    if (!quote?.components?.length) return;
-    const missing = new Set<string>();
-    for (const c of quote.components) {
-      const known =
-        (materialById.get(c.materialId)?.variants?.length ?? 0) > 0 ||
-        (extraVariants[c.materialId]?.length ?? 0) > 0;
-      if (!known) missing.add(c.materialId);
-    }
-    if (missing.size === 0) return;
-    let cancelled = false;
-    Promise.all(
-      [...missing].map((id) =>
-        studioApi
-          .getMaterialVariants(id)
-          .then((vs) => [id, vs] as const)
-          .catch(() => [id, [] as StudioVariantRecord[]] as const)
-      )
-    ).then((entries) => {
-      if (cancelled) return;
-      setExtraVariants((prev) => {
-        const next = { ...prev };
-        for (const [id, vs] of entries) next[id] = vs;
-        return next;
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quote, materialById]);
-
   const findVariant = (
     materialId: string,
     variantId: string
@@ -616,12 +584,26 @@ export default function StudioDesignCustomize() {
     quantity: number;
   }
 
-  const componentVisuals = useMemo<ComponentVisual[]>(() => {
-    if (!quote?.components?.length) return [];
-    const ordered = [...quote.components].sort(
-      (a, b) => (a.positionOrder ?? 0) - (b.positionOrder ?? 0)
-    );
-    return ordered.map((c) => {
+  // Local component list for canvas rendering — the fixed recipe BOM
+  // (detail.components) plus the customer's current customization choices.
+  // Deliberately independent of the price quote: the bracelet repaints
+  // instantly on every edit and `quote` only drives the price panel.
+  const visualComponents = useMemo<ComponentVisual[]>(() => {
+    const out: ComponentVisual[] = [];
+    const resolveOne = (c: {
+      constructionMethodId: string;
+      materialId: string;
+      variantId: string | null;
+      assortment: boolean;
+      eligibleVariantIds?: string[];
+      quantity: number;
+      source: string;
+      positionOrder?: number;
+      materialName?: string | null;
+      variantName?: string | null;
+      variantSku?: string | null;
+      lineTotal?: number;
+    }) => {
       const mat = materialById.get(c.materialId);
       const catTypeId = mat?.materialTypeId ?? catalogMaterials[c.materialId]?.materialTypeId;
       const typeInfo = catTypeId ? materialTypes[catTypeId] : undefined;
@@ -638,12 +620,16 @@ export default function StudioDesignCustomize() {
           attrs = v.variantAttributes ?? {};
           variantSku = v.variantSku ?? variantSku;
           variantName = v.variantName ?? variantName;
-          variantImageUrl = v.imageUrl ?? variantImageUrl;
+          variantImageUrl = (v as { imageUrl?: string | null }).imageUrl ?? variantImageUrl;
         }
       };
       if (c.variantId) tryVariant(c.variantId);
-      else if (c.assortment || c.eligibleVariantIds?.length)
-        tryVariant(c.eligibleVariantIds?.[0] ?? mat?.variants?.[0]?.id);
+      else
+        tryVariant(
+          c.eligibleVariantIds?.[0] ??
+            mat?.variants?.[0]?.id ??
+            extraVariants[c.materialId]?.[0]?.id
+        );
 
       const color = pickAttr(attrs, ["color", "colour", "gemstone", "stone"]);
       const finish = pickAttr(attrs, ["finish", "metalfinish"]);
@@ -655,30 +641,100 @@ export default function StudioDesignCustomize() {
         `${color ?? ""} ${finish ?? ""} ${variantName ?? ""} ${mat?.materialName ?? ""}`
       );
 
-      return {
+      out.push({
         typeKey,
-        source: c.source ?? "customization",
+        source: c.source,
         constructionMethodId: c.constructionMethodId,
         materialId: c.materialId,
-        variantId: c.variantId ?? null,
-        assortment: Boolean(c.assortment) || !c.variantId,
+        variantId: c.variantId,
+        assortment: c.assortment,
         color,
         finish,
         sizeLabel,
         colorHex,
         isCrackle,
-        materialName: mat?.materialName ?? c.materialName ?? "Material",
+        materialName:
+          mat?.materialName ?? catalogMaterials[c.materialId]?.materialName ?? c.materialName ?? "Material",
         variantSku,
         variantName,
         // Variant's own photo only (exact variantId) — assortment recipe
         // components keep the procedural bead rendering.
         imageUrl: c.variantId ? variantImageUrl : null,
-        price: c.lineTotal,
+        price: c.lineTotal ?? 0,
         quantity: Math.max(1, Math.round(c.quantity || 1)),
-      };
-    });
+      });
+    };
+
+    // variantId -> materialId fallback for recipe components whose joined
+    // materialId is missing (e.g. stale cached payloads).
+    const variantMaterial = new Map<string, string>();
+    for (const slot of options?.slots ?? [])
+      for (const m of slot.materials)
+        for (const v of m.variants ?? []) variantMaterial.set(v.id, m.materialId);
+    for (const [mid, vs] of Object.entries(extraVariants))
+      for (const v of vs ?? []) variantMaterial.set(v.id, mid);
+
+    for (const comp of detail?.components ?? []) {
+      const materialId = comp.materialId ?? variantMaterial.get(comp.variantId) ?? null;
+      if (!materialId) continue;
+      resolveOne({
+        constructionMethodId: comp.constructionMethodId,
+        materialId,
+        variantId: comp.variantId,
+        assortment: false,
+        quantity: comp.requiredQuantity,
+        source: "base_recipe",
+        positionOrder: comp.positionOrder,
+      });
+    }
+    for (const ch of choices) {
+      resolveOne({
+        constructionMethodId: ch.constructionMethodId,
+        materialId: ch.materialId,
+        variantId: ch.variantId ?? null,
+        assortment: !ch.variantId,
+        quantity: ch.quantity ?? 1,
+        source: "customization",
+      });
+    }
+    return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quote, materialById, extraVariants, materialTypes, catalogMaterials]);
+  }, [detail, choices, materialById, extraVariants, materialTypes, catalogMaterials, options]);
+
+  // Fetch variants for recipe materials that are not part of the
+  // customization options (their attributes drive bead colors).
+  useEffect(() => {
+    const missing = new Set<string>();
+    for (const c of visualComponents) {
+      if (requestedVariantsRef.current.has(c.materialId)) continue;
+      const known =
+        (materialById.get(c.materialId)?.variants?.length ?? 0) > 0 ||
+        (extraVariants[c.materialId]?.length ?? 0) > 0;
+      if (!known) missing.add(c.materialId);
+    }
+    if (missing.size === 0) return;
+    for (const id of missing) requestedVariantsRef.current.add(id);
+    let cancelled = false;
+    Promise.all(
+      [...missing].map((id) =>
+        studioApi
+          .getMaterialVariants(id)
+          .then((vs) => [id, vs] as const)
+          .catch(() => [id, [] as StudioVariantRecord[]] as const)
+      )
+    ).then((entries) => {
+      if (cancelled) return;
+      setExtraVariants((prev) => {
+        const next = { ...prev };
+        for (const [id, vs] of entries) next[id] = vs;
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visualComponents, materialById]);
 
   // Rendered counts of the FIXED recipe construction — bead strand budget and
   // charm cap both include these, so customer additions stay within limits.
@@ -693,7 +749,7 @@ export default function StudioDesignCustomize() {
       const sig = `${cp.methodId}|${cp.materialId}|${cp.variantId ?? "ANY"}`;
       optRemaining.set(sig, (optRemaining.get(sig) ?? 0) + 1);
     }
-    for (const v of componentVisuals) {
+    for (const v of visualComponents) {
       if (isBeadKind(v.typeKey) && v.source === "base_recipe")
         beads += Math.min(v.quantity, 40);
       else if (isCharmKind(v.typeKey)) {
@@ -705,7 +761,7 @@ export default function StudioDesignCustomize() {
     }
     return { beads, charms };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [componentVisuals, charmPlacements]);
+  }, [visualComponents, charmPlacements]);
 
   const totalBeads = recipeTotals.beads + placements.length;
   // Recipe charms already occupy slots in the bracelet-wide charm cap.
@@ -982,7 +1038,7 @@ export default function StudioDesignCustomize() {
       return null;
     };
 
-    for (const v of componentVisuals) {
+    for (const v of visualComponents) {
       const t = v.typeKey;
       const qty = v.quantity;
       if (/gold/i.test(`${v.color ?? ""} ${v.finish ?? ""} ${v.materialName} ${v.variantName ?? ""}`))
@@ -1162,7 +1218,7 @@ export default function StudioDesignCustomize() {
       closureConfig,
       layout: canvasLayout,
       maxCharmsAllowed: Math.max(CHARM_MAX_TOTAL, recipeCharmRendered),
-      hasVisual: componentVisuals.length > 0 || strand.length > 0,
+      hasVisual: visualComponents.length > 0 || strand.length > 0,
       recipeCount,
       focusedSlotIndex: selectedIdx >= 0 ? recipeCount + selectedIdx : null,
       // Recipe-driven finishing hardware counts for closed-loop (elastic)
@@ -1191,11 +1247,11 @@ export default function StudioDesignCustomize() {
       allowedFinishes,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [componentVisuals, placements, charmPlacements, selectedBeadId, assemblyConfig, canvasLayout, materialById, extraVariants, materialTypes, catalogMaterials]);
+  }, [visualComponents, placements, charmPlacements, selectedBeadId, assemblyConfig, canvasLayout, materialById, extraVariants, materialTypes, catalogMaterials]);
 
   // Drag-reorder: only customer placements move; fixed recipe beads keep
   // their construction positions (indices below recipeCount are off-limits).
-  const handleReorderSlots = (from: number, to: number) => {
+  const handleReorderSlots = useCallback((from: number, to: number) => {
     const r = canvasModel.recipeCount;
     if (from < r || to < r || from === to) return;
     setDirty(true);
@@ -1208,7 +1264,7 @@ export default function StudioDesignCustomize() {
       next.splice(ti, 0, moved);
       return next;
     });
-  };
+  }, [canvasModel.recipeCount]);
 
   // ---- Individual bead placement operations ----
   const addBead = (material: StudioCustomizationMaterial, methodId: string, variantId?: string | null) => {
@@ -1416,17 +1472,45 @@ export default function StudioDesignCustomize() {
 
   // Canvas drag: only optional (`opt-`) charms move; recipe charms keep their
   // fixed construction positions.
-  const moveCharmToBetween = (charmId: string, betweenIndex: number) => {
+  const moveCharmToBetween = useCallback((charmId: string, betweenIndex: number) => {
     if (!charmId.startsWith("opt-")) return;
     const cpId = charmId.slice(4);
     setDirty(true);
     setCharmPlacements((prev) =>
       prev.map((cp) => (cp.id === cpId ? { ...cp, betweenIndex } : cp))
     );
-  };
+  }, []);
 
   const charmCountFor = (materialId: string) =>
     charmPlacements.filter((cp) => cp.materialId === materialId).length;
+
+  // Stable canvas callbacks — keep CircularWireCanvas memoized so unrelated
+  // page renders (e.g. price-quote updates) don't repaint the SVG.
+  const handleCanvasSlotClick = useCallback(
+    (idx: number) => {
+      // Slots below recipeCount are fixed recipe beads; the rest map 1:1
+      // onto customer placements.
+      const pi = idx - canvasModel.recipeCount;
+      setSelectedCharmKey(null);
+      if (pi >= 0 && pi < placements.length) {
+        const p = placements[pi];
+        setSelectedBeadId((cur) => (cur === p.id ? null : p.id));
+      }
+    },
+    [canvasModel.recipeCount, placements]
+  );
+
+  const handleCanvasCharmClick = useCallback(
+    (id?: string) => {
+      if (!id) return;
+      const meta = canvasModel.charmMeta[id];
+      if (meta) {
+        setSelectedBeadId(null);
+        setSelectedCharmKey(meta.key);
+      }
+    },
+    [canvasModel.charmMeta]
+  );
 
   // Remove every optional charm matching a material + variant signature —
   // powers the × on each variant chip in the design options.
@@ -1792,24 +1876,8 @@ export default function StudioDesignCustomize() {
                   metalFinish={canvasModel.metalFinish}
                   closureConfig={canvasModel.closureConfig}
                   focusedCharmId={null}
-                  onSlotClick={(idx) => {
-                    // Slots below recipeCount are fixed recipe beads; the rest
-                    // map 1:1 onto customer placements.
-                    const pi = idx - canvasModel.recipeCount;
-                    setSelectedCharmKey(null);
-                    if (pi >= 0 && pi < placements.length) {
-                      const p = placements[pi];
-                      setSelectedBeadId((cur) => (cur === p.id ? null : p.id));
-                    }
-                  }}
-                  onCharmClick={(id) => {
-                    if (!id) return;
-                    const meta = canvasModel.charmMeta[id];
-                    if (meta) {
-                      setSelectedBeadId(null);
-                      setSelectedCharmKey(meta.key);
-                    }
-                  }}
+                  onSlotClick={handleCanvasSlotClick}
+                  onCharmClick={handleCanvasCharmClick}
                   onReorderSlots={handleReorderSlots}
                   onMoveCharmToBetweenIndex={moveCharmToBetween}
                   layout={canvasModel.layout}

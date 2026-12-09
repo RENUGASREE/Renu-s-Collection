@@ -107,6 +107,7 @@ export function mapRowToBaseDesignComponent(row: IStudioV2BaseDesignComponentDbR
     baseDesignId: String(row.base_design_id),
     constructionMethodId: String(row.construction_method_id),
     variantId: String(row.variant_id),
+    materialId: row.material_id ?? null,
     requiredQuantity: Number(row.required_quantity ?? 1),
     unitId: String(row.unit_id),
     isPrimaryMethod: Boolean(row.is_primary_method),
@@ -323,20 +324,21 @@ export class PostgresStudioBaseDesignsRepository {
     if (!isValidEntityId(baseDesignId)) return [];
 
     const executor = this.getExecutor(client);
-    const conditions: string[] = ["base_design_id = $1"];
+    const conditions: string[] = ["c.base_design_id = $1"];
     const params: any[] = [baseDesignId];
     let paramIndex = 2;
 
     if (constructionMethodId) {
-      conditions.push(`construction_method_id = $${paramIndex++}`);
+      conditions.push(`c.construction_method_id = $${paramIndex++}`);
       params.push(constructionMethodId);
     }
 
     const result = await executor.query<IStudioV2BaseDesignComponentDbRow>(
-      `SELECT ${BASE_COMPONENT_COLUMNS}
-       FROM studio_base_design_components
+      `SELECT c.id, c.base_design_id, c.construction_method_id, c.variant_id, c.required_quantity, c.unit_id, c.is_primary_method, c.position_order, c.created_at, c.updated_at, v.material_id
+       FROM studio_base_design_components c
+       LEFT JOIN studio_material_variants v ON v.id = c.variant_id
        WHERE ${conditions.join(" AND ")}
-       ORDER BY position_order ASC;`,
+       ORDER BY c.position_order ASC;`,
       params
     );
 

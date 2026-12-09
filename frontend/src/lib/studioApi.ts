@@ -83,6 +83,8 @@ export interface StudioBaseDesignComponent {
   baseDesignId: string;
   constructionMethodId: string;
   variantId: string;
+  /** Parent material of variantId (joined server-side; may be absent on stale cache). */
+  materialId?: string | null;
   requiredQuantity: number;
   unitId: string;
   isPrimaryMethod: boolean;

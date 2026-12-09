@@ -2019,6 +2019,8 @@ export interface IStudioV2BaseDesignComponentDbRow {
   position_order: number | string;
   created_at: Date | string;
   updated_at: Date | string;
+  /** Joined from studio_material_variants when the query LEFT JOINs it. */
+  material_id?: string | null;
 }
 
 export interface IStudioV2BaseDesignComponentRecord {
@@ -2027,6 +2029,8 @@ export interface IStudioV2BaseDesignComponentRecord {
   baseDesignId: string;
   constructionMethodId: string;
   variantId: string;
+  /** Parent material of `variantId` (joined; null when unresolved). */
+  materialId?: string | null;
   requiredQuantity: number;
   unitId: string;
   isPrimaryMethod: boolean;

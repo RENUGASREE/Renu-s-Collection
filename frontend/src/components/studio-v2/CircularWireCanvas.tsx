@@ -102,7 +102,7 @@ const CENTER_X = 250;
 const CENTER_Y = 232;
 const BEAD_TARGET_RADIUS = 14; // px — desired visual bead radius for touching beads
 
-export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
+export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = React.memo(function CircularWireCanvas({
   slots,
   charms,
   metalFinish,
@@ -121,7 +121,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
   layout = "memory_wire",
   bottomHardware,
   hardwareFinishes,
-}) => {
+}) {
   const isClosedLoop = layout === "closed_loop";
   // Bead arc geometry: memory wire spans 288° leaving a bottom opening for the
   // closure; a closed loop spans the full 360°.
@@ -1172,6 +1172,9 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
             const isCharmFocused = focusedCharmId === layout.charm.id;
             // Charm findings follow the charm variant's own finish attribute.
             const charmFinish = finishFor(layout.charm.finish);
+            // The finding follows the bracelet's own jump-ring finish (from
+            // the BOM variant), falling back to the charm's finish attribute.
+            const ringFinish = finishFor(hardwareFinishes?.jumpRing ?? layout.charm.finish);
             const charmText = `${layout.charm.name} ${layout.charm.materialName ?? ""}`.toLowerCase();
             const charmLetter =
               (layout.charm.name.toLowerCase().match(/letter\s+([a-z])/i) ??
@@ -1202,7 +1205,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                   <RealisticJumpRing
                     x={layout.bailX}
                     y={layout.bailY}
-                    finish={charmFinish}
+                    finish={ringFinish}
                     outerRadius={4.5}
                     innerRadius={2.6}
                     rotation={0}
@@ -1495,7 +1498,7 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
       </div>
     </div>
   );
-};
+});
 
 /**
  * Utility to shade/lighten hex colors for 3D sphere gradient lighting
