@@ -9,7 +9,6 @@ import {
   RealisticJumpRing,
   RealisticLobsterClasp,
   RealisticExtensionChain,
-  RealisticCharmConnectorBail,
   RealisticWireTerminalLoop,
   HARDWARE_THEMES,
 } from "./RealisticHardware";
@@ -670,10 +669,10 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
       return {
         bailX: space.wireX,
         bailY: space.wireY,
-        // Charm attaches exactly at the marked between-bead dot — same rule
-        // as base charms; it hangs directly from the wire point.
+        // Charm hangs directly off the jump ring at the marked dot — top of
+        // the charm overlaps the ring bottom so there is no visible gap.
         charmX: space.wireX,
-        charmY: space.wireY,
+        charmY: space.wireY + 7,
         spaceIndex: spaceIdx,
         slotName: space.label,
       };
@@ -1196,32 +1195,33 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
                 className={`group ${layout.isOptional ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"}`}
                 style={{ touchAction: "none" }}
               >
-                {/* Slider bail + jump ring — only for customer-added optional
+                {/* Jump ring on the wire — only for customer-added optional
                     charms; base charms are connected by the admin-built
                     assembly hardware (jump_ring/connector nodes). */}
                 {layout.charm.addOn && (
-                  <RealisticCharmConnectorBail
-                    wireX={layout.bailX}
-                    wireY={layout.bailY}
-                    charmX={layout.charmX}
-                    charmY={layout.charmY}
+                  <RealisticJumpRing
+                    x={layout.bailX}
+                    y={layout.bailY}
                     finish={charmFinish}
-                    isTiered={layout.isTiered}
+                    outerRadius={4.5}
+                    innerRadius={2.6}
+                    rotation={0}
+                    hasSeam={true}
                   />
                 )}
 
                 {/* Drop shadow */}
                 <ellipse
                   cx={layout.charmX + 1}
-                  cy={layout.charmY + 14}
-                  rx="12"
-                  ry="5"
+                  cy={layout.charmY + 20}
+                  rx="16"
+                  ry="6"
                   fill="rgba(0, 0, 0, 0.2)"
                   filter="url(#soft-glow)"
                 />
 
-                {/* Charm Motif with Pavé Details */}
-                <g transform={`translate(${layout.charmX}, ${layout.charmY})`}>
+                {/* Charm Motif with Pavé Details — scaled up for presence */}
+                <g transform={`translate(${layout.charmX}, ${layout.charmY}) scale(1.5)`}>
                   {/* Selection halo if focused */}
                   {isCharmFocused && (
                     <circle
