@@ -186,7 +186,14 @@ export function resolveCustomerAssemblyHardware(
   const conn = (id: string, from: string, to: string, type: string) =>
     connections.push({ id, fromNodeId: from, toNodeId: to, type });
 
-  const connFinish = finishes?.connector ?? finishes?.jumpRing ?? null;
+  // Every consumer of connFinish renders as a jump ring, so the BOM
+  // jump-ring finish wins. The connector finish is only a fallback — and a
+  // "transparent" connector (inherited from elastic cord/thread) must not
+  // shadow an explicit metallic jump-ring finish.
+  const connFinish =
+    finishes?.jumpRing ??
+    (finishes?.connector && finishes.connector !== "transparent" ? finishes.connector : null) ??
+    null;
   const claspFinish = finishes?.clasp ?? null;
   const chainFinish = finishes?.chain ?? null;
   const loopFinish = finishes?.wire ?? finishes?.connector ?? null;
