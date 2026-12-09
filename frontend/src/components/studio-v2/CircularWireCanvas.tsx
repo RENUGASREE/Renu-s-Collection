@@ -618,11 +618,13 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = ({
         charm: ch,
         slotId: node.id,
         slotName: slotLabels[i],
-        // The attachment anchor is the bail point; the charm hangs below it.
+        // The charm's attachment point sits exactly on the marked
+        // charm_attachment anchor (≈ node.y - 14, the bail point) — the
+        // charm hangs directly from the dot, no floating gap.
         bailX: node.x,
         bailY: node.y - 14,
         charmX: node.x,
-        charmY: node.y + 8,
+        charmY: node.y - 14,
         isTiered: false,
         isOptional: false,
       });
