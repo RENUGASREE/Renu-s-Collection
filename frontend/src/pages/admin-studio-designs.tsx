@@ -209,6 +209,29 @@ export default function AdminStudioDesigns() {
     return out;
   };
 
+  // expandedId persists across navigation (session state) but `detail` does
+  // not — re-fetch it on return or the expanded panel shows stale empty data.
+  useEffect(() => {
+    if (!expandedId || detail !== null || detailLoading) return;
+    let cancelled = false;
+    setDetailLoading(true);
+    adminStudioApi
+      .getBaseDesign(expandedId)
+      .then((data) => {
+        if (!cancelled) setDetail({ components: data.components ?? [], media: data.media ?? [] });
+      })
+      .catch(() => {
+        if (!cancelled) setDetail({ components: [], media: [] });
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandedId]);
+
   const toggleExpand = async (d: StudioBaseDesign) => {
     if (expandedId === d.id) {
       setExpandedId(null);
@@ -217,16 +240,8 @@ export default function AdminStudioDesigns() {
       return;
     }
     setExpandedId(d.id);
-    setDetailLoading(true);
     setValidationResult(null);
-    try {
-      const data = await adminStudioApi.getBaseDesign(d.id);
-      setDetail({ components: data.components ?? [], media: data.media ?? [] });
-    } catch {
-      setDetail({ components: [], media: [] });
-    } finally {
-      setDetailLoading(false);
-    }
+    // detail fetch is now handled by the useEffect on expandedId
   };
 
   const saveDesign = async () => {

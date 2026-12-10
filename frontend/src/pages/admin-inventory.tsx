@@ -35,6 +35,7 @@ export default function AdminInventory() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [stockFilter, setStockFilter] = useState<"all" | "low" | "out">("all");
   const [adjustingProduct, setAdjustingProduct] = useState<Product | null>(null);
   const [adjustment, setAdjustment] = useState({ quantityChange: 0, action: 'add', reason: '' });
 
@@ -60,13 +61,18 @@ export default function AdminInventory() {
     }
   };
 
-  const filteredProducts = products.filter(p =>
-    p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    p.sku.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
   const lowStockProducts = products.filter(p => p.stock <= (p.lowStockThreshold || 5));
   const outOfStockProducts = products.filter(p => p.stock === 0);
+
+  const filteredProducts = products.filter(p => {
+    const matchesSearch =
+      p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      p.sku.toLowerCase().includes(searchTerm.toLowerCase());
+    if (!matchesSearch) return false;
+    if (stockFilter === "low") return p.stock <= (p.lowStockThreshold || 5);
+    if (stockFilter === "out") return p.stock === 0;
+    return true;
+  });
 
   const handleAdjustStock = async () => {
     if (!adjustingProduct) return;
@@ -131,30 +137,57 @@ export default function AdminInventory() {
           </Button>
         </div>
 
-        {/* Summary Metric Cards */}
+        {/* Summary Metric Cards — click to filter the list below */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-          <Card className="border border-[#E6D8D0] dark:border-border bg-white dark:bg-card rounded-xl p-4 shadow-xs">
+          <Card
+            onClick={() => setStockFilter("all")}
+            className={`border rounded-xl p-4 shadow-xs cursor-pointer transition-all hover:shadow-md ${
+              stockFilter === "all"
+                ? "border-[#B66F72] ring-2 ring-[#B66F72]/30 bg-white dark:bg-card"
+                : "border-[#E6D8D0] dark:border-border bg-white dark:bg-card"
+            }`}
+          >
             <span className="text-xs text-[#756861] dark:text-muted-foreground font-medium">Total Products</span>
             <p className="font-playfair text-2xl font-bold text-[#342824] dark:text-foreground mt-1">
               {products.length}
             </p>
-            <span className="text-[11px] text-[#756861] dark:text-muted-foreground">Catalog items monitored</span>
+            <span className="text-[11px] text-[#756861] dark:text-muted-foreground">
+              {stockFilter === "all" ? "Showing all — click to reset" : "Catalog items monitored · click to show all"}
+            </span>
           </Card>
 
-          <Card className="border border-amber-200 dark:border-amber-900 bg-amber-50/40 dark:bg-amber-950/20 rounded-xl p-4 shadow-xs">
+          <Card
+            onClick={() => setStockFilter(stockFilter === "low" ? "all" : "low")}
+            className={`border rounded-xl p-4 shadow-xs cursor-pointer transition-all hover:shadow-md ${
+              stockFilter === "low"
+                ? "border-amber-400 ring-2 ring-amber-300/50 bg-amber-50/60 dark:bg-amber-950/30"
+                : "border-amber-200 dark:border-amber-900 bg-amber-50/40 dark:bg-amber-950/20"
+            }`}
+          >
             <span className="text-xs text-amber-800 dark:text-amber-300 font-medium">Low Stock Warning</span>
             <p className="font-playfair text-2xl font-bold text-amber-900 dark:text-amber-200 mt-1">
               {lowStockProducts.length}
             </p>
-            <span className="text-[11px] text-amber-700/80 dark:text-amber-400/80">Stock ≤ threshold</span>
+            <span className="text-[11px] text-amber-700/80 dark:text-amber-400/80">
+              {stockFilter === "low" ? "Filtered — click to clear" : "Stock ≤ threshold · click to filter"}
+            </span>
           </Card>
 
-          <Card className="border border-rose-200 dark:border-rose-900 bg-rose-50/40 dark:bg-rose-950/20 rounded-xl p-4 shadow-xs">
+          <Card
+            onClick={() => setStockFilter(stockFilter === "out" ? "all" : "out")}
+            className={`border rounded-xl p-4 shadow-xs cursor-pointer transition-all hover:shadow-md ${
+              stockFilter === "out"
+                ? "border-rose-400 ring-2 ring-rose-300/50 bg-rose-50/60 dark:bg-rose-950/30"
+                : "border-rose-200 dark:border-rose-900 bg-rose-50/40 dark:bg-rose-950/20"
+            }`}
+          >
             <span className="text-xs text-rose-800 dark:text-rose-300 font-medium">Out of Stock</span>
             <p className="font-playfair text-2xl font-bold text-rose-900 dark:text-rose-200 mt-1">
               {outOfStockProducts.length}
             </p>
-            <span className="text-[11px] text-rose-700/80 dark:text-rose-400/80">Immediately unavailable</span>
+            <span className="text-[11px] text-rose-700/80 dark:text-rose-400/80">
+              {stockFilter === "out" ? "Filtered — click to clear" : "Immediately unavailable · click to filter"}
+            </span>
           </Card>
         </div>
 
@@ -291,6 +324,17 @@ export default function AdminInventory() {
                 </Card>
               );
             })}
+            {filteredProducts.length === 0 && (
+              <Card className="border border-[#E6D8D0] dark:border-border bg-white dark:bg-card rounded-xl p-8 text-center">
+                <p className="text-sm text-[#756861] dark:text-muted-foreground">
+                  {stockFilter !== "all"
+                    ? stockFilter === "out"
+                      ? "No out-of-stock products — everything has stock."
+                      : "No low-stock products right now."
+                    : "No products match your search."}
+                </p>
+              </Card>
+            )}
           </div>
         )}
       </main>

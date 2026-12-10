@@ -32,6 +32,7 @@ import {
   type StudioLookups,
   type StudioMaterial,
   type StudioBaseDesign,
+  type StudioVariantRecord,
 } from "@/lib/studioApi";
 import { optimizeImageFile, type OptimizedImage } from "@/lib/imageOptimizer";
 import ImageOptimizationReview from "@/components/admin/ImageOptimizationReview";
@@ -44,11 +45,12 @@ export default function AdminStudioMedia() {
   const [lookups, setLookups] = useState<StudioLookups | null>(null);
   const [materials, setMaterials] = useState<StudioMaterial[]>([]);
   const [designs, setDesigns] = useState<StudioBaseDesign[]>([]);
+  const [materialVariants, setMaterialVariants] = useState<Record<string, StudioVariantRecord[]>>({});
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [linkDialog, setLinkDialog] = useState(false);
   const [linkTarget, setLinkTarget] = useState<StudioMedia | null>(null);
-  const [linkForm, setLinkForm] = useState({ type: "design" as "design" | "material", targetId: "", displayOrder: 0 });
+  const [linkForm, setLinkForm] = useState({ type: "design" as "design" | "material", targetId: "", variantId: "" as string, displayOrder: 0 });
   const [savingLink, setSavingLink] = useState(false);
   const [filterType, setFilterType] = useState<string>("all");
   const [reviewItems, setReviewItems] = useState<OptimizedImage[]>([]);
@@ -123,7 +125,12 @@ export default function AdminStudioMedia() {
       if (linkForm.type === "design") {
         await adminStudioApi.linkMediaToDesign(linkTarget.id, linkForm.targetId, linkForm.displayOrder);
       } else {
-        await adminStudioApi.linkMediaToMaterial(linkTarget.id, linkForm.targetId, linkForm.displayOrder);
+        await adminStudioApi.linkMediaToMaterial(
+          linkTarget.id,
+          linkForm.targetId,
+          linkForm.displayOrder,
+          linkForm.variantId || undefined
+        );
       }
       toast({ title: "Media linked" });
       setLinkDialog(false);
@@ -135,6 +142,17 @@ export default function AdminStudioMedia() {
     }
   };
 
+  // Load variants for a material when selected for linking
+  const loadMaterialVariants = async (materialId: string) => {
+    if (materialVariants[materialId]) return;
+    try {
+      const detail = await adminStudioApi.getMaterial(materialId);
+      setMaterialVariants((prev) => ({ ...prev, [materialId]: detail.variants ?? [] }));
+    } catch {
+      setMaterialVariants((prev) => ({ ...prev, [materialId]: [] }));
+    }
+  };
+
   const deleteMedia = async (m: StudioMedia) => {
     try {
       await adminStudioApi.deleteMedia(m.id);
@@ -143,6 +161,13 @@ export default function AdminStudioMedia() {
     } catch (err: any) {
       toast({ title: "Delete failed", description: formatApiErrorMessage(err), variant: "destructive" });
     }
+  };
+
+  // Helper to show link status in the media card
+  const linkStatus = (m: StudioMedia) => {
+    // The list endpoint doesn't include links — would need a detail endpoint.
+    // For now, we just show that the item can be linked. Future: show existing links.
+    return null;
   };
 
   const [cleaningUp, setCleaningUp] = useState(false);
@@ -162,6 +187,14 @@ export default function AdminStudioMedia() {
       setCleaningUp(false);
     }
   };
+
+  // Link dialog — load variants when material type is selected
+  useEffect(() => {
+    if (linkForm.type === "material" && linkForm.targetId) {
+      loadMaterialVariants(linkForm.targetId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkForm.type, linkForm.targetId]);
 
   const mediaTypeName = (id: string) =>
     lookups?.mediaTypes.find((t: any) => t.id === id)?.typeName ??
@@ -239,7 +272,7 @@ export default function AdminStudioMedia() {
                       <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => togglePrimary(m)} title={m.isPrimary ? "Unset primary" : "Set primary"}>
                         <Star className={`w-3.5 h-3.5 ${m.isPrimary ? "text-[#B66F72] fill-[#B66F72]" : "text-[#D8C4BC]"}`} />
                       </Button>
-                      <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => { setLinkTarget(m); setLinkForm({ type: "design", targetId: "", displayOrder: 0 }); setLinkDialog(true); }} title="Link to design/material">
+                      <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => { setLinkTarget(m); setLinkForm({ type: "design", targetId: "", variantId: "", displayOrder: 0 }); setLinkDialog(true); }} title="Link to design/material">
                         <Link2 className="w-3.5 h-3.5" />
                       </Button>
                     </div>
@@ -261,17 +294,17 @@ export default function AdminStudioMedia() {
           <div className="space-y-3">
             <div>
               <Label>Link to</Label>
-              <Select value={linkForm.type} onValueChange={(v) => setLinkForm({ ...linkForm, type: v as any, targetId: "" })}>
+              <Select value={linkForm.type} onValueChange={(v) => setLinkForm({ ...linkForm, type: v as any, targetId: "", variantId: "" })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="design">Base design</SelectItem>
-                  <SelectItem value="material">Material</SelectItem>
+                  <SelectItem value="material">Material (or variant)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div>
               <Label>{linkForm.type === "design" ? "Base design" : "Material"} *</Label>
-              <Select value={linkForm.targetId} onValueChange={(v) => setLinkForm({ ...linkForm, targetId: v })}>
+              <Select value={linkForm.targetId} onValueChange={(v) => setLinkForm({ ...linkForm, targetId: v, variantId: "" })}>
                 <SelectTrigger><SelectValue placeholder="Select…" /></SelectTrigger>
                 <SelectContent>
                   {(linkForm.type === "design" ? designs : materials).map((x: any) => (
@@ -280,6 +313,26 @@ export default function AdminStudioMedia() {
                 </SelectContent>
               </Select>
             </div>
+            {linkForm.type === "material" && linkForm.targetId && (
+              <div>
+                <Label>Variant (optional — link to this specific variant only)</Label>
+                <Select
+                  value={linkForm.variantId}
+                  onValueChange={(v) => setLinkForm({ ...linkForm, variantId: v })}
+                >
+                  <SelectTrigger><SelectValue placeholder="Any variant (material-level link)" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">Material-level (all variants)</SelectItem>
+                    {(materialVariants[linkForm.targetId] ?? []).map((v: any) => (
+                      <SelectItem key={v.id} value={v.id}>{v.variantName || v.variantSku || "Variant"}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[10px] text-[#756861]/80 mt-1">
+                  Leave empty to link to the material (all variants see this image). Select a variant to associate this image with that specific variant only.
+                </p>
+              </div>
+            )}
             <div><Label>Display order</Label><Input type="number" min={0} value={linkForm.displayOrder} onChange={(e) => setLinkForm({ ...linkForm, displayOrder: Number(e.target.value) })} /></div>
           </div>
           <DialogFooter>

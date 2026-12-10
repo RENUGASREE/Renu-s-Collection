@@ -81,6 +81,9 @@ export default function AdminStudioMaterials() {
     []
   );
   const [savingVariant, setSavingVariant] = useState(false);
+  const [variantStock, setVariantStock] = useState<{ inventory: any; available: number } | null>(null);
+  const [variantStockLoading, setVariantStockLoading] = useState(false);
+  const [stockUpdate, setStockUpdate] = useState({ mode: "restock" as "restock" | "adjust", quantity: "", applying: false });
 
   const [expandedId, setExpandedId] = useSessionState<string | null>("studio-materials:expandedId", null);
   const [detailVariants, setDetailVariants] = useState<Record<string, StudioVariantRecord[]>>({});
@@ -274,17 +277,38 @@ export default function AdminStudioMaterials() {
     }
   };
 
+  const loadVariantStock = async (variantId: string, materialId: string) => {
+    const unitId = materials.find((m) => m.id === materialId)?.baseUnitId;
+    if (!unitId) {
+      setVariantStock(null);
+      return;
+    }
+    setVariantStockLoading(true);
+    try {
+      const data = await adminStudioApi.getInventory(variantId, unitId);
+      setVariantStock(data);
+    } catch {
+      setVariantStock(null);
+    } finally {
+      setVariantStockLoading(false);
+    }
+  };
+
   const openCreateVariant = (materialId: string) => {
     setVariantMaterialId(materialId);
     setEditingVariant(null);
     setVariantForm(EMPTY_VARIANT);
     setVariantAttrRows([]);
+    setVariantStock(null);
+    setStockUpdate({ mode: "restock", quantity: "", applying: false });
     setVariantDialog(true);
   };
 
   const openEditVariant = (v: StudioVariantRecord) => {
     setVariantMaterialId(v.materialId);
     setEditingVariant(v);
+    setStockUpdate({ mode: "restock", quantity: "", applying: false });
+    loadVariantStock(v.id, v.materialId);
     const vAttrs = (v.variantAttributes ?? {}) as Record<string, any>;
     setVariantForm({
       variantSku: v.variantSku ?? "",
@@ -388,6 +412,63 @@ export default function AdminStudioMaterials() {
       setSavingVariant(false);
     }
   };
+
+  const applyStockUpdate = async () => {
+    if (!editingVariant) return;
+    const qty = Number(stockUpdate.quantity);
+    const unitId = materials.find((m) => m.id === variantMaterialId)?.baseUnitId;
+    if (!unitId) {
+      toast({ title: "Cannot update stock", description: "Material unit not found.", variant: "destructive" });
+      return;
+    }
+    if (!Number.isFinite(qty) || qty === 0 || (stockUpdate.mode === "restock" && qty < 0)) {
+      toast({ title: "Invalid quantity", description: stockUpdate.mode === "restock" ? "Enter a positive quantity to add." : "Enter a non-zero delta (+ or −).", variant: "destructive" });
+      return;
+    }
+    setStockUpdate((s) => ({ ...s, applying: true }));
+    try {
+      const notes = "Stock update via variant form";
+      if (stockUpdate.mode === "restock") {
+        await adminStudioApi.restock({ variantId: editingVariant.id, unitId, quantity: qty, notes });
+      } else {
+        await adminStudioApi.adjustInventory({ variantId: editingVariant.id, unitId, quantityDelta: qty, notes });
+      }
+      const data = await adminStudioApi.getInventory(editingVariant.id, unitId);
+      setVariantStock(data);
+      setStockUpdate((s) => ({ ...s, quantity: "", applying: false }));
+      toast({ title: "Stock updated" });
+    } catch (err: any) {
+      toast({ title: "Stock update failed", description: formatApiErrorMessage(err), variant: "destructive" });
+      setStockUpdate((s) => ({ ...s, applying: false }));
+    }
+  };
+
+  // expandedId persists across navigation (session state) but the fetched
+  // variant/media maps do not — re-load detail for a restored expansion or
+  // the panel shows "No variants yet" until it is collapsed and reopened.
+  useEffect(() => {
+    if (!expandedId || detailLoading || detailVariants[expandedId] !== undefined) return;
+    let cancelled = false;
+    (async () => {
+      setDetailLoading(expandedId);
+      try {
+        const detail = await adminStudioApi.getMaterial(expandedId);
+        if (!cancelled) {
+          setDetailVariants((prev) => ({ ...prev, [expandedId]: detail.variants ?? [] }));
+          setDetailMedia((prev) => ({ ...prev, [expandedId]: (detail as any).media ?? [] }));
+        }
+      } catch {
+        if (!cancelled) {
+          setDetailVariants((prev) => ({ ...prev, [expandedId]: [] }));
+          setDetailMedia((prev) => ({ ...prev, [expandedId]: [] }));
+        }
+      } finally {
+        if (!cancelled) setDetailLoading(null);
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandedId, detailVariants, detailLoading]);
 
   // Activate/deactivate keeps the record for order history; hard delete
   // only succeeds when nothing references it (API returns 409 otherwise).
@@ -835,8 +916,79 @@ export default function AdminStudioMaterials() {
                   placeholder="e.g. 100 — units currently on hand"
                 />
                 <p className="text-[11px] text-[#756861] dark:text-muted-foreground mt-1">
-                  Sets the starting on-hand quantity. To change stock later, use Studio → Inventory.
+                  Sets the starting on-hand quantity. You can also update stock anytime from the Stock panel when editing, or in Studio → Inventory.
                 </p>
+              </div>
+            )}
+            {editingVariant && (
+              <div className="rounded-xl border border-[#E6D8D0] dark:border-border p-3 space-y-2">
+                <p className="text-xs font-medium text-[#756861] uppercase tracking-wide">Stock</p>
+                {variantStockLoading ? (
+                  <div className="flex justify-center py-3">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#B66F72]" />
+                  </div>
+                ) : variantStock ? (
+                  <>
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="rounded-lg bg-[#F6EFEA] dark:bg-muted p-2">
+                        <p className="text-base font-semibold text-[#3E2F2A] dark:text-foreground">
+                          {variantStock.inventory?.onHandQuantity ?? 0}
+                        </p>
+                        <p className="text-[10px] uppercase tracking-wide text-[#756861]">On hand</p>
+                      </div>
+                      <div className="rounded-lg bg-[#F6EFEA] dark:bg-muted p-2">
+                        <p className="text-base font-semibold text-[#3E2F2A] dark:text-foreground">
+                          {variantStock.inventory?.reservedQuantity ?? 0}
+                        </p>
+                        <p className="text-[10px] uppercase tracking-wide text-[#756861]">Reserved</p>
+                      </div>
+                      <div className="rounded-lg bg-[#B66F72]/10 p-2">
+                        <p className="text-base font-semibold text-[#B66F72]">{variantStock.available ?? 0}</p>
+                        <p className="text-[10px] uppercase tracking-wide text-[#756861]">Available</p>
+                      </div>
+                    </div>
+                    {variantForm.lowStockThreshold !== "" &&
+                      Number(variantForm.lowStockThreshold) >= 0 &&
+                      (variantStock.available ?? 0) <= Number(variantForm.lowStockThreshold) && (
+                        <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                          Low stock — available is at or below the threshold.
+                        </p>
+                      )}
+                    <div className="flex items-center gap-2">
+                      <Select
+                        value={stockUpdate.mode}
+                        onValueChange={(v) => setStockUpdate((s) => ({ ...s, mode: v as "restock" | "adjust" }))}
+                      >
+                        <SelectTrigger className="h-8 w-28 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="restock">Add stock</SelectItem>
+                          <SelectItem value="adjust">Adjust ±</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Input
+                        type="number"
+                        className="h-8 text-xs flex-1"
+                        placeholder={stockUpdate.mode === "restock" ? "Qty to add" : "Delta (+/−)"}
+                        value={stockUpdate.quantity}
+                        onChange={(e) => setStockUpdate((s) => ({ ...s, quantity: e.target.value }))}
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 bg-[#B66F72] hover:bg-[#A05A5D] text-white"
+                        disabled={stockUpdate.applying || stockUpdate.quantity === ""}
+                        onClick={applyStockUpdate}
+                      >
+                        {stockUpdate.applying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Apply"}
+                      </Button>
+                    </div>
+                    <p className="text-[10px] text-[#756861]/80">
+                      Every change is recorded as an audited inventory movement (same as Studio → Inventory).
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-xs text-[#756861]">No stock record yet — available is 0 until the first restock.</p>
+                )}
               </div>
             )}
             <div>

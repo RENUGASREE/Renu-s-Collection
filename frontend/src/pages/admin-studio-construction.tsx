@@ -181,22 +181,39 @@ export default function AdminStudioConstruction() {
     }
   };
 
+  // expandedId persists across navigation (session state) but `requirements`
+  // does not — re-fetch it on return or the expanded panel shows stale empty data.
+  useEffect(() => {
+    if (!expandedId || requirements.length > 0 || reqsLoading !== null) return;
+    let cancelled = false;
+    setReqsLoading(expandedId);
+    adminStudioApi
+      .getConstructionMethod(expandedId)
+      .then((detail) => {
+        if (!cancelled) {
+          setRequirements(detail.materials ?? []);
+          setLayoutForm(layoutFormFromConfig((detail as any).assemblyConfig));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRequirements([]);
+      })
+      .finally(() => {
+        if (!cancelled) setReqsLoading(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandedId]);
+
   const toggleExpand = async (m: StudioConstructionMethod) => {
     if (expandedId === m.id) {
       setExpandedId(null);
       return;
     }
     setExpandedId(m.id);
-    setReqsLoading(m.id);
-    setLayoutForm(layoutFormFromConfig((m as any).assemblyConfig));
-    try {
-      const detail = await adminStudioApi.getConstructionMethod(m.id);
-      setRequirements(detail.materials ?? []);
-    } catch {
-      setRequirements([]);
-    } finally {
-      setReqsLoading(null);
-    }
+    // requirements fetch is now handled by the useEffect on expandedId
   };
 
   const openCreateReq = (methodId: string) => {
