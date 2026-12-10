@@ -49,7 +49,7 @@ const EMPTY_MATERIAL = {
 const EMPTY_VARIANT = {
   variantSku: "",
   variantName: "",
-  variantAttributes: "",
+  initialStock: "",
   sizeMm: "",
   sellingRateModifier: 0,
   lowStockThreshold: "",
@@ -76,6 +76,10 @@ export default function AdminStudioMaterials() {
   const [editingVariant, setEditingVariant] = useSessionState<StudioVariantRecord | null>("studio-materials:editingVariant", null);
   const [variantMaterialId, setVariantMaterialId] = useSessionState<string>("studio-materials:variantMaterialId", "");
   const [variantForm, setVariantForm] = useSessionState<any>("studio-materials:variantForm", EMPTY_VARIANT);
+  const [variantAttrRows, setVariantAttrRows] = useSessionState<Array<{ key: string; value: string }>>(
+    "studio-materials:variantAttrRows",
+    []
+  );
   const [savingVariant, setSavingVariant] = useState(false);
 
   const [expandedId, setExpandedId] = useSessionState<string | null>("studio-materials:expandedId", null);
@@ -274,6 +278,7 @@ export default function AdminStudioMaterials() {
     setVariantMaterialId(materialId);
     setEditingVariant(null);
     setVariantForm(EMPTY_VARIANT);
+    setVariantAttrRows([]);
     setVariantDialog(true);
   };
 
@@ -284,7 +289,7 @@ export default function AdminStudioMaterials() {
     setVariantForm({
       variantSku: v.variantSku ?? "",
       variantName: v.variantName ?? "",
-      variantAttributes: v.variantAttributes ? JSON.stringify(v.variantAttributes, null, 2) : "",
+      initialStock: "",
       sizeMm: vAttrs.sizeMm ?? vAttrs.diameterMm ?? "",
       sellingRateModifier: v.sellingRateModifier ?? 0,
       lowStockThreshold: v.lowStockThreshold != null ? String(v.lowStockThreshold) : "",
@@ -293,15 +298,34 @@ export default function AdminStudioMaterials() {
       isActive: v.isActive,
       linkToCustomization: v.linkToCustomization !== false,
     });
+    // sizeMm/diameterMm are edited via the dedicated field — keep them out of rows.
+    setVariantAttrRows(
+      Object.entries(vAttrs)
+        .filter(([k]) => k !== "sizeMm" && k !== "diameterMm")
+        .map(([key, value]) => ({
+          key,
+          value: typeof value === "object" && value !== null ? JSON.stringify(value) : String(value),
+        }))
+    );
     setVariantDialog(true);
+  };
+
+  const coerceAttrValue = (raw: string): any => {
+    const t = raw.trim();
+    if (t === "true") return true;
+    if (t === "false") return false;
+    if (t !== "" && !Number.isNaN(Number(t))) return Number(t);
+    return raw;
   };
 
   const saveVariant = async () => {
     setSavingVariant(true);
     try {
-      let attrs: Record<string, any> = {};
-      if (variantForm.variantAttributes?.trim()) {
-        attrs = JSON.parse(variantForm.variantAttributes);
+      const attrs: Record<string, any> = {};
+      for (const row of variantAttrRows) {
+        const key = row.key.trim();
+        if (!key) continue;
+        attrs[key] = coerceAttrValue(row.value);
       }
       const sizeMmNum = variantForm.sizeMm === "" ? null : Number(variantForm.sizeMm);
       if (sizeMmNum != null && !Number.isNaN(sizeMmNum)) {
@@ -325,7 +349,26 @@ export default function AdminStudioMaterials() {
       if (editingVariant) {
         await adminStudioApi.updateVariant(editingVariant.id, body);
       } else {
-        await adminStudioApi.createVariant({ ...body, materialId: variantMaterialId });
+        const created = await adminStudioApi.createVariant({ ...body, materialId: variantMaterialId });
+        // Opening stock — creates the inventory row + audited movement.
+        const openingQty = Number(variantForm.initialStock);
+        const unitId = materials.find((m) => m.id === variantMaterialId)?.baseUnitId;
+        if (created?.id && unitId && Number.isFinite(openingQty) && openingQty > 0) {
+          try {
+            await adminStudioApi.restock({
+              variantId: created.id,
+              unitId,
+              quantity: openingQty,
+              notes: "Opening stock",
+            });
+          } catch (stockErr: any) {
+            toast({
+              title: "Variant created, but stock failed",
+              description: formatApiErrorMessage(stockErr),
+              variant: "destructive",
+            });
+          }
+        }
       }
       toast({ title: editingVariant ? "Variant updated" : "Variant created" });
       setVariantDialog(false);
@@ -338,7 +381,7 @@ export default function AdminStudioMaterials() {
     } catch (err: any) {
       toast({
         title: "Save failed",
-        description: err instanceof SyntaxError ? "Invalid JSON in variant attributes" : formatApiErrorMessage(err),
+        description: formatApiErrorMessage(err),
         variant: "destructive",
       });
     } finally {
@@ -781,15 +824,71 @@ export default function AdminStudioMaterials() {
                 />
               </div>
             </div>
+            {!editingVariant && (
+              <div>
+                <Label>Opening stock (optional)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={variantForm.initialStock}
+                  onChange={(e) => setVariantForm({ ...variantForm, initialStock: e.target.value })}
+                  placeholder="e.g. 100 — units currently on hand"
+                />
+                <p className="text-[11px] text-[#756861] dark:text-muted-foreground mt-1">
+                  Sets the starting on-hand quantity. To change stock later, use Studio → Inventory.
+                </p>
+              </div>
+            )}
             <div>
-              <Label>Variant attributes (JSON)</Label>
-              <Textarea
-                value={variantForm.variantAttributes}
-                onChange={(e) => setVariantForm({ ...variantForm, variantAttributes: e.target.value })}
-                rows={4}
-                placeholder='{"size":"6mm","color":"gold"}'
-                className="font-mono text-xs"
-              />
+              <div className="flex items-center justify-between mb-1.5">
+                <Label>Attributes</Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-xs"
+                  onClick={() => setVariantAttrRows([...variantAttrRows, { key: "", value: "" }])}
+                >
+                  <Plus className="w-3 h-3 mr-1" /> Add
+                </Button>
+              </div>
+              {variantAttrRows.length === 0 ? (
+                <p className="text-[11px] text-[#756861] dark:text-muted-foreground">
+                  No attributes. Common ones: color, finish, pattern, size — used for matching and display.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {variantAttrRows.map((row, i) => (
+                    <div key={i} className="flex items-center gap-1.5">
+                      <Input
+                        value={row.key}
+                        onChange={(e) =>
+                          setVariantAttrRows(variantAttrRows.map((r, j) => (j === i ? { ...r, key: e.target.value } : r)))
+                        }
+                        placeholder="key (e.g. color)"
+                        className="h-8 text-xs flex-1"
+                      />
+                      <Input
+                        value={row.value}
+                        onChange={(e) =>
+                          setVariantAttrRows(variantAttrRows.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)))
+                        }
+                        placeholder="value (e.g. gold)"
+                        className="h-8 text-xs flex-1"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0 text-red-500 shrink-0"
+                        onClick={() => setVariantAttrRows(variantAttrRows.filter((_, j) => j !== i))}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <Switch checked={variantForm.isActive} onCheckedChange={(v) => setVariantForm({ ...variantForm, isActive: v })} />

@@ -27,6 +27,60 @@ import { formatApiErrorMessage } from "@/lib/queryClient";
 import { adminStudioApi, type StudioMaterial, type StudioVariantRecord, type StudioLookups } from "@/lib/studioApi";
 import { Search, Package, Loader2, ArrowUpRight, ArrowDownRight } from "lucide-react";
 
+function StockDetail({
+  material,
+  variant,
+  stock,
+  onRestock,
+  onAdjust,
+}: {
+  material: StudioMaterial;
+  variant: StudioVariantRecord;
+  stock: { inventory: any; available: number };
+  onRestock: () => void;
+  onAdjust: () => void;
+}) {
+  return (
+    <>
+      <h3 className="font-medium text-[#3E2F2A] dark:text-foreground">
+        {material.materialName} — {variant.variantName || variant.variantSku}
+      </h3>
+      <div className="grid grid-cols-3 gap-3 mt-4 text-center">
+        <div className="rounded-xl bg-[#F6EFEA] dark:bg-muted p-3">
+          <p className="text-lg font-semibold text-[#3E2F2A] dark:text-foreground">
+            {stock.inventory?.onHandQuantity ?? 0}
+          </p>
+          <p className="text-[10px] uppercase tracking-wide text-[#756861]">On hand</p>
+        </div>
+        <div className="rounded-xl bg-[#F6EFEA] dark:bg-muted p-3">
+          <p className="text-lg font-semibold text-[#3E2F2A] dark:text-foreground">
+            {stock.inventory?.reservedQuantity ?? 0}
+          </p>
+          <p className="text-[10px] uppercase tracking-wide text-[#756861]">Reserved</p>
+        </div>
+        <div className="rounded-xl bg-[#B66F72]/10 p-3">
+          <p className="text-lg font-semibold text-[#B66F72]">{stock.available ?? 0}</p>
+          <p className="text-[10px] uppercase tracking-wide text-[#756861]">Available</p>
+        </div>
+      </div>
+      {variant.lowStockThreshold != null &&
+        (stock.available ?? 0) <= variant.lowStockThreshold && (
+          <div className="mt-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+            Low stock — available {stock.available ?? 0} is at or below the threshold of {variant.lowStockThreshold}.
+          </div>
+        )}
+      <div className="flex gap-2 mt-4">
+        <Button variant="outline" size="sm" className="flex-1" onClick={onRestock}>
+          <ArrowUpRight className="w-3.5 h-3.5 mr-1" /> Restock
+        </Button>
+        <Button variant="outline" size="sm" className="flex-1" onClick={onAdjust}>
+          <ArrowDownRight className="w-3.5 h-3.5 mr-1" /> Adjust
+        </Button>
+      </div>
+    </>
+  );
+}
+
 export default function AdminStudioInventory() {
   const { toast } = useToast();
   const [materials, setMaterials] = useState<StudioMaterial[]>([]);
@@ -178,27 +232,45 @@ export default function AdminStudioInventory() {
                 {filtered.map((r) => {
                   const active = selected?.variant.id === r.variant.id;
                   return (
-                    <button
-                      key={r.variant.id}
-                      onClick={() => loadStock(r.material, r.variant)}
-                      className={`w-full text-left rounded-xl border px-4 py-3 transition-all ${
-                        active
-                          ? "border-[#B66F72] bg-[#B66F72]/5"
-                          : "border-[#E6D8D0] dark:border-border bg-white dark:bg-card hover:border-[#D8C4BC]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-[#3E2F2A] dark:text-foreground truncate">
-                            {r.material.materialName} — {r.variant.variantName || r.variant.variantSku}
-                          </p>
-                          <p className="text-xs text-[#756861] dark:text-muted-foreground">
-                            {r.variant.variantSku} · {unitName(r.material.baseUnitId)}
-                          </p>
+                    <div key={r.variant.id}>
+                      <button
+                        onClick={() => loadStock(r.material, r.variant)}
+                        className={`w-full text-left rounded-xl border px-4 py-3 transition-all ${
+                          active
+                            ? "border-[#B66F72] bg-[#B66F72]/5"
+                            : "border-[#E6D8D0] dark:border-border bg-white dark:bg-card hover:border-[#D8C4BC]"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-[#3E2F2A] dark:text-foreground truncate">
+                              {r.material.materialName} — {r.variant.variantName || r.variant.variantSku}
+                            </p>
+                            <p className="text-xs text-[#756861] dark:text-muted-foreground">
+                              {r.variant.variantSku} · {unitName(r.material.baseUnitId)}
+                            </p>
+                          </div>
+                          <Package className="w-4 h-4 text-[#D8C4BC] shrink-0" />
                         </div>
-                        <Package className="w-4 h-4 text-[#D8C4BC] shrink-0" />
-                      </div>
-                    </button>
+                      </button>
+                      {active && (
+                        <div className="lg:hidden mt-2 rounded-xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card p-4">
+                          {stockLoading ? (
+                            <div className="flex justify-center py-4">
+                              <Loader2 className="w-5 h-5 animate-spin text-[#B66F72]" />
+                            </div>
+                          ) : stock ? (
+                            <StockDetail
+                              material={r.material}
+                              variant={r.variant}
+                              stock={stock}
+                              onRestock={() => openAdjust("restock")}
+                              onAdjust={() => openAdjust("adjust")}
+                            />
+                          ) : null}
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
                 {filtered.length === 0 && (
@@ -208,8 +280,8 @@ export default function AdminStudioInventory() {
             )}
           </div>
 
-          {/* Stock detail */}
-          <div className="lg:col-span-2">
+          {/* Stock detail — desktop side panel (mobile shows it inline under the row) */}
+          <div className="hidden lg:block lg:col-span-2">
             <Card className="border-[#E6D8D0] dark:border-border bg-white dark:bg-card sticky top-24">
               <CardContent className="p-5">
                 {!selected ? (
@@ -221,43 +293,13 @@ export default function AdminStudioInventory() {
                     <Loader2 className="w-5 h-5 animate-spin text-[#B66F72]" />
                   </div>
                 ) : stock ? (
-                  <>
-                    <h3 className="font-medium text-[#3E2F2A] dark:text-foreground">
-                      {selected.material.materialName} — {selected.variant.variantName || selected.variant.variantSku}
-                    </h3>
-                    <div className="grid grid-cols-3 gap-3 mt-4 text-center">
-                      <div className="rounded-xl bg-[#F6EFEA] dark:bg-muted p-3">
-                        <p className="text-lg font-semibold text-[#3E2F2A] dark:text-foreground">
-                          {stock.inventory?.onHandQuantity ?? 0}
-                        </p>
-                        <p className="text-[10px] uppercase tracking-wide text-[#756861]">On hand</p>
-                      </div>
-                      <div className="rounded-xl bg-[#F6EFEA] dark:bg-muted p-3">
-                        <p className="text-lg font-semibold text-[#3E2F2A] dark:text-foreground">
-                          {stock.inventory?.reservedQuantity ?? 0}
-                        </p>
-                        <p className="text-[10px] uppercase tracking-wide text-[#756861]">Reserved</p>
-                      </div>
-                      <div className="rounded-xl bg-[#B66F72]/10 p-3">
-                        <p className="text-lg font-semibold text-[#B66F72]">{stock.available ?? 0}</p>
-                        <p className="text-[10px] uppercase tracking-wide text-[#756861]">Available</p>
-                      </div>
-                    </div>
-                    {selected.variant.lowStockThreshold != null &&
-                      (stock.available ?? 0) <= selected.variant.lowStockThreshold && (
-                        <div className="mt-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-                          Low stock — available {stock.available ?? 0} is at or below the threshold of {selected.variant.lowStockThreshold}.
-                        </div>
-                      )}
-                    <div className="flex gap-2 mt-4">
-                      <Button variant="outline" size="sm" className="flex-1" onClick={() => openAdjust("restock")}>
-                        <ArrowUpRight className="w-3.5 h-3.5 mr-1" /> Restock
-                      </Button>
-                      <Button variant="outline" size="sm" className="flex-1" onClick={() => openAdjust("adjust")}>
-                        <ArrowDownRight className="w-3.5 h-3.5 mr-1" /> Adjust
-                      </Button>
-                    </div>
-                  </>
+                  <StockDetail
+                    material={selected.material}
+                    variant={selected.variant}
+                    stock={stock}
+                    onRestock={() => openAdjust("restock")}
+                    onAdjust={() => openAdjust("adjust")}
+                  />
                 ) : null}
               </CardContent>
             </Card>

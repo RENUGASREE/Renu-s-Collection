@@ -36,3 +36,13 @@ yarn-error.log*
 .env
 .env.local
 .env.*.local
+# Local scratch/verification artifacts
+.oldstudio/
+.tmp-designimg/
+.verify-shots/
+.webp-test/
+Documents/
+nul
+*.zip
+Gemini_Generated_Image_*.png
+memory-wire-bracelet-tutorial-loops-*.jpg
