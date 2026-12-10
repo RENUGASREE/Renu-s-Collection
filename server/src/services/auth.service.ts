@@ -240,7 +240,16 @@ export async function forgotPassword(email: string, repo = getUserRepo()): Promi
   const basePath = (env.FRONTEND_BASE_PATH || "/").replace(/\/$/, "");
   const resetUrl = `${env.FRONTEND_URL}${basePath}/reset-password?token=${resetToken}`;
 
-  await sendPasswordResetEmail(user.email, resetUrl);
+  const delivery = await sendPasswordResetEmail(user.email, resetUrl);
+  if (!delivery.delivered) {
+    // Never log the token/URL. Account enumeration is preserved by the
+    // controller's generic response — this is an ops-visible failure only.
+    console.error(
+      `[auth] password reset email NOT delivered for user ${user.id}: ${
+        delivery.configured ? (delivery.error ?? "provider error") : "email service not configured"
+      }`
+    );
+  }
 }
 
 export async function resetPassword(

@@ -34,6 +34,7 @@ import { PostgresDatabase, withTransaction } from "../db/postgres.js";
 import * as studioPricingService from "./studio-pricing.service.js";
 import * as studioReservationService from "./studio-reservation.service.js";
 import * as studioSnapshotService from "./studio-order-snapshot.service.js";
+import { notifyOrderConfirmation, notifyOrderShipped } from "./order-notification.service.js";
 import type { IStudioV2DesignPayload } from "../types/studio-v2.types.js";
 import type { IAddress } from "../models/User.js";
 import type { OrderStatus } from "../types/index.js";
@@ -918,6 +919,10 @@ export async function createOrderFromCart(
     }
   }
 
+  // Order confirmation email — fire-and-forget; deduped + logged in
+  // email_notifications, dispatch itself skips COMMERCE_MODE=test orders.
+  notifyOrderConfirmation(order);
+
   return order;
 }
 
@@ -1082,6 +1087,15 @@ export async function updateOrderStatus(
     changedAt: new Date(),
     changedBy: adminId,
   });
+
+  if (status === "shipped") {
+    // findById-loaded order has items; overlay the new status/tracking.
+    notifyOrderShipped({
+      ...order,
+      status,
+      trackingNumber: trackingNumber ?? order.trackingNumber,
+    });
+  }
 
   return updated || order;
 }

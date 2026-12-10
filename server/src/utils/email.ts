@@ -100,7 +100,7 @@ export async function sendEmail(params: {
   text: string;
   html?: string;
   replyTo?: string;
-}): Promise<{ delivered: boolean; configured: boolean; error?: string }> {
+}): Promise<{ delivered: boolean; configured: boolean; error?: string; providerMessageId?: string }> {
   if (!isEmailConfigured()) {
     return { delivered: false, configured: false };
   }
@@ -150,7 +150,7 @@ export async function sendEmail(params: {
       const data = (await res.json()) as any;
       if (res.ok && data?.id) {
         console.log("[Email] Delivered successfully via Google Gmail API:", data.id);
-        return { delivered: true, configured: true };
+        return { delivered: true, configured: true, providerMessageId: data.id };
       } else {
         const errMsg = data?.error?.message || JSON.stringify(data);
         console.error("[Email] Gmail API send error:", errMsg);
@@ -189,7 +189,7 @@ export async function sendEmail(params: {
       const data = (await res.json()) as any;
       if (res.ok && data?.id) {
         console.log("[Email] Delivered successfully via Resend HTTP API:", data.id);
-        return { delivered: true, configured: true };
+        return { delivered: true, configured: true, providerMessageId: data.id };
       } else {
         const errMsg = data?.message || JSON.stringify(data);
         console.error("[Email] Resend API error:", errMsg);
@@ -228,7 +228,7 @@ export async function sendEmail(params: {
       const data = (await res.json()) as any;
       if (res.ok && (data?.messageId || data?.messageIds)) {
         console.log("[Email] Delivered successfully via Brevo HTTP API:", data.messageId);
-        return { delivered: true, configured: true };
+        return { delivered: true, configured: true, providerMessageId: data.messageId || data.messageIds?.[0] };
       } else {
         const errMsg = data?.message || JSON.stringify(data);
         console.error("[Email] Brevo API error:", errMsg);
@@ -297,8 +297,11 @@ export async function sendEmail(params: {
   }
 }
 
-export async function sendPasswordResetEmail(email: string, resetUrl: string): Promise<void> {
-  await sendEmail({
+export async function sendPasswordResetEmail(
+  email: string,
+  resetUrl: string
+): Promise<{ delivered: boolean; configured: boolean; error?: string }> {
+  return sendEmail({
     to: email,
     subject: "Reset your Renu's Collections password",
     text: `Reset your password using this link (valid for 1 hour): ${resetUrl}`,

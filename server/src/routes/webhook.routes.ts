@@ -7,6 +7,7 @@ import { clearCart } from "../services/cart.service.js";
 import { redeemCoupon } from "../services/coupon.service.js";
 import { allocateStudioReservationsForPaidOrder, getStudioReservationIds } from "../services/payment.service.js";
 import * as studioReservationService from "../services/studio-reservation.service.js";
+import { notifyPaymentReceived, notifyRefundProcessed } from "../services/order-notification.service.js";
 
 const router = Router();
 const orderRepo = new PostgresOrderRepository();
@@ -126,6 +127,10 @@ async function handlePaymentCaptured(payment: any) {
     }
   }
 
+  // Payment received email — deduped with the browser-verification path via
+  // email_notifications (atomic claim), so webhook retries can't double-send.
+  notifyPaymentReceived(order);
+
   console.log(`Payment captured for order ${order.orderNumber}`);
 }
 
@@ -187,6 +192,11 @@ async function handleRefundProcessed(refund: any) {
     note: `Refund processed: ₹${amount} (Refund ID: ${refundId})`,
     changedAt: new Date(),
   });
+
+  // Reflect the refunded state on the object used for the notification.
+  order.paymentStatus = "refunded";
+  order.status = "refunded";
+  notifyRefundProcessed(order);
 
   console.log(`Refund processed for order ${order.orderNumber}: ₹${amount}`);
 }

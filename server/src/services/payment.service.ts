@@ -30,6 +30,7 @@ import { validateDeliveryEligibility } from "./order.service.js";
 import { PostgresOrderRepository } from "../repositories/postgres-order.repository.js";
 import { PostgresDatabase } from "../db/postgres.js";
 import * as studioReservationService from "./studio-reservation.service.js";
+import { notifyPaymentReceived, notifyRefundProcessed } from "./order-notification.service.js";
 import { IDbPool, IOrderRecord } from "../types/database.types.js";
 
 // ---------------------------------------------------------------------------
@@ -262,6 +263,10 @@ export async function verifyRazorpayPayment(
   if (!updatedOrder) {
     return { success: true, order_id: order.id, message: "Payment already verified" };
   }
+
+  // Payment received email — deduped against the webhook path via
+  // email_notifications; fire-and-forget, never blocks verification.
+  notifyPaymentReceived(updatedOrder);
 
   return runFulfillment(updatedOrder, userId);
 }
@@ -608,6 +613,7 @@ export async function processRefund(orderId: string, amount?: number, reason?: s
       note: reason || "Refund processed (dev mode)",
       changedAt: new Date(),
     });
+    notifyRefundProcessed(order);
     return {
       success: true,
       refundId: `dev_refund_${order.orderNumber}`,
@@ -638,6 +644,8 @@ export async function processRefund(orderId: string, amount?: number, reason?: s
       note: `Refund processed: ₹${(refundAmount / 100).toFixed(2)} (Refund ID: ${refundId})`,
       changedAt: new Date(),
     });
+
+    notifyRefundProcessed(order);
 
     return { success: true, refundId, amount: refundAmount / 100 };
   } catch (error: any) {

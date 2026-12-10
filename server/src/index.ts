@@ -11,6 +11,7 @@ import { SupabaseStorageAdapter } from "./db/supabase-storage.js";
 import { ImageDeletionReconciler } from "./controllers/upload.controller.js";
 import { reconcilePendingOrderFulfillments } from "./services/payment.service.js";
 import { startReservationExpiryScheduler } from "./services/studio-reservation.service.js";
+import { startEmailNotificationScheduler } from "./services/order-notification.service.js";
 
 async function seedAdminUser() {
   try {
@@ -115,6 +116,14 @@ async function bootstrap() {
       console.log("[Startup] Studio reservation expiry scheduler started (5-minute interval).");
     } catch (e: any) {
       console.warn(`[Startup] Studio reservation expiry scheduler warning: ${e.message}`);
+    }
+
+    // 4. Failed order-email retry sweep: runs once at startup, then every 10 min
+    try {
+      startEmailNotificationScheduler();
+      console.log("[Startup] Email notification retry scheduler started (10-minute interval).");
+    } catch (e: any) {
+      console.warn(`[Startup] Email notification scheduler warning: ${e.message}`);
     }
   }
 
