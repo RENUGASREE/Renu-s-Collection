@@ -23,17 +23,37 @@ export function createApp() {
   );
   app.use(compression());
   app.use(cookieParser());
-  const allowedOrigins = env.corsOrigins.map((o) => o.replace(/\/+$/, ""));
+  // Explicit origin allowlist. The known production storefront is always
+  // permitted; env-configured origins are honored as well. Arbitrary
+  // *.onrender.com subdomains and wildcard "*" are NEVER allowed in
+  // production — credentials are enabled, so a permissive origin would let
+  // any Render-hosted site make authenticated cross-origin calls.
+  const KNOWN_PRODUCTION_ORIGIN = "https://renu-s-collection-6lui.onrender.com";
+  const LOCAL_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+  // "Deployed production" = NODE_ENV=production AND not explicitly staged/dev.
+  // Staging runs NODE_ENV=production with APP_ENV=staging, so APP_ENV is the
+  // reliable discriminator for localhost/wildcard handling.
+  const isDeployedProduction =
+    env.isProduction && env.appEnvironment !== "staging" && env.appEnvironment !== "development";
+  const allowLocalOrigins = !isDeployedProduction;
+  const allowedOrigins = env.corsOrigins
+    .map((o) => o.replace(/\/+$/, ""))
+    .filter((o) => {
+      // Never honor localhost or wildcard entries in deployed production.
+      if (isDeployedProduction && (LOCAL_ORIGIN_RE.test(o) || o === "*")) return false;
+      return true;
+    });
 
   app.use(
     cors({
       origin: (origin, callback) => {
+        // Non-browser clients (curl, server-to-server, same-origin nav) send no Origin.
         if (!origin) return callback(null, true);
         const normalized = origin.replace(/\/+$/, "");
         if (
           allowedOrigins.includes(normalized) ||
-          allowedOrigins.includes("*") ||
-          normalized.endsWith(".onrender.com")
+          normalized === KNOWN_PRODUCTION_ORIGIN ||
+          (allowLocalOrigins && LOCAL_ORIGIN_RE.test(normalized))
         ) {
           return callback(null, true);
         }

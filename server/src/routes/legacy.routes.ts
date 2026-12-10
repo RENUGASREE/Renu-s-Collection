@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from "express";
+import rateLimit from "express-rate-limit";
 import { PostgresCategoryRepository } from "../repositories/postgres-category.repository.js";
 import { PostgresProductRepository } from "../repositories/postgres-product.repository.js";
 import { PostgresUserRepository } from "../repositories/postgres-user.repository.js";
@@ -10,6 +11,51 @@ import { loginSchema, registerSchema } from "../validators/auth.validators.js";
 import { z } from "zod";
 
 const router = Router();
+
+// Auth endpoint limits for the legacy /api surface (mirrors /api/v1/auth).
+const legacyLimiter = (opts: {
+  windowMs: number;
+  max: number;
+  message: string;
+  keyGenerator?: (req: Request) => string;
+}) =>
+  rateLimit({
+    windowMs: opts.windowMs,
+    max: opts.max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    ...(opts.keyGenerator ? { keyGenerator: opts.keyGenerator } : {}),
+    handler: (_req: Request, res: Response) =>
+      res.status(429).json({ success: false, message: opts.message }),
+  });
+
+const legacyAccountKey = (req: Request) => {
+  const raw = req.body?.email ?? req.body?.username;
+  const id = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  return `${req.ip ?? "unknown"}:${id || "anonymous"}`;
+};
+
+const legacyLoginIpLimiter = legacyLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: "Too many login attempts. Please wait a few minutes and try again.",
+});
+const legacyLoginAccountLimiter = legacyLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyGenerator: legacyAccountKey,
+  message: "Too many login attempts for this account. Please try again later.",
+});
+const legacyRegisterLimiter = legacyLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: "Too many registration attempts. Please try again later.",
+});
+const legacyOtpLimiter = legacyLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: "Too many requests. Please try again later.",
+});
 
 let categoryRepo = new PostgresCategoryRepository();
 let productRepo = new PostgresProductRepository();
@@ -142,7 +188,7 @@ const legacyLoginSchema = loginSchema.extend({
   username: z.string().optional(),
 });
 
-router.post("/login", validateBody(legacyLoginSchema), async (req: Request, res: Response, next: NextFunction) => {
+router.post("/login", legacyLoginIpLimiter, legacyLoginAccountLimiter, validateBody(legacyLoginSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
     let email = req.body.email as string | undefined;
     if (!email && req.body.username) {
@@ -167,7 +213,7 @@ router.post("/login", validateBody(legacyLoginSchema), async (req: Request, res:
   }
 });
 
-router.post("/register", validateBody(registerSchema), async (req: Request, res: Response, next: NextFunction) => {
+router.post("/register", legacyRegisterLimiter, validateBody(registerSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await authService.registerUser(req.body);
     setRefreshCookie(res, result.refreshToken);
@@ -183,15 +229,15 @@ router.post("/register", validateBody(registerSchema), async (req: Request, res:
   }
 });
 
-router.post("/send-otp", (_req: Request, res: Response) => {
+router.post("/send-otp", legacyOtpLimiter, (_req: Request, res: Response) => {
   res.json({ message: "Use /api/v1/auth/forgot-password for password reset links." });
 });
 
-router.post("/verify-otp", (_req: Request, res: Response) => {
+router.post("/verify-otp", legacyOtpLimiter, (_req: Request, res: Response) => {
   res.status(400).json({ error: "OTP flow replaced. Use the link sent to your email." });
 });
 
-router.post("/reset-password", (_req: Request, res: Response) => {
+router.post("/reset-password", legacyOtpLimiter, (_req: Request, res: Response) => {
   res.status(400).json({ error: "Use /api/v1/auth/reset-password with your reset token." });
 });
 

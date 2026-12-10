@@ -93,6 +93,11 @@ export function errorHandler(
     return;
   }
 
+  if (err.message.startsWith("Origin ") && err.message.endsWith("not allowed by CORS")) {
+    res.status(403).json({ success: false, message: "Origin not allowed" });
+    return;
+  }
+
   console.error(err);
   res.status(500).json({
     success: false,
