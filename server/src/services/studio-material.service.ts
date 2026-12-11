@@ -199,6 +199,7 @@ export interface IStudioVariantPickerMaterial {
     imageUrl: string | null;
     isActive: boolean;
     linkToCustomization: boolean;
+    lowStockThreshold: number | null;
     variantAttributes: Record<string, any>;
   }>;
 }
@@ -211,7 +212,8 @@ export interface IStudioVariantPickerMaterial {
  */
 export async function listAdminMaterialVariantPicker(
   typeCode?: string,
-  client?: IDbClient
+  client?: IDbClient,
+  opts?: { allVariants?: boolean }
 ): Promise<IStudioVariantPickerMaterial[]> {
   let materialTypeId: string | undefined;
   if (typeCode && typeCode.trim()) {
@@ -221,7 +223,7 @@ export async function listAdminMaterialVariantPicker(
   }
 
   const materials = await getMaterialsRepo().findAllMaterials(
-    { materialTypeId, activeOnly: true },
+    { materialTypeId, activeOnly: opts?.allVariants ? undefined : true },
     client
   );
   if (materials.length === 0) return [];
@@ -229,7 +231,7 @@ export async function listAdminMaterialVariantPicker(
   const materialsRepo = getMaterialsRepo();
   const variantsMap = await materialsRepo.findVariantsByMaterialIds(
     materials.map((m) => m.id),
-    true,
+    opts?.allVariants ? false : true,
     client
   );
   const variantsByMaterial = materials.map((m) => variantsMap.get(m.id) ?? []);
@@ -318,7 +320,7 @@ export async function listAdminMaterialVariantPicker(
     imageUrl: materialImages.get(m.id) ?? null,
     baseSellingRate: m.baseSellingRate,
     variants: variantsByMaterial[i]
-      .filter((v) => v.isActive && v.linkToCustomization !== false)
+      .filter((v) => opts?.allVariants || (v.isActive && v.linkToCustomization !== false))
       .map((v) => ({
         id: v.id,
         sku: v.variantSku,
@@ -332,6 +334,7 @@ export async function listAdminMaterialVariantPicker(
         imageUrl: variantImages.get(v.id) ?? materialImages.get(m.id) ?? null,
         isActive: v.isActive,
         linkToCustomization: v.linkToCustomization !== false,
+        lowStockThreshold: v.lowStockThreshold ?? null,
         variantAttributes: v.variantAttributes ?? {},
       })),
   }));

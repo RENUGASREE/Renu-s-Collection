@@ -88,7 +88,6 @@ export default function AdminStudioInventory() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [stockFilter, setStockFilter] = useState<"all" | "low" | "out">("all");
-  const [stockData, setStockData] = useState<Record<string, { inventory: any; available: number }>>({});
 
   const [selected, setSelected] = useState<{ material: StudioMaterial; variant: StudioVariantRecord } | null>(null);
   const [stock, setStock] = useState<{ inventory: any; available: number } | null>(null);
@@ -102,10 +101,10 @@ export default function AdminStudioInventory() {
   useEffect(() => {
     (async () => {
       try {
-        // Use includeVariants=true to get materials with variants in one bulk
-        // call — much faster than N+1 getMaterial requests.
+        // Use includeVariants=true&allVariants=true to get all materials with
+        // all variants (including inactive) and their stock in one bulk call.
         const [m, l] = await Promise.all([
-          adminStudioApi.listMaterials({ includeVariants: true }),
+          adminStudioApi.listMaterials({ includeVariants: true, allVariants: true }),
           adminStudioApi.getLookups(),
         ]);
         setMaterials(Array.isArray(m) ? m : []);
@@ -147,40 +146,32 @@ export default function AdminStudioInventory() {
     }
     if (stockFilter === "low") {
       rows = rows.filter((r) => {
-        const stock = stockData[r.variant.id];
         const threshold = r.variant.lowStockThreshold;
-        // Only include if stock data has loaded and meets the criteria
-        return stock !== undefined && threshold != null && stock.available <= threshold;
+        const stock = (r.variant as any).stock ?? 0;
+        return threshold != null && stock <= threshold;
       });
     }
     if (stockFilter === "out") {
       rows = rows.filter((r) => {
-        const stock = stockData[r.variant.id];
-        // Only include if stock data has loaded and is 0
-        return stock !== undefined && stock.available === 0;
+        const stock = (r.variant as any).stock ?? 0;
+        return stock === 0;
       });
     }
     return rows;
-  }, [variantRows, search, stockFilter, stockData]);
+  }, [variantRows, search, stockFilter]);
 
   const lowStockCount = useMemo(
     () =>
       variantRows.filter((r) => {
-        const stock = stockData[r.variant.id];
         const threshold = r.variant.lowStockThreshold;
-        // Only count if stock data has actually loaded for this variant
-        return stock !== undefined && threshold != null && stock.available <= threshold;
+        const stock = (r.variant as any).stock ?? 0;
+        return threshold != null && stock <= threshold;
       }).length,
-    [variantRows, stockData]
+    [variantRows]
   );
   const outOfStockCount = useMemo(
-    () =>
-      variantRows.filter((r) => {
-        const stock = stockData[r.variant.id];
-        // Only count if stock data has actually loaded and is 0
-        return stock !== undefined && stock.available === 0;
-      }).length,
-    [variantRows, stockData]
+    () => variantRows.filter((r) => ((r.variant as any).stock ?? 0) === 0).length,
+    [variantRows]
   );
 
   const loadStock = async (material: StudioMaterial, variant: StudioVariantRecord) => {
@@ -190,53 +181,12 @@ export default function AdminStudioInventory() {
     try {
       const data = await adminStudioApi.getInventory(variant.id, material.baseUnitId);
       setStock(data);
-      setStockData((prev) => ({ ...prev, [variant.id]: data }));
     } catch (err: any) {
       toast({ title: "Failed to load stock", description: formatApiErrorMessage(err), variant: "destructive" });
     } finally {
       setStockLoading(false);
     }
   };
-
-  // Load all variant stock in parallel on mount so filters work immediately
-  useEffect(() => {
-    if (materials.length === 0) return;
-    let cancelled = false;
-    (async () => {
-      const ids = new Set<string>();
-      for (const m of materials) {
-        for (const v of m.variants ?? []) {
-          ids.add(v.id);
-        }
-      }
-      const unitIdsByVariant = new Map<string, string>();
-      for (const m of materials) {
-        for (const v of m.variants ?? []) {
-          unitIdsByVariant.set(v.id, m.baseUnitId);
-        }
-      }
-      // Fire all requests in parallel, update state as each completes
-      for (const vid of ids) {
-        const unitId = unitIdsByVariant.get(vid);
-        if (!unitId) continue;
-        adminStudioApi
-          .getInventory(vid, unitId)
-          .then((data) => {
-            if (!cancelled) {
-              setStockData((prev) => ({ ...prev, [vid]: data }));
-            }
-          })
-          .catch(() => {
-            // non-fatal — missing stock record is treated as 0 available
-            if (!cancelled) {
-              setStockData((prev) => ({ ...prev, [vid]: { inventory: null, available: 0 } }));
-            }
-          });
-      }
-    })();
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [materials]);
 
   const openAdjust = (mode: "restock" | "adjust") => {
     setAdjustMode(mode);
