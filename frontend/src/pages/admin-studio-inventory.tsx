@@ -150,13 +150,15 @@ export default function AdminStudioInventory() {
       rows = rows.filter((r) => {
         const stock = stockData[r.variant.id];
         const threshold = r.variant.lowStockThreshold;
-        return stock && threshold != null && stock.available <= threshold;
+        // Only include if stock data has loaded and meets the criteria
+        return stock !== undefined && threshold != null && stock.available <= threshold;
       });
     }
     if (stockFilter === "out") {
       rows = rows.filter((r) => {
         const stock = stockData[r.variant.id];
-        return stock && stock.available === 0;
+        // Only include if stock data has loaded and is 0
+        return stock !== undefined && stock.available === 0;
       });
     }
     return rows;
@@ -167,12 +169,18 @@ export default function AdminStudioInventory() {
       variantRows.filter((r) => {
         const stock = stockData[r.variant.id];
         const threshold = r.variant.lowStockThreshold;
-        return stock && threshold != null && stock.available <= threshold;
+        // Only count if stock data has actually loaded for this variant
+        return stock !== undefined && threshold != null && stock.available <= threshold;
       }).length,
     [variantRows, stockData]
   );
   const outOfStockCount = useMemo(
-    () => variantRows.filter((r) => (stockData[r.variant.id]?.available ?? 0) === 0).length,
+    () =>
+      variantRows.filter((r) => {
+        const stock = stockData[r.variant.id];
+        // Only count if stock data has actually loaded and is 0
+        return stock !== undefined && stock.available === 0;
+      }).length,
     [variantRows, stockData]
   );
 
