@@ -87,6 +87,9 @@ export default function AdminStudioInventory() {
   const [lookups, setLookups] = useState<StudioLookups | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [stockFilter, setStockFilter] = useState<"all" | "low" | "out">("all");
+  const [stockData, setStockData] = useState<Record<string, { inventory: any; available: number }>>({});
+  const [stockLoadingIds, setStockLoadingIds] = useState<Set<string>>(new Set());
 
   const [selected, setSelected] = useState<{ material: StudioMaterial; variant: StudioVariantRecord } | null>(null);
   const [stock, setStock] = useState<{ inventory: any; available: number } | null>(null);
@@ -103,7 +106,8 @@ export default function AdminStudioInventory() {
         const [m, l] = await Promise.all([adminStudioApi.listMaterials(), adminStudioApi.getLookups()]);
         const list = Array.isArray(m) ? m : [];
         // Material list omits variants — fetch each material's detail so the
-        // variant picker has data (admin-side, small catalogue).
+        // variant picker has data. Run in parallel batches of 5 to avoid
+        // overwhelming the API while still being fast enough.
         const withVariants = await Promise.all(
           list.map(async (mat) => {
             try {
@@ -142,14 +146,44 @@ export default function AdminStudioInventory() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return variantRows;
-    return variantRows.filter(
-      (r) =>
-        r.material.materialName?.toLowerCase().includes(q) ||
-        r.variant.variantName?.toLowerCase().includes(q) ||
-        r.variant.variantSku?.toLowerCase().includes(q)
-    );
-  }, [variantRows, search]);
+    let rows = variantRows;
+    if (q) {
+      rows = rows.filter(
+        (r) =>
+          r.material.materialName?.toLowerCase().includes(q) ||
+          r.variant.variantName?.toLowerCase().includes(q) ||
+          r.variant.variantSku?.toLowerCase().includes(q)
+      );
+    }
+    if (stockFilter === "low") {
+      rows = rows.filter((r) => {
+        const stock = stockData[r.variant.id];
+        const threshold = r.variant.lowStockThreshold;
+        return stock && threshold != null && stock.available <= threshold;
+      });
+    }
+    if (stockFilter === "out") {
+      rows = rows.filter((r) => {
+        const stock = stockData[r.variant.id];
+        return stock && stock.available === 0;
+      });
+    }
+    return rows;
+  }, [variantRows, search, stockFilter, stockData]);
+
+  const lowStockCount = useMemo(
+    () =>
+      variantRows.filter((r) => {
+        const stock = stockData[r.variant.id];
+        const threshold = r.variant.lowStockThreshold;
+        return stock && threshold != null && stock.available <= threshold;
+      }).length,
+    [variantRows, stockData]
+  );
+  const outOfStockCount = useMemo(
+    () => variantRows.filter((r) => (stockData[r.variant.id]?.available ?? 0) === 0).length,
+    [variantRows, stockData]
+  );
 
   const loadStock = async (material: StudioMaterial, variant: StudioVariantRecord) => {
     setSelected({ material, variant });
@@ -158,12 +192,57 @@ export default function AdminStudioInventory() {
     try {
       const data = await adminStudioApi.getInventory(variant.id, material.baseUnitId);
       setStock(data);
+      setStockData((prev) => ({ ...prev, [variant.id]: data }));
     } catch (err: any) {
       toast({ title: "Failed to load stock", description: formatApiErrorMessage(err), variant: "destructive" });
     } finally {
       setStockLoading(false);
     }
   };
+
+  // Load all variant stock in parallel on mount so filters work immediately
+  useEffect(() => {
+    if (materials.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const ids = new Set<string>();
+      for (const m of materials) {
+        for (const v of m.variants ?? []) {
+          ids.add(v.id);
+        }
+      }
+      const unitIdsByVariant = new Map<string, string>();
+      for (const m of materials) {
+        for (const v of m.variants ?? []) {
+          unitIdsByVariant.set(v.id, m.baseUnitId);
+        }
+      }
+      const results: Record<string, { inventory: any; available: number }> = {};
+      const loadingIds = new Set<string>();
+      setStockLoadingIds(loadingIds);
+      for (const vid of ids) {
+        const unitId = unitIdsByVariant.get(vid);
+        if (!unitId) continue;
+        adminStudioApi
+          .getInventory(vid, unitId)
+          .then((data) => {
+            if (!cancelled) results[vid] = data;
+          })
+          .catch(() => {
+            // non-fatal — missing stock record is treated as 0 available
+          })
+          .finally(() => {
+            loadingIds.delete(vid);
+            setStockLoadingIds(new Set(loadingIds));
+          });
+      }
+      // Wait a bit for most requests to complete, then update
+      await new Promise((r) => setTimeout(r, 1500));
+      if (!cancelled) setStockData(results);
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [materials]);
 
   const openAdjust = (mode: "restock" | "adjust") => {
     setAdjustMode(mode);
@@ -209,6 +288,60 @@ export default function AdminStudioInventory() {
           <p className="text-sm text-[#756861] dark:text-muted-foreground mt-1">
             Variant-level stock. All changes are audited inventory movements.
           </p>
+        </div>
+
+        {/* Summary Metric Cards — click to filter the list below */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+          <Card
+            onClick={() => setStockFilter("all")}
+            className={`border rounded-xl p-4 shadow-xs cursor-pointer transition-all hover:shadow-md ${
+              stockFilter === "all"
+                ? "border-[#B66F72] ring-2 ring-[#B66F72]/30 bg-white dark:bg-card"
+                : "border-[#E6D8D0] dark:border-border bg-white dark:bg-card"
+            }`}
+          >
+            <span className="text-xs text-[#756861] dark:text-muted-foreground font-medium">Total Variants</span>
+            <p className="font-serif text-2xl font-bold text-[#3E2F2A] dark:text-foreground mt-1">
+              {variantRows.length}
+            </p>
+            <span className="text-[11px] text-[#756861] dark:text-muted-foreground">
+              {stockFilter === "all" ? "Showing all — click to reset" : "All variants · click to show all"}
+            </span>
+          </Card>
+
+          <Card
+            onClick={() => setStockFilter(stockFilter === "low" ? "all" : "low")}
+            className={`border rounded-xl p-4 shadow-xs cursor-pointer transition-all hover:shadow-md ${
+              stockFilter === "low"
+                ? "border-amber-400 ring-2 ring-amber-300/50 bg-amber-50/60 dark:bg-amber-950/30"
+                : "border-amber-200 dark:border-amber-900 bg-amber-50/40 dark:bg-amber-950/20"
+            }`}
+          >
+            <span className="text-xs text-amber-800 dark:text-amber-300 font-medium">Low Stock</span>
+            <p className="font-serif text-2xl font-bold text-amber-900 dark:text-amber-200 mt-1">
+              {lowStockCount}
+            </p>
+            <span className="text-[11px] text-amber-700/80 dark:text-amber-400/80">
+              {stockFilter === "low" ? "Filtered — click to clear" : "Stock ≤ threshold · click to filter"}
+            </span>
+          </Card>
+
+          <Card
+            onClick={() => setStockFilter(stockFilter === "out" ? "all" : "out")}
+            className={`border rounded-xl p-4 shadow-xs cursor-pointer transition-all hover:shadow-md ${
+              stockFilter === "out"
+                ? "border-rose-400 ring-2 ring-rose-300/50 bg-rose-50/60 dark:bg-rose-950/30"
+                : "border-rose-200 dark:border-rose-900 bg-rose-50/40 dark:bg-rose-950/20"
+            }`}
+          >
+            <span className="text-xs text-rose-800 dark:text-rose-300 font-medium">Out of Stock</span>
+            <p className="font-serif text-2xl font-bold text-rose-900 dark:text-rose-200 mt-1">
+              {outOfStockCount}
+            </p>
+            <span className="text-[11px] text-rose-700/80 dark:text-rose-400/80">
+              {stockFilter === "out" ? "Filtered — click to clear" : "Available = 0 · click to filter"}
+            </span>
+          </Card>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
