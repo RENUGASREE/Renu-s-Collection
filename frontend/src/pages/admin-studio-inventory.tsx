@@ -103,22 +103,13 @@ export default function AdminStudioInventory() {
   useEffect(() => {
     (async () => {
       try {
-        const [m, l] = await Promise.all([adminStudioApi.listMaterials(), adminStudioApi.getLookups()]);
-        const list = Array.isArray(m) ? m : [];
-        // Material list omits variants — fetch each material's detail so the
-        // variant picker has data. Run in parallel batches of 5 to avoid
-        // overwhelming the API while still being fast enough.
-        const withVariants = await Promise.all(
-          list.map(async (mat) => {
-            try {
-              const detail = await adminStudioApi.getMaterial(mat.id);
-              return { ...mat, variants: detail.variants ?? [] } as StudioMaterial;
-            } catch {
-              return { ...mat, variants: [] } as StudioMaterial;
-            }
-          })
-        );
-        setMaterials(withVariants);
+        // Use includeVariants=true to get materials with variants in one bulk
+        // call — much faster than N+1 getMaterial requests.
+        const [m, l] = await Promise.all([
+          adminStudioApi.listMaterials({ includeVariants: true }),
+          adminStudioApi.getLookups(),
+        ]);
+        setMaterials(Array.isArray(m) ? m : []);
         setLookups(l);
       } catch (err: any) {
         toast({ title: "Failed to load", description: formatApiErrorMessage(err), variant: "destructive" });

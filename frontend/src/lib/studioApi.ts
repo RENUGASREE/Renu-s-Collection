@@ -377,11 +377,12 @@ export const adminStudioApi = {
   deleteComponentRole: (id: string) => del(`${ADMIN}/config/component-roles/${id}`),
 
   // Materials & variants
-  listMaterials: (filters?: { materialTypeId?: string; baseUnitId?: string; activeOnly?: boolean }) => {
+  listMaterials: (filters?: { materialTypeId?: string; baseUnitId?: string; activeOnly?: boolean; includeVariants?: boolean }) => {
     const q = new URLSearchParams();
     if (filters?.materialTypeId) q.set("materialTypeId", filters.materialTypeId);
     if (filters?.baseUnitId) q.set("baseUnitId", filters.baseUnitId);
     if (filters?.activeOnly !== undefined) q.set("activeOnly", String(filters.activeOnly));
+    if (filters?.includeVariants) q.set("includeVariants", "true");
     const qs = q.toString();
     return get<StudioMaterial[]>(`${ADMIN}/materials${qs ? `?${qs}` : ""}`);
   },
