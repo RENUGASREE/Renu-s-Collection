@@ -183,6 +183,7 @@ export interface IStudioVariantPickerMaterial {
   name: string;
   materialName: string;
   materialCode: string;
+  baseUnitId: string;
   imageUrl: string | null;
   baseSellingRate: number;
   variants: Array<{
@@ -313,6 +314,7 @@ export async function listAdminMaterialVariantPicker(
     name: m.materialName,
     materialName: m.materialName,
     materialCode: m.materialCode,
+    baseUnitId: m.baseUnitId,
     imageUrl: materialImages.get(m.id) ?? null,
     baseSellingRate: m.baseSellingRate,
     variants: variantsByMaterial[i]
