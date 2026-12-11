@@ -89,7 +89,6 @@ export default function AdminStudioInventory() {
   const [search, setSearch] = useState("");
   const [stockFilter, setStockFilter] = useState<"all" | "low" | "out">("all");
   const [stockData, setStockData] = useState<Record<string, { inventory: any; available: number }>>({});
-  const [stockLoadingIds, setStockLoadingIds] = useState<Set<string>>(new Set());
 
   const [selected, setSelected] = useState<{ material: StudioMaterial; variant: StudioVariantRecord } | null>(null);
   const [stock, setStock] = useState<{ inventory: any; available: number } | null>(null);
@@ -216,28 +215,24 @@ export default function AdminStudioInventory() {
           unitIdsByVariant.set(v.id, m.baseUnitId);
         }
       }
-      const results: Record<string, { inventory: any; available: number }> = {};
-      const loadingIds = new Set<string>();
-      setStockLoadingIds(loadingIds);
+      // Fire all requests in parallel, update state as each completes
       for (const vid of ids) {
         const unitId = unitIdsByVariant.get(vid);
         if (!unitId) continue;
         adminStudioApi
           .getInventory(vid, unitId)
           .then((data) => {
-            if (!cancelled) results[vid] = data;
+            if (!cancelled) {
+              setStockData((prev) => ({ ...prev, [vid]: data }));
+            }
           })
           .catch(() => {
             // non-fatal — missing stock record is treated as 0 available
-          })
-          .finally(() => {
-            loadingIds.delete(vid);
-            setStockLoadingIds(new Set(loadingIds));
+            if (!cancelled) {
+              setStockData((prev) => ({ ...prev, [vid]: { inventory: null, available: 0 } }));
+            }
           });
       }
-      // Wait a bit for most requests to complete, then update
-      await new Promise((r) => setTimeout(r, 1500));
-      if (!cancelled) setStockData(results);
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
