@@ -570,6 +570,7 @@ export async function createOrderFromCart(
   const customizationDemands: Array<{
     orderItemIndex: number;
     lines: productCustomizationInventory.ICustomizationDemandLine[];
+    unmapped: productCustomizationInventory.IUnmappedSelection[];
   }> = [];
   for (let idx = 0; idx < orderItems.length; idx++) {
     const oi = orderItems[idx];
@@ -579,14 +580,23 @@ export async function createOrderFromCart(
       oi.customization,
       oi.quantity
     );
-    if (demand.lines.length > 0) {
-      customizationDemands.push({ orderItemIndex: idx, lines: demand.lines });
+    if (demand.lines.length > 0 || demand.unmapped.length > 0) {
+      customizationDemands.push({
+        orderItemIndex: idx,
+        lines: demand.lines,
+        unmapped: demand.unmapped,
+      });
     }
   }
   if (customizationDemands.length > 0) {
-    productCustomizationInventory.assertDemandAvailable(
-      productCustomizationInventory.mergeDemandLines(customizationDemands.map((d) => d.lines))
+    const mergedLines = productCustomizationInventory.mergeDemandLines(
+      customizationDemands.map((d) => d.lines)
     );
+    productCustomizationInventory.assertDemandPurchasable(
+      mergedLines,
+      customizationDemands.flatMap((d) => d.unmapped)
+    );
+    productCustomizationInventory.assertDemandAvailable(mergedLines);
   }
 
   const { discount, coupon } = await validateCoupon(input.couponCode, subtotal);
@@ -758,6 +768,14 @@ export async function createOrderFromCart(
         // Product customization variant reservations — same transaction as
         // the order so a stock failure rolls everything back atomically.
         if (customizationDemands.length > 0) {
+          // Re-assert inside the transaction: unmapped/inactive selections
+          // must never reach reservation lines untracked.
+          productCustomizationInventory.assertDemandPurchasable(
+            productCustomizationInventory.mergeDemandLines(
+              customizationDemands.map((d) => d.lines)
+            ),
+            customizationDemands.flatMap((d) => d.unmapped)
+          );
           const lines = customizationDemands.flatMap((d) => {
             const created = createdItems[d.orderItemIndex];
             return d.lines.map((l) => ({
@@ -895,6 +913,12 @@ export async function createOrderFromCart(
       // deleted (same rollback pattern as the COD stock path below).
       if (customizationDemands.length > 0) {
         try {
+          productCustomizationInventory.assertDemandPurchasable(
+            productCustomizationInventory.mergeDemandLines(
+              customizationDemands.map((d) => d.lines)
+            ),
+            customizationDemands.flatMap((d) => d.unmapped)
+          );
           const lines = customizationDemands.flatMap((d) => {
             const created = createdItems[d.orderItemIndex];
             return d.lines.map((l) => ({

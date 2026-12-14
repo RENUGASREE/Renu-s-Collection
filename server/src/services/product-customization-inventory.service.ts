@@ -94,6 +94,8 @@ export interface ICustomizationDemandLine {
   available: number;
   onHand: number;
   reserved: number;
+  /** False when the variant is inactive or delinked from customization. */
+  purchasable: boolean;
 }
 
 export interface IUnmappedSelection {
@@ -289,6 +291,7 @@ export async function computeCustomizationDemand(
       available: info.available,
       onHand: info.onHand,
       reserved: info.reserved,
+      purchasable: info.isActive && info.linkToCustomization,
     });
   }
 
@@ -331,6 +334,32 @@ export function assertDemandAvailable(lines: ICustomizationDemandLine[]): void {
   throw new AppError(`Insufficient customization stock: ${detail}`, 409);
 }
 
+/**
+ * Hard block for selections that cannot be fulfilled through tracked
+ * inventory: SKUs that resolve to no studio variant at all (unmapped) and
+ * variants that are inactive or delinked from customization. Non-inventory
+ * options (colours, sizes, text) never appear here by design.
+ */
+export function assertDemandPurchasable(
+  lines: ICustomizationDemandLine[],
+  unmapped: IUnmappedSelection[]
+): void {
+  const blocked: string[] = [];
+  for (const u of unmapped) {
+    blocked.push(`${u.value} (variant no longer exists)`);
+  }
+  for (const l of lines) {
+    if (l.purchasable === false) {
+      blocked.push(`${l.label} (variant unavailable)`);
+    }
+  }
+  if (blocked.length === 0) return;
+  throw new AppError(
+    `Customization option is not available for purchase: ${[...new Set(blocked)].join("; ")}`,
+    409
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Read-path enrichment (product page + cart warnings)
 // ---------------------------------------------------------------------------
@@ -363,6 +392,10 @@ export async function enrichFieldsWithStock(
       if (!info) {
         o.stockTracked = false;
         o.unmapped = true;
+        // Unmapped physical options are not purchasable — cart/order
+        // validation also hard-blocks them server-side.
+        o.inStock = false;
+        o.stock = 0;
         unmappedOptions.push({ fieldKey: f.key, value: o.value, variantSku: sku });
         continue;
       }
@@ -403,16 +436,26 @@ export async function getCartStockWarnings(
         client
       );
       for (const line of demand.lines) {
-        if (line.quantity > line.available) {
+        if (line.quantity > line.available || line.purchasable === false) {
           warnings.push({
             itemId: String(item.id ?? ""),
             itemName: item.name ?? "Item",
             variantSku: line.sku,
             label: line.label,
             requested: line.quantity,
-            available: line.available,
+            available: line.purchasable === false ? 0 : line.available,
           });
         }
+      }
+      for (const u of demand.unmapped) {
+        warnings.push({
+          itemId: String(item.id ?? ""),
+          itemName: item.name ?? "Item",
+          variantSku: u.value,
+          label: `${u.value} (variant no longer exists)`,
+          requested: 1,
+          available: 0,
+        });
       }
     } catch {
       // Stock warnings are advisory — never break cart reads.
@@ -429,6 +472,7 @@ export async function assertCartItemStock(
   client?: IDbClient
 ): Promise<void> {
   const demand = await computeCustomizationDemand(productId, customization, quantity, client);
+  assertDemandPurchasable(demand.lines, demand.unmapped);
   assertDemandAvailable(demand.lines);
 }
 
