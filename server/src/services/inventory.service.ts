@@ -95,9 +95,15 @@ export function setInventoryDatabasePool(pool: IDbPool): void {
   activeProductRepo = new PostgresProductRepository(pool);
 }
 
-// Helper to determine if an object is a transaction client or a pool
+// Helper to determine if an object is a transaction client or a pool.
+// A checked-out pg PoolClient inherits Client.connect() AND exposes
+// release(), so "no connect()" alone misclassifies it as a pool and a
+// nested withTransaction() then crashes with "Client has already been
+// connected". release() is the reliable client marker.
 function isDbClient(target: any): target is IDbClient {
-  return target && typeof target.query === "function" && typeof target.connect !== "function";
+  if (!target || typeof target.query !== "function") return false;
+  if (typeof (target as any).release === "function") return true;
+  return typeof (target as any).connect !== "function";
 }
 
 // ---------------------------------------------------------------------------

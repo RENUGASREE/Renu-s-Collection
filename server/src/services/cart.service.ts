@@ -28,6 +28,7 @@ import { AppError } from "../middleware/errorHandler.js";
 import { isValidEntityId } from "../utils/helpers.js";
 import { customizationService } from "./customization.service.js";
 import * as studioPricingService from "./studio-pricing.service.js";
+import * as productCustomizationInventory from "./product-customization-inventory.service.js";
 import type { IStudioV2DesignPayload } from "../types/studio-v2.types.js";
 
 export interface ICartWithCompatibility extends ICartRecord {
@@ -145,6 +146,14 @@ export function setCartDatabasePool(pool: IDbPool): void {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+// pg PoolClients expose release() and inherit connect(), so release() is the
+// reliable transaction-client marker (same fix as inventory.service.ts).
+function isTransactionClient(target: any): target is IDbClient {
+  if (!target || typeof target.query !== "function") return false;
+  if (typeof (target as any).release === "function") return true;
+  return typeof (target as any).connect !== "function";
+}
 
 function attachCompatibility(cart: ICartRecord, repo: PostgresCartRepository, client?: IDbClient): ICartWithCompatibility {
   const enhanced = { ...cart } as ICartWithCompatibility;
@@ -406,15 +415,59 @@ export async function addCartItem(
         throw new AppError(`Only ${product.stock} items available in stock`, 400);
       }
 
+      // Merging identical customized units: tile the per-unit configurations
+      // so unitConfigurations.length always equals the merged quantity —
+      // otherwise checkout rejects the line for a count mismatch.
+      let mergedCustomization = existing.customization;
+      const existingUnits = existing.customization?.unitConfigurations;
+      if (Array.isArray(existingUnits) && existingUnits.length > 0 && existingUnits.length !== newTotalQty) {
+        const tiled = Array.from({ length: newTotalQty }, (_, idx) => {
+          const src = existingUnits[idx % existingUnits.length];
+          return {
+            ...JSON.parse(JSON.stringify(src)),
+            unitIndex: idx + 1,
+            label: `Bracelet ${idx + 1}`,
+            unitId: `unit-${idx + 1}`,
+          };
+        });
+        mergedCustomization = {
+          ...existing.customization,
+          unitConfigurations: tiled,
+          selections: existing.customization?.selections ?? tiled[0]?.selections ?? {},
+        };
+      }
+
+      // Stock-check the merged quantity (identical units repeat per unit).
+      if (mergedCustomization) {
+        await productCustomizationInventory.assertCartItemStock(
+          product.id,
+          mergedCustomization,
+          newTotalQty,
+          client
+        );
+      }
+
       await getCartRepo().updateItem(
         existing.id,
         {
           quantity: newTotalQty,
           unitPrice,
+          customization: mergedCustomization,
         },
         client
       );
     } else {
+      // Authoritative server-side stock check for inventory-backed variants
+      // (charms etc.) — aggregated across every unit of this cart line.
+      if (customizationData) {
+        await productCustomizationInventory.assertCartItemStock(
+          product.id,
+          customizationData,
+          requestedQty,
+          client
+        );
+      }
+
       await getCartRepo().addItem(
         {
           cartId: cart.id,
@@ -436,7 +489,7 @@ export async function addCartItem(
   };
 
   // If a client was directly provided, run within that client; otherwise run in transaction
-  if (clientOrPool && typeof (clientOrPool as any).query === "function" && typeof (clientOrPool as any).connect !== "function") {
+  if (isTransactionClient(clientOrPool)) {
     return executeAdd(clientOrPool as IDbClient);
   }
 
@@ -540,13 +593,24 @@ export async function updateCartItemQuantity(
         updatedCustomization.priceModifier = Math.round((totalMod / quantity) * 100) / 100;
       }
 
+      // Revalidate customization variant stock when quantity grows or the
+      // configuration itself changed (shrinking can never exceed stock).
+      if (item.productId && updatedCustomization && (quantity > item.quantity || customizationOverride)) {
+        await productCustomizationInventory.assertCartItemStock(
+          item.productId,
+          updatedCustomization,
+          quantity,
+          client
+        );
+      }
+
       await getCartRepo().updateItem(itemId, { quantity, customization: updatedCustomization }, client);
     }
 
     return getCartItems(userId, client);
   };
 
-  if (clientOrPool && typeof (clientOrPool as any).query === "function" && typeof (clientOrPool as any).connect !== "function") {
+  if (isTransactionClient(clientOrPool)) {
     return executeUpdate(clientOrPool as IDbClient);
   }
 
@@ -781,7 +845,7 @@ export async function mergeGuestCart(
     return getCartItems(userId, client);
   };
 
-  if (clientOrPool && typeof (clientOrPool as any).query === "function" && typeof (clientOrPool as any).connect !== "function") {
+  if (isTransactionClient(clientOrPool)) {
     return executeMerge(clientOrPool as IDbClient);
   }
 

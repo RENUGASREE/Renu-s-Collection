@@ -115,7 +115,7 @@ interface IMovementWrite {
   notes: string | null;
 }
 
-async function writeMovement(
+export async function writeMovement(
   operationId: string,
   sequenceNumber: number,
   write: IMovementWrite,

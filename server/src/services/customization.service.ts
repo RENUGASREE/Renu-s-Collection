@@ -191,11 +191,22 @@ export async function getProductCustomization(productId: string, client?: IDbCli
     })) || [],
   }));
 
+  // Attach live studio-variant stock to inventory-backed options (options
+  // linked via variantSku). Out-of-stock/inactive variants are flagged so the
+  // storefront can disable them; unmapped SKUs are reported, not hidden.
+  const sortedFields = enrichedFields.sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0));
+  try {
+    const { enrichFieldsWithStock } = await import("./product-customization-inventory.service.js");
+    await enrichFieldsWithStock(sortedFields, client);
+  } catch (err) {
+    console.warn("[customization] stock enrichment failed:", (err as any)?.message);
+  }
+
   return {
     productId: product.id,
     productName: product.name,
     basePrice: product.salePrice ?? product.price ?? product.basePrice,
-    fields: enrichedFields.sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)),
+    fields: sortedFields,
     previewLayers,
     isCustomizable: product.isCustomizable,
   };

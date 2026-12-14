@@ -57,6 +57,7 @@ import {
 } from "../validators/studio.validators.js";
 import * as materialService from "../services/studio-material.service.js";
 import * as inventoryService from "../services/studio-inventory.service.js";
+import * as productCustomizationInventory from "../services/product-customization-inventory.service.js";
 import * as constructionService from "../services/studio-construction.service.js";
 import * as baseDesignService from "../services/studio-base-design.service.js";
 import * as pricingService from "../services/studio-pricing.service.js";
@@ -306,6 +307,28 @@ router.get("/inventory/movements", async (req: Request, res: Response, next: Nex
       limit: typeof req.query.limit === "string" ? Number(req.query.limit) : undefined,
     });
     res.json({ success: true, data: movements });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Which customized product orders are holding/consuming a given variant.
+// NOTE: must be registered BEFORE /inventory/:variantId/:unitId or the
+// param route swallows "variant-usage" as a variantId.
+router.get("/inventory/variant-usage/:variantId", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const usage = await productCustomizationInventory.listVariantUsage(req.params.variantId);
+    res.json({ success: true, data: usage });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Options linked to studio variants that cannot be stock-tracked.
+router.get("/inventory/mapping-report", async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const report = await productCustomizationInventory.getStockMappingReport();
+    res.json({ success: true, data: report });
   } catch (error) {
     next(error);
   }

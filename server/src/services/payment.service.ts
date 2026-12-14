@@ -30,6 +30,7 @@ import { validateDeliveryEligibility } from "./order.service.js";
 import { PostgresOrderRepository } from "../repositories/postgres-order.repository.js";
 import { PostgresDatabase } from "../db/postgres.js";
 import * as studioReservationService from "./studio-reservation.service.js";
+import * as productCustomizationInventory from "./product-customization-inventory.service.js";
 import { notifyPaymentReceived, notifyRefundProcessed } from "./order-notification.service.js";
 import { IDbPool, IOrderRecord } from "../types/database.types.js";
 
@@ -375,6 +376,22 @@ export async function runFulfillment(
     const studioAllocations = await allocateStudioReservationsForPaidOrder(order);
     for (const a of studioAllocations.filter((r) => !r.allocated)) {
       const msg = `Studio reservation ${a.reservationId} could not be allocated (${a.reason}); refund/reconciliation required`;
+      console.error(`[fulfillment] order ${order.id} — ${msg}`);
+      errors.push(msg);
+    }
+
+    // --- Step 1c: Allocate product customization variant reservations ---
+    // Idempotent: reserved -> allocated only; quantities unchanged until
+    // fulfilment consumes them. Already-allocated/consumed is a success.
+    try {
+      const alloc = await productCustomizationInventory.allocateForOrder(order.id);
+      if (!alloc.allocated) {
+        const msg = "Customization variant reservation could not be allocated; refund/reconciliation required";
+        console.error(`[fulfillment] order ${order.id} — ${msg}`);
+        errors.push(msg);
+      }
+    } catch (err: any) {
+      const msg = `Customization reservation allocation failed: ${err?.message}`;
       console.error(`[fulfillment] order ${order.id} — ${msg}`);
       errors.push(msg);
     }

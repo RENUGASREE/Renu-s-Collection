@@ -77,9 +77,13 @@ export function setAddressDatabasePool(pool: IDbPool): void {
   activeUserRepo = new PostgresUserRepository(pool);
 }
 
-// Helper to determine if an object is a transaction client
+// Helper to determine if an object is a transaction client.
+// pg PoolClients expose release() and inherit connect(), so release() is
+// the reliable marker — see inventory.service.ts for the same fix.
 function isDbClient(target: any): target is IDbClient {
-  return target && typeof target.query === "function" && typeof target.connect !== "function";
+  if (!target || typeof target.query !== "function") return false;
+  if (typeof (target as any).release === "function") return true;
+  return typeof (target as any).connect !== "function";
 }
 
 // ---------------------------------------------------------------------------

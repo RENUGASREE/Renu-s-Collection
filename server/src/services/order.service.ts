@@ -33,6 +33,7 @@ import { PostgresUserRepository } from "../repositories/postgres-user.repository
 import { PostgresDatabase, withTransaction } from "../db/postgres.js";
 import * as studioPricingService from "./studio-pricing.service.js";
 import * as studioReservationService from "./studio-reservation.service.js";
+import * as productCustomizationInventory from "./product-customization-inventory.service.js";
 import * as studioSnapshotService from "./studio-order-snapshot.service.js";
 import { notifyOrderConfirmation, notifyOrderShipped } from "./order-notification.service.js";
 import type { IStudioV2DesignPayload } from "../types/studio-v2.types.js";
@@ -563,6 +564,31 @@ export async function createOrderFromCart(
     });
   }
 
+  // --- Customization variant stock: aggregate demand across ALL order lines
+  // and reject before any order row is created. Authoritative re-check under
+  // row locks happens again inside reserveForOrder.
+  const customizationDemands: Array<{
+    orderItemIndex: number;
+    lines: productCustomizationInventory.ICustomizationDemandLine[];
+  }> = [];
+  for (let idx = 0; idx < orderItems.length; idx++) {
+    const oi = orderItems[idx];
+    if (oi.itemType !== "product" || !oi.customization || !oi.productId) continue;
+    const demand = await productCustomizationInventory.computeCustomizationDemand(
+      oi.productId.toString(),
+      oi.customization,
+      oi.quantity
+    );
+    if (demand.lines.length > 0) {
+      customizationDemands.push({ orderItemIndex: idx, lines: demand.lines });
+    }
+  }
+  if (customizationDemands.length > 0) {
+    productCustomizationInventory.assertDemandAvailable(
+      productCustomizationInventory.mergeDemandLines(customizationDemands.map((d) => d.lines))
+    );
+  }
+
   const { discount, coupon } = await validateCoupon(input.couponCode, subtotal);
   const shipping = subtotal - discount >= SHIPPING_FREE_THRESHOLD ? 0 : SHIPPING_FLAT;
   const taxable = Math.max(0, subtotal - discount);
@@ -628,6 +654,11 @@ export async function createOrderFromCart(
       .expireDueReservations()
       .catch((err) => console.warn("Pre-checkout expiry sweep failed:", err));
   }
+  // Same sweep for unpaid product-customization reservations (abandoned
+  // Razorpay checkouts) — releases stale 'reserved' holds before we reserve.
+  await productCustomizationInventory
+    .expireStaleReservations()
+    .catch((err) => console.warn("Customization reservation expiry sweep failed:", err));
 
   let order: IOrderRecord;
   try {
@@ -723,6 +754,34 @@ export async function createOrderFromCart(
           client
         );
         newOrder.items = createdItems;
+
+        // Product customization variant reservations — same transaction as
+        // the order so a stock failure rolls everything back atomically.
+        if (customizationDemands.length > 0) {
+          const lines = customizationDemands.flatMap((d) => {
+            const created = createdItems[d.orderItemIndex];
+            return d.lines.map((l) => ({
+              orderItemId: created?.id ?? null,
+              variantId: l.variantId,
+              unitId: l.unitId,
+              sku: l.sku,
+              quantity: l.quantity,
+              label: l.label,
+            }));
+          });
+          await productCustomizationInventory.reserveForOrder(
+            {
+              orderId: newOrder.id,
+              userId,
+              expiresAt:
+                input.payment_method === "cod"
+                  ? null
+                  : productCustomizationInventory.unpaidReservationExpiry(),
+              lines,
+            },
+            client
+          );
+        }
 
         // Reservations + immutable snapshots per studio design line.
         const studioEntries = orderItems
@@ -830,6 +889,37 @@ export async function createOrderFromCart(
         }))
       );
       order.items = createdItems;
+
+      // Product customization variant reservations. Runs in its own
+      // transaction after order+items commit; on failure the order is
+      // deleted (same rollback pattern as the COD stock path below).
+      if (customizationDemands.length > 0) {
+        try {
+          const lines = customizationDemands.flatMap((d) => {
+            const created = createdItems[d.orderItemIndex];
+            return d.lines.map((l) => ({
+              orderItemId: created?.id ?? null,
+              variantId: l.variantId,
+              unitId: l.unitId,
+              sku: l.sku,
+              quantity: l.quantity,
+              label: l.label,
+            }));
+          });
+          await productCustomizationInventory.reserveForOrder({
+            orderId: order.id,
+            userId,
+            expiresAt:
+              input.payment_method === "cod"
+                ? null
+                : productCustomizationInventory.unpaidReservationExpiry(),
+            lines,
+          });
+        } catch (reserveErr) {
+          await orderRepo.deleteById(order.id).catch(() => {});
+          throw reserveErr;
+        }
+      }
     }
   } catch (err: any) {
     // Unique violation on (user_id, idempotency_key)
@@ -895,6 +985,16 @@ export async function createOrderFromCart(
       await orderRepo.claimCartCleared(order.id);
       order.cartCleared = true;
     } catch (codErr) {
+      // Release customization variant reservations before deleting the order
+      // (COD reservations have no expires_at, so they cannot expire on their own).
+      try {
+        await productCustomizationInventory.releaseForOrder(order.id, {
+          fromStatuses: ["reserved", "allocated"],
+          reason: "cod_placement_failed",
+        });
+      } catch (relErr) {
+        console.error(`[createOrderFromCart] Customization reservation release failed during COD rollback for order ${order.id}:`, relErr);
+      }
       if (order.deductedItemIds && order.deductedItemIds.length > 0) {
         const regularItems = order.items
           .filter((i) => i.productId && i.itemType !== "custom_design")
@@ -971,6 +1071,16 @@ export async function cancelOrder(userId: string, orderId: string): Promise<IOrd
     console.error(`[cancelOrder] Studio reservation release failed for order ${order.id}:`, studioErr);
   }
 
+  // Release product customization variant reservations (reserved or allocated).
+  try {
+    await productCustomizationInventory.releaseForOrder(order.id, {
+      fromStatuses: ["reserved", "allocated"],
+      reason: "order_cancelled",
+    });
+  } catch (custErr) {
+    console.error(`[cancelOrder] Customization reservation release failed for order ${order.id}:`, custErr);
+  }
+
   // Idempotently rollback coupon usage if previously processed
   if (order.couponCode && order.couponProcessed) {
     try {
@@ -1042,6 +1152,16 @@ export async function updateOrderStatus(
       console.error(`[updateOrderStatus] Studio reservation release failed for order ${order.id}:`, studioErr);
     }
 
+    // Release product customization variant reservations (reserved or allocated).
+    try {
+      await productCustomizationInventory.releaseForOrder(order.id, {
+        fromStatuses: ["reserved", "allocated"],
+        reason: "order_cancelled_by_admin",
+      });
+    } catch (custErr) {
+      console.error(`[updateOrderStatus] Customization reservation release failed for order ${order.id}:`, custErr);
+    }
+
     if (order.couponCode && order.couponProcessed) {
       try {
         await couponService.rollbackCouponUsage(order.couponCode);
@@ -1087,6 +1207,17 @@ export async function updateOrderStatus(
     changedAt: new Date(),
     changedBy: adminId,
   });
+
+  // Fulfilment: consume product customization variant reservations exactly
+  // once when the order ships (or is marked delivered directly). Idempotent —
+  // repeat status updates find nothing left to consume.
+  if (status === "shipped" || status === "delivered") {
+    try {
+      await productCustomizationInventory.consumeForOrder(order.id);
+    } catch (custErr) {
+      console.error(`[updateOrderStatus] Customization stock consumption failed for order ${order.id}:`, custErr);
+    }
+  }
 
   if (status === "shipped") {
     // findById-loaded order has items; overlay the new status/tracking.

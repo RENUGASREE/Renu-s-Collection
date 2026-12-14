@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import * as cartService from "../services/cart.service.js";
+import * as productCustomizationInventory from "../services/product-customization-inventory.service.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
 import { studioV2DesignPayloadSchema } from "../validators/studio.validators.js";
@@ -43,7 +44,12 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
     }
 
     const items = await cartService.getCartItems(userId);
-    return res.json({ success: true, data: items });
+    // Advisory revalidation: flags customization variants whose stock dropped
+    // below the cart's demand since the items were added. Never blocks reads.
+    const stockWarnings = await productCustomizationInventory
+      .getCartStockWarnings(items)
+      .catch(() => [] as any[]);
+    return res.json({ success: true, data: items, stockWarnings });
   } catch (error) {
     next(error);
     return;
