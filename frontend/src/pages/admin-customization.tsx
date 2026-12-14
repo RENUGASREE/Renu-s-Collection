@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import AdminNav from '@/components/AdminNav';
 import { SEO } from '@/components/SEO';
 import ImageUploadField from '@/components/ImageUploadField';
-import { Settings, Plus, Pencil, Trash2, Sparkles, Type, Hash, Palette, List, LayoutList, ImageIcon, ImageOff, X, Check, Link2, Search } from 'lucide-react';
+import { Settings, Plus, Pencil, Trash2, Sparkles, Type, Hash, Palette, List, LayoutList, ImageIcon, ImageOff, X, Check, Link2, Search, ChevronDown, ChevronRight } from 'lucide-react';
 
 interface CustomizationOption {
   value: string;
@@ -417,6 +417,7 @@ function FieldForm({
   const [sharedCharms, setSharedCharms] = useState<any[]>([]);
   const [selectedCharmSkus, setSelectedCharmSkus] = useState<string[]>([]);
   const [charmSearchQuery, setCharmSearchQuery] = useState<string>('');
+  const [expandedMaterials, setExpandedMaterials] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let isMounted = true;
@@ -508,6 +509,15 @@ function FieldForm({
     setSelectedCharmSkus((prev) =>
       allSelected ? prev.filter((s) => !skus.includes(s)) : Array.from(new Set([...prev, ...skus]))
     );
+  };
+
+  const handleToggleMaterialExpand = (key: string) => {
+    setExpandedMaterials((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   };
 
   const handleToggleCharmSku = (sku: string) => {
@@ -1206,15 +1216,27 @@ function FieldForm({
                   const eligibleSkus = group.variants.filter((v) => !linkedSkuSet.has(v.sku)).map((v) => v.sku);
                   const allSelected = eligibleSkus.length > 0 && eligibleSkus.every((s) => selectedCharmSkus.includes(s));
                   const someSelected = !allSelected && eligibleSkus.some((s) => selectedCharmSkus.includes(s));
+                  const groupKey = group.materialId || group.materialName;
+                  const isSearching = charmSearchQuery.trim().length > 0;
+                  const isExpanded = isSearching || expandedMaterials.has(groupKey);
                   return (
-                    <React.Fragment key={group.materialId || group.materialName}>
-                      {/* Material header — link/delink all its variants at once */}
-                      <div className="flex items-center gap-2.5 px-2.5 py-2 bg-[#F1E6DF]/70 dark:bg-muted/40">
+                    <React.Fragment key={groupKey}>
+                      {/* Material header — link/delink all its variants at once; click to expand/collapse */}
+                      <div
+                        className="flex items-center gap-2.5 px-2.5 py-2 bg-[#F1E6DF]/70 dark:bg-muted/40 cursor-pointer hover:bg-[#F1E6DF] dark:hover:bg-muted/60 transition-colors"
+                        onClick={() => handleToggleMaterialExpand(groupKey)}
+                      >
+                        {isExpanded ? (
+                          <ChevronDown className="h-3.5 w-3.5 text-[#756861] shrink-0" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5 text-[#756861] shrink-0" />
+                        )}
                         <input
                           type="checkbox"
                           checked={allSelected}
                           disabled={eligibleSkus.length === 0}
                           ref={(el) => { if (el) el.indeterminate = someSelected; }}
+                          onClick={(e) => e.stopPropagation()}
                           onChange={() => handleToggleMaterial(group.materialId, group.variants)}
                           className="w-4 h-4 rounded border-[#E6D8D0] accent-[#B66F72] cursor-pointer"
                         />
@@ -1242,12 +1264,14 @@ function FieldForm({
                           variant="ghost"
                           size="sm"
                           className="h-7 px-2 text-[11px] text-[#B66F72] hover:bg-[#B66F72]/10 shrink-0"
-                          onClick={() => handleToggleMaterial(group.materialId, group.variants)}
+                          onClick={(e) => { e.stopPropagation(); handleToggleMaterial(group.materialId, group.variants); }}
                           disabled={eligibleSkus.length === 0}
                         >
                           {allSelected ? 'Deselect all' : 'Select all'}
                         </Button>
                       </div>
+                      {isExpanded && (
+                      <div className="max-h-44 overflow-y-auto divide-y divide-[#E6D8D0]/60 dark:divide-border/60">
                       {group.variants.map((v) => {
                   const isAlreadyLinked = formData.options?.some(
                     (o) => o.variantSku === v.sku || o.value === v.sku
@@ -1328,6 +1352,8 @@ function FieldForm({
                     </div>
                   );
                       })}
+                      </div>
+                      )}
                     </React.Fragment>
                   );
                 }))}
