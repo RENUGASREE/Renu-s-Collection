@@ -221,6 +221,7 @@ async function loadCustomizationFieldsMap(
   );
 
   const optionsByField = new Map<string, any[]>();
+  const optionRefs: Array<{ option: any; variantId: string | null; materialId: string | null }> = [];
   for (const opt of optionsResult.rows) {
     const list = optionsByField.get(opt.field_id) ?? [];
     const option: any = {
@@ -235,6 +236,55 @@ async function loadCustomizationFieldsMap(
     if (opt.variant_sku) option.variantSku = opt.variant_sku;
     list.push(option);
     optionsByField.set(opt.field_id, list);
+    optionRefs.push({ option, variantId: opt.variant_id, materialId: opt.material_id });
+  }
+
+  // Enrich studio-linked options with live images. Options saved before image
+  // URLs were captured (or whose variant/material photos changed since) have
+  // NULL image_url/material_image_url — resolve the current primary image from
+  // studio_material_media so the storefront always shows the latest photo.
+  const variantIds = [...new Set(optionRefs.map((r) => r.variantId).filter((v): v is string => !!v))];
+  const materialIds = [...new Set(optionRefs.map((r) => r.materialId).filter((v): v is string => !!v))];
+  if (variantIds.length > 0 || materialIds.length > 0) {
+    try {
+      const mediaResult = await db.query<{
+        variant_id: string | null;
+        material_id: string | null;
+        storage_url: string | null;
+        is_primary: boolean | null;
+        display_order: number | null;
+      }>(
+        `SELECT smm.variant_id, smm.material_id, sm.storage_url, sm.is_primary, smm.display_order
+         FROM studio_material_media smm
+         JOIN studio_media sm ON sm.id = smm.media_id
+         WHERE smm.variant_id = ANY($1::uuid[])
+            OR (smm.material_id = ANY($2::uuid[]) AND smm.variant_id IS NULL);`,
+        [variantIds, materialIds]
+      );
+      const ranked = [...mediaResult.rows].sort(
+        (a, b) =>
+          Number(a.is_primary ? 0 : 1) - Number(b.is_primary ? 0 : 1) ||
+          (a.display_order ?? 0) - (b.display_order ?? 0)
+      );
+      const variantImage = new Map<string, string>();
+      const materialImage = new Map<string, string>();
+      for (const row of ranked) {
+        if (!row.storage_url) continue;
+        if (row.variant_id && !variantImage.has(row.variant_id)) {
+          variantImage.set(row.variant_id, row.storage_url);
+        } else if (!row.variant_id && row.material_id && !materialImage.has(row.material_id)) {
+          materialImage.set(row.material_id, row.storage_url);
+        }
+      }
+      for (const ref of optionRefs) {
+        const variantImg = ref.variantId ? variantImage.get(ref.variantId) : undefined;
+        const materialImg = ref.materialId ? materialImage.get(ref.materialId) : undefined;
+        if (!ref.option.imageUrl) ref.option.imageUrl = variantImg ?? materialImg;
+        if (!ref.option.materialImageUrl && materialImg) ref.option.materialImageUrl = materialImg;
+      }
+    } catch {
+      // Media link tables may be unavailable — keep stored URLs as-is.
+    }
   }
 
   for (const field of fieldsResult.rows) {
