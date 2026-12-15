@@ -306,6 +306,9 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
         materialTypeId: material.materialTypeId,
         baseSellingRate: material.baseSellingRate,
         baseUnitId: material.baseUnitId,
+        // Material-level finish tag (silver/gold/…) — drives per-charm
+        // jump-ring finish matching in the designer and pricing.
+        finish: material.finish ?? null,
         isOptional: pm.isOptional,
         requiredQuantity: pm.requiredQuantity,
         unitId: pm.unitId,

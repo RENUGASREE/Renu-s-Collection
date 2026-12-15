@@ -44,6 +44,7 @@ export interface IStudioMaterialCustomerSafeDbRow {
   is_active: boolean;
   created_at: Date | string;
   updated_at: Date | string;
+  finish?: string | null;
 }
 
 export interface IStudioMaterialCustomerSafeRecord {
@@ -55,6 +56,8 @@ export interface IStudioMaterialCustomerSafeRecord {
   description: string | null;
   baseSellingRate: number;
   baseUnitId: string;
+  /** Material-level finish tag (e.g. "silver", "gold") — free text. */
+  finish?: string | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -96,6 +99,7 @@ export function mapRowToMaterialCustomerSafe(row: IStudioMaterialCustomerSafeDbR
     description: row.description ?? null,
     baseSellingRate: Number(row.base_selling_rate),
     baseUnitId: String(row.base_unit_id),
+    finish: row.finish ?? null,
     isActive: Boolean(row.is_active),
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
     updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
@@ -419,7 +423,7 @@ export class PostgresStudioMaterialsRepository {
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioMaterialCustomerSafeDbRow>(
       `SELECT id, material_type_id, material_code, material_name, description, base_selling_rate,
-              base_unit_id, is_active, created_at, updated_at
+              base_unit_id, is_active, created_at, updated_at, finish
        FROM v_studio_materials_customer
        WHERE id = $1
        LIMIT 1;`,
@@ -453,7 +457,7 @@ export class PostgresStudioMaterialsRepository {
 
     const result = await executor.query<IStudioMaterialCustomerSafeDbRow>(
       `SELECT id, material_type_id, material_code, material_name, description, base_selling_rate,
-              base_unit_id, is_active, created_at, updated_at
+              base_unit_id, is_active, created_at, updated_at, finish
        FROM v_studio_materials_customer
        ${whereClause}
        ORDER BY material_name ASC;`,

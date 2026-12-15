@@ -1172,9 +1172,11 @@ export const CircularWireCanvas: React.FC<CircularWireCanvasProps> = React.memo(
             const isCharmFocused = focusedCharmId === layout.charm.id;
             // Charm findings follow the charm variant's own finish attribute.
             const charmFinish = finishFor(layout.charm.finish);
-            // The finding follows the bracelet's own jump-ring finish (from
-            // the BOM variant), falling back to the charm's finish attribute.
-            const ringFinish = finishFor(hardwareFinishes?.jumpRing ?? layout.charm.finish);
+            // Optional add-on charm rings follow the CHARM's own finish
+            // (material-level finish tag; defaults to silver when unset) —
+            // independent of the base design's jump-ring finish. Base charms
+            // connect via the admin-built assembly hardware instead.
+            const ringFinish = finishFor(layout.charm.finish ?? "silver");
             const charmText = `${layout.charm.name} ${layout.charm.materialName ?? ""}`.toLowerCase();
             const charmLetter =
               (layout.charm.name.toLowerCase().match(/letter\s+([a-z])/i) ??

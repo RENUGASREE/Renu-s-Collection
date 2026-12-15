@@ -971,7 +971,9 @@ export default function StudioDesignCustomize() {
     else tryVariant(mat?.variants?.[0]?.id);
 
     const color = pickAttr(attrs, ["color", "colour", "gemstone", "stone"]);
-    const finish = pickAttr(attrs, ["finish", "metalfinish"]);
+    // Variant finish attribute wins; fall back to the material-level finish
+    // tag so per-charm jump rings match the charm's own finish.
+    const finish = pickAttr(attrs, ["finish", "metalfinish"]) ?? mat?.finish ?? null;
     const sizeLabel =
       pickAttr(attrs, ["size", "diameter", "diameterMm", "sizeLabel", "sizeMm"]) ??
       (isBeadKind(typeKey) ? "8mm" : null);

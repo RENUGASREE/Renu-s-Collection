@@ -121,6 +121,8 @@ export interface StudioCustomizationMaterial {
   materialTypeId: string;
   baseSellingRate: number;
   baseUnitId: string;
+  /** Material-level finish tag (e.g. "silver", "gold") — free text. */
+  finish?: string | null;
   isOptional: boolean;
   requiredQuantity: number;
   unitId: string;

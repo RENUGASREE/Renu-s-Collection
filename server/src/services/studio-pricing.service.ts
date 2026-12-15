@@ -399,6 +399,76 @@ export async function calculateDesignPrice(
     choiceResults.push(resolved);
   }
 
+  // ---- 2b. Jump-ring auto-add for charm selections ------------------------
+  // Each charm-type customization unit consumes one jump ring matching the
+  // charm MATERIAL's finish tag (material-level `finish`; unset -> silver).
+  // Ring selections are appended as components so checkout reserves their
+  // stock, and priced as customization lines. They are marked
+  // source "base_recipe" so payload repricing never treats them as customer
+  // choices — they are regenerated here on every price calculation.
+  const customizationMaterialIds = [
+    ...new Set(choiceResults.map((r) => r.selection.materialId).filter(Boolean)),
+  ];
+  const ringLines: IStudioV2PriceLine[] = [];
+  let ringSubtotal = 0;
+  if (customizationMaterialIds.length > 0) {
+    const executor = client ?? getPool();
+    const infoRes = await executor.query<{ id: string; finish: string | null; type_code: string | null }>(
+      `SELECT m.id, m.finish, mt.type_code
+       FROM studio_materials m
+       JOIN studio_material_types mt ON mt.id = m.material_type_id
+       WHERE m.id = ANY($1::varchar[]);`,
+      [customizationMaterialIds]
+    );
+    const charmFinishByMaterial = new Map<string, "gold" | "silver">();
+    for (const row of infoRes.rows) {
+      if (row.type_code === "charm") {
+        const f = String(row.finish ?? "").toLowerCase();
+        charmFinishByMaterial.set(String(row.id), f.includes("gold") ? "gold" : "silver");
+      }
+    }
+    if (charmFinishByMaterial.size > 0) {
+      const { resolveJumpRingVariant } = await import("./product-customization-inventory.service.js");
+      const neededFinishes = new Set(
+        choiceResults
+          .map((r) => charmFinishByMaterial.get(r.selection.materialId))
+          .filter((f): f is "gold" | "silver" => Boolean(f))
+      );
+      for (const finish of neededFinishes) {
+        const ring = await resolveJumpRingVariant(finish, client);
+        if (!ring) continue; // surfaced as unmapped demand at reservation time
+        const matching = choiceResults.filter(
+          (r) => charmFinishByMaterial.get(r.selection.materialId) === finish
+        );
+        const qty = matching.reduce((a, r) => a + r.selection.quantity, 0);
+        if (qty <= 0) continue;
+        const lineTotal = round2(ring.rate * qty);
+        ringSubtotal += lineTotal;
+        components.push({
+          constructionMethodId: matching[0].selection.constructionMethodId,
+          componentRoleId: null,
+          materialId: ring.materialId,
+          variantId: ring.variantId,
+          materialName: ring.materialName,
+          variantName: ring.variantName,
+          variantSku: ring.variantSku,
+          quantity: qty,
+          unitId: ring.unitId,
+          unitRate: round2(ring.rate),
+          lineTotal,
+          source: "base_recipe",
+          positionOrder: 2000,
+        });
+        ringLines.push({
+          label: `${ring.materialName}${ring.variantName ? ` (${ring.variantName})` : ""} jump ring`,
+          amount: lineTotal,
+          kind: "customization",
+          detail: `${finish === "gold" ? "Gold" : "Silver"} × ${qty}`,
+        });
+      }
+    }
+  }
+
   // ---- 3. Making charges + additional base charge + pricing rules --------
   const ctx: IRuleContext = {
     baseDesign,
@@ -453,6 +523,8 @@ export async function calculateDesignPrice(
     }
   }
   lines.push(...lines2);
+  lines.push(...ringLines);
+  customizationSubtotal = round2(customizationSubtotal + ringSubtotal);
   ctx.subtotal = recipeSubtotal + customizationSubtotal;
 
   let makingCharges = 0;
@@ -511,6 +583,7 @@ export async function calculateDesignPrice(
     for (const c of components.filter((c) => c.source === "customization" && !c.isIncluded)) {
       lines.push({ label: c.materialName ?? "Customization", amount: c.lineTotal, kind: "customization" });
     }
+    lines.push(...ringLines);
   } else {
     unitPrice = round2(
       recipeSubtotal + customizationSubtotal + makingCharges + additionalBaseCharge + pricingRuleCharges
