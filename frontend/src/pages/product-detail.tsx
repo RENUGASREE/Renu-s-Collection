@@ -739,7 +739,7 @@ export default function ProductDetail() {
             <span key={crumb._id} className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <ChevronRight className="h-3 w-3 text-muted-foreground/60 shrink-0" />
               <button
-                onClick={() => navigate(`/products?category=${crumb.slug || crumb._id}`)}
+                onClick={() => navigate(`/products?filter=${crumb.slug || crumb._id}`)}
                 className="hover:text-primary transition-colors truncate max-w-[150px]"
               >
                 {crumb.name}
