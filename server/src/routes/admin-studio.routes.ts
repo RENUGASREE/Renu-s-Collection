@@ -60,6 +60,7 @@ import * as inventoryService from "../services/studio-inventory.service.js";
 import * as productCustomizationInventory from "../services/product-customization-inventory.service.js";
 import * as constructionService from "../services/studio-construction.service.js";
 import * as baseDesignService from "../services/studio-base-design.service.js";
+import * as designLimitsService from "../services/studio-design-limits.service.js";
 import * as pricingService from "../services/studio-pricing.service.js";
 import * as compatibilityService from "../services/studio-compatibility.service.js";
 import * as mediaService from "../services/studio-media.service.js";
@@ -529,6 +530,58 @@ router.patch("/base-design-components/:id", validateParams(uuidParam), validateB
 router.delete("/base-design-components/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
   try {
     await baseDesignService.deleteBaseDesignComponent(req.params.id);
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ===========================================================================
+// Design Limits (bead/charm caps per family / style / design scope)
+// ===========================================================================
+
+const designLimitSchema = z.object({
+  scopeType: z.enum(["family", "style", "design"]),
+  scopeKey: z.string().min(1).max(100),
+  minBeads: z.number().int().positive().nullable().optional(),
+  maxBeads: z.number().int().positive().nullable().optional(),
+  maxCharms: z.number().int().positive().nullable().optional(),
+  charmCountMode: z.enum(["total_units", "distinct_types"]).nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+
+router.get("/design-limits", async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const limits = await designLimitsService.listDesignLimits();
+    res.json({ success: true, data: limits });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/design-limits", validateBody(designLimitSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const limit = await designLimitsService.upsertDesignLimit(req.body);
+    res.status(201).json({ success: true, data: limit });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch("/design-limits/:id", validateParams(uuidParam), validateBody(designLimitSchema.partial().omit({ scopeType: true, scopeKey: true })), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const existing = (await designLimitsService.listDesignLimits()).find((l) => l.id === req.params.id);
+    if (!existing) throw new AppError("Design limit not found", 404);
+    const limit = await designLimitsService.upsertDesignLimit({ ...existing, ...req.body });
+    res.json({ success: true, data: limit });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/design-limits/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await designLimitsService.deleteDesignLimit(req.params.id);
     res.json({ success: true });
   } catch (error) {
     next(error);

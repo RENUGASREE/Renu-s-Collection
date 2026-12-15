@@ -348,38 +348,14 @@ export default function StudioDesignCustomize() {
     /bead|crystal|gem|pearl|spacer|stone|shell|coin|letter|disc/.test(key);
   const isClaspKind = (key: string) => /clasp|lobster|toggle|magnet|safety|box/i.test(key);
 
-  // ---- Per-variant min/max count limits (admin-configured columns on
-  // studio_material_variants). Beads share one strand budget; charms share
-  // one bracelet-wide cap that includes the recipe charms. ----
-  const variantLimits = useMemo(() => {
-    let beadMin: number | null = null;
-    let beadMax: number | null = null;
-    let charmMax: number | null = null;
-    for (const { groups } of groupedSlots) {
-      for (const g of groups) {
-        const tk = typeKeyOfMaterial(g.materials[0]);
-        for (const m of g.materials) {
-          for (const v of m.variants ?? []) {
-            if (isBeadKind(tk)) {
-              if (v.minCount != null)
-                beadMin = beadMin == null ? v.minCount : Math.min(beadMin, v.minCount);
-              if (v.maxCount != null)
-                beadMax = beadMax == null ? v.maxCount : Math.max(beadMax, v.maxCount);
-            } else if (isCharmKind(tk)) {
-              if (v.maxCount != null)
-                charmMax = charmMax == null ? v.maxCount : Math.max(charmMax, v.maxCount);
-            }
-          }
-        }
-      }
-    }
-    return { beadMin, beadMax, charmMax };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupedSlots, materialTypes]);
-
-  const BEAD_MIN = variantLimits.beadMin ?? 18;
-  const BEAD_MAX = variantLimits.beadMax ?? 30;
-  const CHARM_MAX_TOTAL = Math.max(1, variantLimits.charmMax ?? 3);
+  // ---- Design-level bead/charm limits. Resolved server-side per scope
+  // (design -> style -> family -> defaults) from Admin -> Studio -> Design
+  // Limits — delivered on the customization-options payload. Replaces the
+  // old per-variant min_count/max_count aggregation. ----
+  const designLimits = options?.limits ?? null;
+  const BEAD_MIN = designLimits?.minBeads ?? 18;
+  const BEAD_MAX = designLimits?.maxBeads ?? 30;
+  const CHARM_MAX_TOTAL = Math.max(1, designLimits?.maxCharms ?? 3);
 
   // ---- All / Beads / Charms filter for the customization options panel.
   // Filtering is display-only — selections, pricing and canvas are untouched.

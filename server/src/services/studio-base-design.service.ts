@@ -28,6 +28,7 @@ import type {
 import { AppError } from "../middleware/errorHandler.js";
 import { isValidEntityId } from "../utils/helpers.js";
 import { resolveAssortmentPercentages } from "../utils/studio-assortment.js";
+import { resolveDesignLimits } from "./studio-design-limits.service.js";
 import { PostgresDatabase } from "../db/postgres.js";
 import type { IDbPool } from "../types/database.types.js";
 
@@ -410,6 +411,8 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
     }
   }
 
+  const limits = await resolveDesignLimits(design.designCode, client);
+
   return {
     baseDesignId: design.id,
     designCode: design.designCode,
@@ -417,6 +420,9 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
     // Design-level assembly config (ten-configuration model) takes precedence
     // over per-method config when present.
     assemblyConfig: design.assemblyConfig ?? null,
+    // Resolved bead/charm caps for this design (family -> style -> design ->
+    // defaults), configured in Admin -> Studio -> Design Limits.
+    limits,
     slots,
   };
 }

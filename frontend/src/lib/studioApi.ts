@@ -147,12 +147,37 @@ export interface StudioCustomizationSlot {
   materials: StudioCustomizationMaterial[];
 }
 
+/** Resolved design-level limits (bead/charm caps) for a base design. */
+export interface StudioDesignLimits {
+  minBeads: number;
+  maxBeads: number;
+  maxCharms: number;
+  charmCountMode: "total_units" | "distinct_types";
+  /** Which scope supplied the values: 'design' | 'style' | 'family' | 'default'. */
+  source: string;
+}
+
+export interface StudioDesignLimitRecord {
+  id: string;
+  scopeType: "family" | "style" | "design";
+  scopeKey: string;
+  minBeads: number | null;
+  maxBeads: number | null;
+  maxCharms: number | null;
+  charmCountMode: "total_units" | "distinct_types" | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface StudioCustomizationOptions {
   baseDesignId: string;
   designCode: string;
   designName: string;
   /** Design-level admin assembly config (saved assemblyStructure lives here) */
   assemblyConfig?: Record<string, any> | null;
+  /** Resolved bead/charm caps configured in Admin -> Studio -> Design Limits. */
+  limits?: StudioDesignLimits | null;
   slots: StudioCustomizationSlot[];
 }
 
@@ -445,6 +470,12 @@ export const adminStudioApi = {
     patch<any>(`${ADMIN}/base-design-components/${id}`, body),
   deleteBaseDesignComponent: (id: string) => del(`${ADMIN}/base-design-components/${id}`),
   deleteBaseDesign: (id: string) => del(`${ADMIN}/base-designs/${id}`),
+
+  // Design limits (bead/charm caps per family/style/design scope)
+  listDesignLimits: () => get<StudioDesignLimitRecord[]>(`${ADMIN}/design-limits`),
+  createDesignLimit: (body: Record<string, unknown>) => post<StudioDesignLimitRecord>(`${ADMIN}/design-limits`, body),
+  updateDesignLimit: (id: string, body: Record<string, unknown>) => patch<StudioDesignLimitRecord>(`${ADMIN}/design-limits/${id}`, body),
+  deleteDesignLimit: (id: string) => del(`${ADMIN}/design-limits/${id}`),
 
   // Pricing
   listPricingRules: (activeOnly?: boolean) =>

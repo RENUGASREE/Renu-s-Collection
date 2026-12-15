@@ -38,6 +38,7 @@ import AdminStudioConfig from "./pages/admin-studio-config";
 import AdminStudioInventory from "./pages/admin-studio-inventory";
 import AdminStudioConstruction from "./pages/admin-studio-construction";
 import AdminStudioDesigns from "./pages/admin-studio-designs";
+import AdminStudioLimits from "./pages/admin-studio-limits";
 import AdminStudioPricing from "./pages/admin-studio-pricing";
 import AdminStudioCompatibility from "./pages/admin-studio-compatibility";
 import AdminStudioMedia from "./pages/admin-studio-media";
@@ -382,6 +383,14 @@ function App() {
                   element={
                     <ProtectedRoute adminOnly>
                       <AdminStudioDesigns />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/studio/limits"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioLimits />
                     </ProtectedRoute>
                   }
                 />

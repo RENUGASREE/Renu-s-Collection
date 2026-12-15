@@ -9,6 +9,7 @@ import {
   Gem,
   IndianRupee,
   GitMerge,
+  SlidersHorizontal,
   Image as ImageIcon,
   ShoppingBag,
 } from "lucide-react";
@@ -20,6 +21,7 @@ const links = [
   { href: "/admin/studio/inventory", label: "Inventory", icon: Boxes },
   { href: "/admin/studio/construction", label: "Construction", icon: Wrench },
   { href: "/admin/studio/designs", label: "Designs", icon: Gem },
+  { href: "/admin/studio/limits", label: "Design Limits", icon: SlidersHorizontal },
   { href: "/admin/studio/pricing", label: "Pricing", icon: IndianRupee },
   { href: "/admin/studio/compatibility", label: "Compatibility", icon: GitMerge },
   { href: "/admin/studio/media", label: "Media", icon: ImageIcon },

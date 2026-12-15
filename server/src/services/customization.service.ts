@@ -161,7 +161,6 @@ export async function resolveProductCustomization(
     parentFields = parent?.customizationFields || [];
   }
   const fields = mergeCustomizationFields(parentFields, categoryFields);
-  await applyVariantSelectionCaps(fields, client);
 
   return {
     product,
@@ -170,56 +169,6 @@ export async function resolveProductCustomization(
     previewLayers: [],
     config: null,
   };
-}
-
-/**
- * Derives a multiselect field's selection cap from the linked studio
- * variants' `max_count` when the field has no explicit `max_selections`.
- * Mirrors the Studio designer, which takes the max of variant max_count
- * values as the charm cap — so a limit maintained on the material variant
- * is honored on the product page too. Explicit field.max always wins.
- */
-async function applyVariantSelectionCaps(
-  fields: ICustomizationField[],
-  client?: IDbClient
-): Promise<void> {
-  const targets = (fields ?? []).filter(
-    (f: any) => f?.type === "multiselect" && !(Number.isInteger(f.max) && f.max > 0)
-  );
-  if (targets.length === 0) return;
-
-  const skus = new Set<string>();
-  for (const f of targets) {
-    for (const o of (f as any).options ?? []) {
-      const sku = typeof o?.variantSku === "string" ? o.variantSku.trim() : "";
-      if (sku) skus.add(sku);
-    }
-  }
-  if (skus.size === 0) return;
-
-  const executor = client ?? (await import("../db/postgres.js")).PostgresDatabase.getPool();
-  const result = await executor.query<{ variant_sku: string | null; max_count: number | null }>(
-    `SELECT variant_sku, max_count FROM studio_material_variants
-     WHERE variant_sku = ANY($1::text[]) AND max_count IS NOT NULL;`,
-    [[...skus]]
-  );
-  const capBySku = new Map<string, number>();
-  for (const row of result.rows) {
-    if (row.variant_sku && row.max_count != null) {
-      capBySku.set(row.variant_sku, Number(row.max_count));
-    }
-  }
-  if (capBySku.size === 0) return;
-
-  for (const f of targets) {
-    let cap: number | null = null;
-    for (const o of (f as any).options ?? []) {
-      const sku = typeof o?.variantSku === "string" ? o.variantSku.trim() : "";
-      const m = sku ? capBySku.get(sku) : undefined;
-      if (m != null) cap = cap == null ? m : Math.max(cap, m);
-    }
-    if (cap != null) (f as any).max = cap;
-  }
 }
 
 export async function getProductCustomization(productId: string, client?: IDbClient) {
