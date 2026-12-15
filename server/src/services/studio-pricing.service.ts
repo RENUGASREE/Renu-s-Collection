@@ -417,7 +417,7 @@ export async function calculateDesignPrice(
       `SELECT m.id, m.finish, mt.type_code
        FROM studio_materials m
        JOIN studio_material_types mt ON mt.id = m.material_type_id
-       WHERE m.id = ANY($1::varchar[]);`,
+       WHERE m.id::text = ANY($1::text[]);`,
       [customizationMaterialIds]
     );
     const charmFinishByMaterial = new Map<string, "gold" | "silver">();
