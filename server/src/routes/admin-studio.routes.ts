@@ -191,6 +191,7 @@ router.get("/materials", async (req: Request, res: Response, next: NextFunction)
       baseUnitId: typeof req.query.baseUnitId === "string" ? req.query.baseUnitId : undefined,
       activeOnly: req.query.activeOnly === "true" ? true : req.query.activeOnly === "false" ? false : undefined,
     });
+    await materialService.attachMaterialImageUrls(materials as any);
     res.json({ success: true, data: materials });
   } catch (error) {
     next(error);

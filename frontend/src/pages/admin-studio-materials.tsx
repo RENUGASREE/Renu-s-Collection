@@ -40,9 +40,6 @@ const EMPTY_MATERIAL = {
   description: "",
   baseUnitId: "",
   baseSellingRate: 0,
-  purchaseCost: "",
-  purchaseCostModifier: "",
-  internalLabourCost: "",
   finish: "",
   isActive: true,
 };
@@ -156,9 +153,6 @@ export default function AdminStudioMaterials() {
       description: m.description ?? "",
       baseUnitId: m.baseUnitId,
       baseSellingRate: m.baseSellingRate,
-      purchaseCost: m.purchaseCost ?? "",
-      purchaseCostModifier: m.purchaseCostModifier ?? "",
-      internalLabourCost: m.internalLabourCost ?? "",
       finish: m.finish ?? "",
       isActive: m.isActive,
     });
@@ -175,11 +169,6 @@ export default function AdminStudioMaterials() {
         description: materialForm.description || null,
         baseUnitId: materialForm.baseUnitId,
         baseSellingRate: Number(materialForm.baseSellingRate) || 0,
-        purchaseCost: materialForm.purchaseCost === "" ? null : Number(materialForm.purchaseCost),
-        purchaseCostModifier:
-          materialForm.purchaseCostModifier === "" ? null : Number(materialForm.purchaseCostModifier),
-        internalLabourCost:
-          materialForm.internalLabourCost === "" ? null : Number(materialForm.internalLabourCost),
         finish: materialForm.finish?.trim() ? materialForm.finish.trim() : null,
         isActive: materialForm.isActive,
       };
@@ -596,7 +585,15 @@ export default function AdminStudioMaterials() {
                       className="flex items-center gap-3 text-left flex-1 min-w-0"
                       onClick={() => toggleExpand(m)}
                     >
-                      <Package className="w-5 h-5 text-[#B66F72] shrink-0" />
+                      {m.imageUrl ? (
+                        <img
+                          src={getAssetUrl(m.imageUrl)}
+                          alt={m.materialName}
+                          className="w-10 h-10 rounded-lg object-cover border border-[#E6D8D0] shrink-0"
+                        />
+                      ) : (
+                        <Package className="w-5 h-5 text-[#B66F72] shrink-0" />
+                      )}
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-medium text-[#3E2F2A] dark:text-foreground truncate">
@@ -617,6 +614,20 @@ export default function AdminStudioMaterials() {
                       </div>
                     </button>
                     <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0"
+                        title={m.imageUrl ? "Replace image" : "Add image"}
+                        disabled={uploading}
+                        onClick={(e) => { e.stopPropagation(); pickImage(m.id); }}
+                      >
+                        {uploading && uploadTarget?.materialId === m.id && !uploadTarget?.variantId ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <ImagePlus className="w-4 h-4 text-[#B66F72]" />
+                        )}
+                      </Button>
                       <Button variant="outline" size="sm" onClick={() => openEditMaterial(m)}>
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
@@ -823,20 +834,6 @@ export default function AdminStudioMaterials() {
             <div>
               <Label>Description</Label>
               <Textarea value={materialForm.description} onChange={(e) => setMaterialForm({ ...materialForm, description: e.target.value })} rows={2} />
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <Label>Purchase cost</Label>
-                <Input type="number" min={0} value={materialForm.purchaseCost} onChange={(e) => setMaterialForm({ ...materialForm, purchaseCost: e.target.value })} placeholder="Internal" />
-              </div>
-              <div>
-                <Label>Cost modifier</Label>
-                <Input type="number" value={materialForm.purchaseCostModifier} onChange={(e) => setMaterialForm({ ...materialForm, purchaseCostModifier: e.target.value })} placeholder="Internal" />
-              </div>
-              <div>
-                <Label>Labour cost</Label>
-                <Input type="number" min={0} value={materialForm.internalLabourCost} onChange={(e) => setMaterialForm({ ...materialForm, internalLabourCost: e.target.value })} placeholder="Internal" />
-              </div>
             </div>
             <div className="flex items-center gap-2">
               <Switch checked={materialForm.isActive} onCheckedChange={(v) => setMaterialForm({ ...materialForm, isActive: v })} />

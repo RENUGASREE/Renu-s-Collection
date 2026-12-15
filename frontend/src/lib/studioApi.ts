@@ -228,6 +228,8 @@ export interface StudioMaterial {
   internalLabourCost?: number | null;
   /** Material-level finish tag (e.g. "silver", "gold") — free text. */
   finish?: string | null;
+  /** Primary material image URL (admin list). */
+  imageUrl?: string | null;
   isActive: boolean;
   variants?: StudioVariantRecord[];
 }

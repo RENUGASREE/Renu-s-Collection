@@ -156,6 +156,50 @@ export async function listAdminMaterials(
 }
 
 /**
+ * Resolves each material's primary image (material-level media link,
+ * variant_id NULL) onto `imageUrl` for admin list display.
+ */
+export async function attachMaterialImageUrls(
+  materials: Array<IStudioV2MaterialRecord & { imageUrl?: string | null }>,
+  client?: IDbClient
+): Promise<void> {
+  if (materials.length === 0) return;
+  try {
+    const mediaRepo = getMediaRepo();
+    const links = await mediaRepo.findMaterialMediaByMaterialIds(
+      materials.map((m) => m.id),
+      client
+    );
+    const matLinks = links.filter((l) => !l.variantId);
+    if (matLinks.length === 0) return;
+    const mediaRows = await mediaRepo.findMediaByIds(
+      [...new Set(matLinks.map((l) => l.mediaId))],
+      client
+    );
+    const mediaById = new Map(mediaRows.map((m) => [m.id, m]));
+    const byMaterial = new Map<string, typeof matLinks>();
+    for (const l of matLinks) {
+      const arr = byMaterial.get(l.materialId) ?? [];
+      arr.push(l);
+      byMaterial.set(l.materialId, arr);
+    }
+    const rank = (l: (typeof matLinks)[number]) =>
+      (mediaById.get(l.mediaId)?.isPrimary ? 0 : 1) * 1000 + (l.displayOrder ?? 0);
+    for (const m of materials) {
+      const mLinks = byMaterial.get(m.id);
+      if (!mLinks?.length) {
+        m.imageUrl = null;
+        continue;
+      }
+      const best = [...mLinks].sort((a, b) => rank(a) - rank(b))[0];
+      m.imageUrl = best ? (mediaById.get(best.mediaId)?.storageUrl ?? null) : null;
+    }
+  } catch {
+    // Media tables may be unavailable on unmigrated environments — leave imageUrl unset.
+  }
+}
+
+/**
  * Distinct variant sizes per material (from sizeMm/diameterMm/size variant
  * attributes), aggregated for the admin materials-page size filter.
  */
