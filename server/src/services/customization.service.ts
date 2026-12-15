@@ -272,10 +272,10 @@ export async function calculatePrice(
   }
 
   // Jump-ring auto-add pricing: each selected charm-type variant consumes one
-  // finding (jump ring) whose cost is added per charm. Resolves the finish
-  // from the product-level finish field (default silver) and the ring's live
-  // selling rate. Skipped silently when no charm is selected; a missing ring
-  // variant is surfaced by inventory demand validation instead.
+  // jump ring matching its MATERIAL's finish tag (silver/gold; missing finish
+  // defaults to silver). Ring cost is added per charm per finish using the
+  // resolved finding variant's live selling rate. A missing ring variant is
+  // surfaced by inventory demand validation, not here.
   const charmSkus = new Set<string>();
   for (const field of fields) {
     const value = selections[field.key];
@@ -298,11 +298,11 @@ export async function calculatePrice(
   if (charmSkus.size > 0) {
     const {
       getVariantStockMap,
-      resolveCustomizationFinish,
+      normalizeMaterialFinish,
       resolveJumpRingVariant,
     } = await import("./product-customization-inventory.service.js");
     const stockMap = await getVariantStockMap([...charmSkus], client);
-    let charmCount = 0;
+    const charmCountByFinish = new Map<string, number>();
     for (const field of fields) {
       const value = selections[field.key];
       if (value === undefined || value === null || value === "") continue;
@@ -318,18 +318,22 @@ export async function calculatePrice(
           return o.value === v || o.label === v;
         });
         const sku = typeof (option as any)?.variantSku === "string" ? (option as any).variantSku.trim() : "";
-        if (sku && stockMap.get(sku)?.materialTypeCode === "charm") charmCount += 1;
+        const info = sku ? stockMap.get(sku) : undefined;
+        if (info?.materialTypeCode === "charm") {
+          const f = normalizeMaterialFinish(info.materialFinish);
+          charmCountByFinish.set(f, (charmCountByFinish.get(f) ?? 0) + 1);
+        }
       }
     }
-    if (charmCount > 0) {
-      const finish = resolveCustomizationFinish(fields, { selections });
-      const ring = await resolveJumpRingVariant(finish, client);
+    for (const [finish, count] of charmCountByFinish) {
+      if (count <= 0) continue;
+      const ring = await resolveJumpRingVariant(finish as "gold" | "silver", client);
       if (ring && ring.rate > 0) {
-        const ringTotal = ring.rate * charmCount;
+        const ringTotal = ring.rate * count;
         priceModifier += ringTotal;
         breakdown.push({
           field: "Jump Ring",
-          option: `${finish === "gold" ? "Gold" : "Silver"} jump ring ×${charmCount}`,
+          option: `${finish === "gold" ? "Gold" : "Silver"} jump ring ×${count}`,
           modifier: ringTotal,
         });
       }

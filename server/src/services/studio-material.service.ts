@@ -392,6 +392,7 @@ export async function createMaterial(
       purchaseCost: data.purchaseCost ?? null,
       purchaseCostModifier: data.purchaseCostModifier ?? null,
       internalLabourCost: data.internalLabourCost ?? null,
+      finish: data.finish ?? null,
       isActive: data.isActive ?? true,
     },
     client

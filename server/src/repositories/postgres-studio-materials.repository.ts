@@ -77,6 +77,7 @@ export function mapRowToMaterial(row: IStudioV2MaterialDbRow): IStudioV2Material
     purchaseCost: row.purchase_cost ? Number(row.purchase_cost) : null,
     purchaseCostModifier: row.purchase_cost_modifier ? Number(row.purchase_cost_modifier) : null,
     internalLabourCost: row.internal_labour_cost ? Number(row.internal_labour_cost) : null,
+    finish: row.finish ?? null,
     baseUnitId: String(row.base_unit_id),
     isActive: Boolean(row.is_active),
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
@@ -255,7 +256,7 @@ export class PostgresStudioMaterialsRepository {
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2MaterialDbRow>(
       `SELECT id, material_type_id, material_code, material_name, description, base_selling_rate,
-              purchase_cost, purchase_cost_modifier, internal_labour_cost, base_unit_id, is_active, created_at, updated_at
+              purchase_cost, purchase_cost_modifier, internal_labour_cost, finish, base_unit_id, is_active, created_at, updated_at
        FROM studio_materials
        WHERE id = $1
        LIMIT 1;`,
@@ -272,7 +273,7 @@ export class PostgresStudioMaterialsRepository {
     const executor = this.getExecutor(client);
     const result = await executor.query<IStudioV2MaterialDbRow>(
       `SELECT id, material_type_id, material_code, material_name, description, base_selling_rate,
-              purchase_cost, purchase_cost_modifier, internal_labour_cost, base_unit_id, is_active, created_at, updated_at
+              purchase_cost, purchase_cost_modifier, internal_labour_cost, finish, base_unit_id, is_active, created_at, updated_at
        FROM studio_materials
        WHERE material_code = $1
        LIMIT 1;`,
@@ -311,7 +312,7 @@ export class PostgresStudioMaterialsRepository {
 
     const result = await executor.query<IStudioV2MaterialDbRow>(
       `SELECT id, material_type_id, material_code, material_name, description, base_selling_rate,
-              purchase_cost, purchase_cost_modifier, internal_labour_cost, base_unit_id, is_active, created_at, updated_at
+              purchase_cost, purchase_cost_modifier, internal_labour_cost, finish, base_unit_id, is_active, created_at, updated_at
        FROM studio_materials
        ${whereClause}
        ORDER BY material_name ASC;`,
@@ -330,12 +331,12 @@ export class PostgresStudioMaterialsRepository {
     const result = await executor.query<IStudioV2MaterialDbRow>(
       `INSERT INTO studio_materials (
          material_type_id, material_code, material_name, description, base_selling_rate,
-         purchase_cost, purchase_cost_modifier, internal_labour_cost, base_unit_id, is_active, created_at, updated_at
+         purchase_cost, purchase_cost_modifier, internal_labour_cost, finish, base_unit_id, is_active, created_at, updated_at
        ) VALUES (
-         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW()
+         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW()
        )
        RETURNING id, material_type_id, material_code, material_name, description, base_selling_rate,
-                 purchase_cost, purchase_cost_modifier, internal_labour_cost, base_unit_id, is_active, created_at, updated_at;`,
+                 purchase_cost, purchase_cost_modifier, internal_labour_cost, finish, base_unit_id, is_active, created_at, updated_at;`,
       [
         data.materialTypeId,
         data.materialCode,
@@ -345,6 +346,7 @@ export class PostgresStudioMaterialsRepository {
         data.purchaseCost,
         data.purchaseCostModifier,
         data.internalLabourCost,
+        data.finish ?? null,
         data.baseUnitId,
         data.isActive,
       ]
@@ -374,6 +376,7 @@ export class PostgresStudioMaterialsRepository {
       purchaseCost: "purchase_cost",
       purchaseCostModifier: "purchase_cost_modifier",
       internalLabourCost: "internal_labour_cost",
+      finish: "finish",
       baseUnitId: "base_unit_id",
       isActive: "is_active",
     };
@@ -398,7 +401,7 @@ export class PostgresStudioMaterialsRepository {
        SET ${setClauses.join(", ")}
        WHERE id = $${paramIndex}
        RETURNING id, material_type_id, material_code, material_name, description, base_selling_rate,
-                 purchase_cost, purchase_cost_modifier, internal_labour_cost, base_unit_id, is_active, created_at, updated_at;`,
+                 purchase_cost, purchase_cost_modifier, internal_labour_cost, finish, base_unit_id, is_active, created_at, updated_at;`,
       params
     );
 

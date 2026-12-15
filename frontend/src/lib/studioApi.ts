@@ -226,6 +226,8 @@ export interface StudioMaterial {
   purchaseCost?: number | null;
   purchaseCostModifier?: number | null;
   internalLabourCost?: number | null;
+  /** Material-level finish tag (e.g. "silver", "gold") — free text. */
+  finish?: string | null;
   isActive: boolean;
   variants?: StudioVariantRecord[];
 }

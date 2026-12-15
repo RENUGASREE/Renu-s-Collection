@@ -1826,6 +1826,7 @@ export interface IStudioV2MaterialDbRow {
   purchase_cost: number | string | null;
   purchase_cost_modifier: number | string | null;
   internal_labour_cost: number | string | null;
+  finish: string | null;
   is_active: boolean;
   created_at: Date | string;
   updated_at: Date | string;
@@ -1843,6 +1844,7 @@ export interface IStudioV2MaterialRecord {
   purchaseCost: number | null;
   purchaseCostModifier: number | null;
   internalLabourCost: number | null;
+  finish: string | null;
   isActive: boolean;
   createdAt: Date | string;
   updatedAt: Date | string;

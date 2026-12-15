@@ -547,6 +547,7 @@ export const studioV2AdminMaterialSchema = z.object({
   purchaseCost: z.number().min(0).optional().nullable(),
   purchaseCostModifier: z.number().optional().nullable(),
   internalLabourCost: z.number().min(0).optional().nullable(),
+  finish: z.string().max(80).optional().nullable(),
   isActive: z.boolean().optional(),
 });
 export const studioV2AdminMaterialUpdateSchema = studioV2AdminMaterialSchema.partial();

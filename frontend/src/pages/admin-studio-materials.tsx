@@ -43,6 +43,7 @@ const EMPTY_MATERIAL = {
   purchaseCost: "",
   purchaseCostModifier: "",
   internalLabourCost: "",
+  finish: "",
   isActive: true,
 };
 
@@ -158,6 +159,7 @@ export default function AdminStudioMaterials() {
       purchaseCost: m.purchaseCost ?? "",
       purchaseCostModifier: m.purchaseCostModifier ?? "",
       internalLabourCost: m.internalLabourCost ?? "",
+      finish: m.finish ?? "",
       isActive: m.isActive,
     });
     setMaterialDialog(true);
@@ -178,6 +180,7 @@ export default function AdminStudioMaterials() {
           materialForm.purchaseCostModifier === "" ? null : Number(materialForm.purchaseCostModifier),
         internalLabourCost:
           materialForm.internalLabourCost === "" ? null : Number(materialForm.internalLabourCost),
+        finish: materialForm.finish?.trim() ? materialForm.finish.trim() : null,
         isActive: materialForm.isActive,
       };
       if (editingMaterial) {
@@ -805,6 +808,17 @@ export default function AdminStudioMaterials() {
                 <Label>Base selling rate (₹) *</Label>
                 <Input type="number" min={0} value={materialForm.baseSellingRate} onChange={(e) => setMaterialForm({ ...materialForm, baseSellingRate: e.target.value })} />
               </div>
+            </div>
+            <div>
+              <Label>Finish</Label>
+              <Input
+                value={materialForm.finish ?? ""}
+                onChange={(e) => setMaterialForm({ ...materialForm, finish: e.target.value })}
+                placeholder="e.g. silver, gold, rose gold"
+              />
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Free text — used for finish-aware matching (e.g. jump-ring selection). Leave empty if not applicable.
+              </p>
             </div>
             <div>
               <Label>Description</Label>
