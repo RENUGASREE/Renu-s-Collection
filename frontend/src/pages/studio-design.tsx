@@ -54,8 +54,8 @@ interface BeadPlacement {
  * Optional add-on charm — unlike recipe charms (fixed at chain ends or the
  * designated spot), these have NO fixed position: they hang between beads,
  * can be dragged to any bead gap, swapped like beads, and each renders with
- * its own jump-ring bail. Capped so total charms on the bracelet stay
- * within the charm variant max_count (default 3, recipe charms included).
+ * its own jump-ring bail. Capped by the design-level charm limit
+ * (Admin -> Studio -> Design Limits, default 3, recipe charms included).
  */
 interface CharmPlacement {
   id: string;
