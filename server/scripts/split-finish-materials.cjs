@@ -26,6 +26,8 @@ const MAP = [
   { oldSku: "MAT-EXTENSION-CHAIN-01-GOLD-30MM",   newMatCode: "MAT-EXTENSION-CHAIN-GOLD-01",   newMatName: "Extension Chain Gold",   finish: "gold",   newSku: "MAT-EXTENSION-CHAIN-GOLD-01-30MM" },
   { oldSku: "MAT-LOBSTER-CLASP-01-SILVER-12MM",   newMatCode: "MAT-LOBSTER-CLASP-SILVER-01",   newMatName: "Lobster Clasp Silver",   finish: "silver", newSku: "MAT-LOBSTER-CLASP-SILVER-01-12MM" },
   { oldSku: "MAT-LOBSTER-CLASP-01-GOLD-12MM",     newMatCode: "MAT-LOBSTER-CLASP-GOLD-01",     newMatName: "Lobster Clasp Gold",     finish: "gold",   newSku: "MAT-LOBSTER-CLASP-GOLD-01-12MM" },
+  { oldSku: "MAT-MEMORY-WIRE-01-SILVER",          newMatCode: "MAT-MEMORY-WIRE-SILVER-01",     newMatName: "Memory Wire Silver",    finish: "silver", newSku: "MAT-MEMORY-WIRE-SILVER-01-SILVER" },
+  { oldSku: "MAT-MEMORY-WIRE-01-GOLD",            newMatCode: "MAT-MEMORY-WIRE-GOLD-01",       newMatName: "Memory Wire Gold",      finish: "gold",   newSku: "MAT-MEMORY-WIRE-GOLD-01-GOLD" },
 ];
 
 async function main() {
