@@ -432,11 +432,11 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
         </div>
 
         {openGroup && renderBackToMaterials(field)}
-        {!openGroup && renderMaterialBrowser(field, groups)}
+        {renderMaterialBrowser(field, groups)}
 
         {gridOptions.length > 0 && (
           <div
-            className={`grid gap-2 sm:gap-2.5 ${
+            className={`${openGroup ? 'max-h-[24rem] overflow-y-auto overscroll-contain pr-1' : ''} grid gap-2 sm:gap-2.5 ${
               hasAnyImages
                 ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6'
                 : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
@@ -495,11 +495,11 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
         )}
 
         {openGroup && renderBackToMaterials(field)}
-        {!openGroup && renderMaterialBrowser(field, groups)}
+        {renderMaterialBrowser(field, groups)}
 
         {gridOptions.length > 0 && (
           <div
-            className={`grid gap-2 sm:gap-2.5 ${
+            className={`${openGroup ? 'max-h-[24rem] overflow-y-auto overscroll-contain pr-1' : ''} grid gap-2 sm:gap-2.5 ${
               hasAnyImages
                 ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6'
                 : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
