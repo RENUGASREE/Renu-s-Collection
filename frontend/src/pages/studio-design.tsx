@@ -742,6 +742,34 @@ export default function StudioDesignCustomize() {
   const totalBeads = recipeTotals.beads + placements.length;
   // Recipe charms already occupy slots in the bracelet-wide charm cap.
   const optionalCharmSlots = Math.max(0, CHARM_MAX_TOTAL - recipeTotals.charms);
+  const maxBeadPlacements = Math.max(0, BEAD_MAX - recipeTotals.beads);
+
+  // When the resolved design limits tighten — e.g. switching from a design
+  // allowing 5 charms to one allowing 3 — drop the most recently added
+  // placements so the design never exceeds its caps.
+  useEffect(() => {
+    if (charmPlacements.length > optionalCharmSlots) {
+      setCharmPlacements((prev) => prev.slice(0, optionalCharmSlots));
+      setDirty(true);
+      toast({
+        title: "Charm limit updated",
+        description: `This design allows ${CHARM_MAX_TOTAL} charm${CHARM_MAX_TOTAL === 1 ? "" : "s"} — extra charms were removed.`,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [charmPlacements.length, optionalCharmSlots]);
+
+  useEffect(() => {
+    if (placements.length > maxBeadPlacements) {
+      setPlacements((prev) => prev.slice(0, maxBeadPlacements));
+      setDirty(true);
+      toast({
+        title: "Bead limit updated",
+        description: `This design holds a maximum of ${BEAD_MAX} beads — extra beads were removed.`,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placements.length, maxBeadPlacements]);
 
   // Visual attributes for one optional charm placement (mirrors
   // placementVisual but also resolves the charm image for the canvas).
