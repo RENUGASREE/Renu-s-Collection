@@ -342,6 +342,21 @@ async function syncCustomizationFields(
     }
   }
 
+  // First pass: insert field rows and stage their options.
+  const stagedOptions: Array<{
+    fieldId: string;
+    label: string;
+    value: string;
+    materialId: string | null;
+    variantId: string | null;
+    variantSku: string | null;
+    materialName: string | null;
+    materialImageUrl: string | null;
+    imageUrl: string | null;
+    priceModifier: number;
+    sortOrder: number;
+  }> = [];
+
   for (let fieldIdx = 0; fieldIdx < fields.length; fieldIdx++) {
     const field = fields[fieldIdx];
     if (!field || typeof field !== "object") continue;
@@ -386,26 +401,49 @@ async function syncCustomizationFields(
           ? opt.materialId
           : null;
 
-      await db.query(
-        `INSERT INTO customization_field_options (
-           field_id, label, value, material_id, variant_id, variant_sku,
-           material_name, material_image_url, image_url, price_modifier, sort_order
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11);`,
-        [
-          fieldId,
-          String(opt.label ?? value),
-          value,
-          materialId,
-          variantSku ? variantIdBySku.get(variantSku) ?? null : null,
-          variantSku,
-          typeof opt.materialName === "string" ? opt.materialName : null,
-          typeof opt.materialImageUrl === "string" ? opt.materialImageUrl : null,
-          typeof opt.imageUrl === "string" ? opt.imageUrl : null,
-          Number(opt.priceModifier ?? 0) || 0,
-          optIdx,
-        ]
-      );
+      stagedOptions.push({
+        fieldId,
+        label: String(opt.label ?? value),
+        value,
+        materialId,
+        variantId: variantSku ? variantIdBySku.get(variantSku) ?? null : null,
+        variantSku,
+        materialName: typeof opt.materialName === "string" ? opt.materialName : null,
+        materialImageUrl: typeof opt.materialImageUrl === "string" ? opt.materialImageUrl : null,
+        imageUrl: typeof opt.imageUrl === "string" ? opt.imageUrl : null,
+        priceModifier: Number(opt.priceModifier ?? 0) || 0,
+        sortOrder: optIdx,
+      });
     }
+  }
+
+  // Second pass: one batched INSERT for every option across all fields —
+  // previously one round-trip per option made charm fields (70+ options)
+  // take many seconds to save.
+  if (stagedOptions.length > 0) {
+    await db.query(
+      `INSERT INTO customization_field_options (
+         field_id, label, value, material_id, variant_id, variant_sku,
+         material_name, material_image_url, image_url, price_modifier, sort_order
+       )
+       SELECT * FROM unnest(
+         $1::uuid[], $2::text[], $3::text[], $4::uuid[], $5::uuid[], $6::text[],
+         $7::text[], $8::text[], $9::text[], $10::numeric[], $11::int[]
+       );`,
+      [
+        stagedOptions.map((o) => o.fieldId),
+        stagedOptions.map((o) => o.label),
+        stagedOptions.map((o) => o.value),
+        stagedOptions.map((o) => o.materialId),
+        stagedOptions.map((o) => o.variantId),
+        stagedOptions.map((o) => o.variantSku),
+        stagedOptions.map((o) => o.materialName),
+        stagedOptions.map((o) => o.materialImageUrl),
+        stagedOptions.map((o) => o.imageUrl),
+        stagedOptions.map((o) => o.priceModifier),
+        stagedOptions.map((o) => o.sortOrder),
+      ]
+    );
   }
 }
 

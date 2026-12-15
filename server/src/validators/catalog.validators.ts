@@ -51,6 +51,8 @@ const customizationFieldValidationSchema = z.object({
   options: z.array(customizationOptionSchema).optional(),
   required: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
+  max: z.number().int().positive().nullable().optional(),
+  countMode: z.enum(["total_units", "distinct_types"]).nullable().optional(),
 });
 
 const optionalMediaUrlSchema = z.preprocess(
