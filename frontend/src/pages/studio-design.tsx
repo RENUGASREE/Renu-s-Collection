@@ -2193,6 +2193,21 @@ export default function StudioDesignCustomize() {
               </div>
             )}
 
+            {/* Design limits — resolved per design scope (Admin -> Studio ->
+                Design Limits). Shown so customers know the bead/charm bounds
+                before building. */}
+            <div className="mt-4 rounded-xl border border-[#E6D8D0] dark:border-border bg-white/70 dark:bg-card/60 px-3 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-[#756861] dark:text-muted-foreground">
+                This design allows
+              </span>
+              <span className="text-[11px] text-[#3E2F2A] dark:text-foreground">
+                <span className="font-semibold">{BEAD_MIN}–{BEAD_MAX}</span> beads
+              </span>
+              <span className="text-[11px] text-[#3E2F2A] dark:text-foreground">
+                up to <span className="font-semibold">{CHARM_MAX_TOTAL}</span> charm{CHARM_MAX_TOTAL === 1 ? "" : "s"}
+              </span>
+            </div>
+
             {/* Wrist size — adjustable fit target. Drives the recommended
                 bead count; one tap resizes the strand to match. */}
             <div className="mt-4 rounded-xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card px-3 py-2.5">
