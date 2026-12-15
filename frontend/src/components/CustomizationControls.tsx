@@ -148,16 +148,20 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
     ).length;
   };
 
-  const renderMaterialCard = (field: CustomizationField, group: MaterialGroup) => {
+  const renderMaterialCard = (field: CustomizationField, group: MaterialGroup, isOpen: boolean) => {
     const selectedCount = selectedCountInGroup(field, group);
     return (
       <button
         key={group.materialId}
         type="button"
         disabled={disabled}
-        onClick={() => setOpenMaterialKey(`${field.key}::${group.materialId}`)}
+        onClick={() =>
+          setOpenMaterialKey(isOpen ? null : `${field.key}::${group.materialId}`)
+        }
         className={`group relative rounded-lg border transition-all cursor-pointer flex flex-col overflow-hidden select-none text-left ${
-          selectedCount > 0
+          isOpen
+            ? 'border-[#B66F72] ring-2 ring-[#B66F72]/30 bg-[#B66F72]/5 dark:bg-primary/10'
+            : selectedCount > 0
             ? 'border-[#B66F72] ring-2 ring-[#B66F72]/30 bg-[#B66F72]/5 dark:bg-primary/10'
             : 'border-[#E6D8D0] dark:border-border hover:border-[#B66F72]/50 hover:bg-[#FBF7F3]/60 dark:hover:bg-muted/30 bg-white dark:bg-card'
         }`}
@@ -195,24 +199,45 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
     );
   };
 
-  const renderMaterialBrowser = (field: CustomizationField, groups: MaterialGroup[]) => {
+  const renderMaterialBrowser = (
+    field: CustomizationField,
+    groups: MaterialGroup[],
+    renderExpanded?: (group: MaterialGroup) => React.ReactNode
+  ) => {
     if (groups.length === 0) return null;
+    const prefix = `${field.key}::`;
+    const openId = openMaterialKey?.startsWith(prefix) ? openMaterialKey.slice(prefix.length) : null;
     return (
       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-2.5">
-        {groups.map((g) => renderMaterialCard(field, g))}
+        {groups.map((g) => {
+          const isOpen = g.materialId === openId;
+          return (
+            <React.Fragment key={g.materialId}>
+              {renderMaterialCard(field, g, isOpen)}
+              {isOpen && renderExpanded && (
+                <div className="col-span-full rounded-xl border border-[#B66F72]/40 bg-[#FBF7F3]/60 dark:bg-muted/20 p-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <p className="text-xs font-semibold text-[#342824] dark:text-foreground">
+                      {g.name} — choose a variant
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setOpenMaterialKey(null)}
+                      className="text-[11px] font-medium text-[#756861] hover:text-[#B66F72]"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  {renderExpanded(g)}
+                </div>
+              )}
+            </React.Fragment>
+          );
+        })}
       </div>
     );
   };
 
-  const renderBackToMaterials = (field: CustomizationField) => (
-    <button
-      type="button"
-      onClick={() => setOpenMaterialKey(null)}
-      className="text-xs font-medium text-[#B66F72] hover:text-[#A05A5D] inline-flex items-center gap-1"
-    >
-      ← Back to all materials
-    </button>
-  );
   const renderOptionCard = (
     field: CustomizationField,
     option: CustomizationOption,
@@ -407,11 +432,28 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
   const renderSelectField = (field: CustomizationField) => {
     const value = selections[field.key] as string | undefined;
     const displayName = normalizeFieldLabel(field.key, field.label);
-    const { groups, plain, openGroup } = materialView(field);
-    // Material drill-down open → show only that material's variants.
-    // Otherwise show material cards + any plain (unlinked) options.
-    const gridOptions = openGroup ? openGroup.options : plain;
+    const { groups, plain } = materialView(field);
+    // Material drill-down renders inside the clicked material card; the grid
+    // below always shows plain (unlinked) options.
+    const gridOptions = plain;
     const hasAnyImages = gridOptions.some((o) => !!o.imageUrl);
+    const variantGrid = (opts: CustomizationOption[]) => {
+      const imgs = opts.some((o) => !!o.imageUrl);
+      return (
+        <div
+          className={`max-h-[24rem] overflow-y-auto overscroll-contain pr-1 grid gap-2 sm:gap-2.5 ${
+            imgs
+              ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6'
+              : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
+          }`}
+        >
+          {opts.map((option) => {
+            const isSelected = value === option.value || value === option.label;
+            return renderOptionCard(field, option, isSelected, () => onChange(field.key, option.value));
+          })}
+        </div>
+      );
+    };
 
     return (
       <div key={field.key} className="space-y-3">
@@ -431,12 +473,11 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
           )}
         </div>
 
-        {openGroup && renderBackToMaterials(field)}
-        {renderMaterialBrowser(field, groups)}
+        {renderMaterialBrowser(field, groups, (g) => variantGrid(g.options))}
 
         {gridOptions.length > 0 && (
           <div
-            className={`${openGroup ? 'max-h-[24rem] overflow-y-auto overscroll-contain pr-1' : ''} grid gap-2 sm:gap-2.5 ${
+            className={`grid gap-2 sm:gap-2.5 ${
               hasAnyImages
                 ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6'
                 : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
@@ -456,8 +497,8 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
     const rawVal = selections[field.key];
     const values = Array.isArray(rawVal) ? (rawVal as string[]) : rawVal ? [String(rawVal)] : [];
     const displayName = normalizeFieldLabel(field.key, field.label);
-    const { groups, plain, openGroup } = materialView(field);
-    const gridOptions = openGroup ? openGroup.options : plain;
+    const { groups, plain } = materialView(field);
+    const gridOptions = plain;
     const hasAnyImages = gridOptions.some((o) => !!o.imageUrl);
 
     // Instant validation: maximum charms allowed
@@ -468,44 +509,7 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
       : values.length;
     const isAtMaxLimit = selectedCount >= effectiveMaxCharms;
 
-    return (
-      <div key={field.key} className="space-y-3">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-1.5">
-            <Label className="font-playfair font-semibold text-sm sm:text-base text-[#342824] dark:text-foreground">
-              {displayName}
-            </Label>
-            {field.required && values.length === 0 && (
-              <span className="text-[#B66F72] font-semibold text-xs">* (Required)</span>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-[#B66F72] bg-[#FAF4F1] dark:bg-muted/40 px-2.5 py-0.5 rounded-full border border-[#B66F72]/30">
-              Selected charms: {selectedCount} / {effectiveMaxCharms}
-            </span>
-          </div>
-        </div>
-
-        {/* Immediate alert when maximum charm limit is reached */}
-        {isAtMaxLimit && (
-          <div className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 text-amber-900 dark:text-amber-200 text-xs">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
-            <span>Maximum of {effectiveMaxCharms} charms reached. Remove a charm to select another.</span>
-          </div>
-        )}
-
-        {openGroup && renderBackToMaterials(field)}
-        {renderMaterialBrowser(field, groups)}
-
-        {gridOptions.length > 0 && (
-          <div
-            className={`${openGroup ? 'max-h-[24rem] overflow-y-auto overscroll-contain pr-1' : ''} grid gap-2 sm:gap-2.5 ${
-              hasAnyImages
-                ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6'
-                : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
-            }`}
-          >
-          {gridOptions.map((option) => {
+    const renderMultiOption = (option: CustomizationOption) => {
             const count = values.filter((v) => v === option.value || v === option.label).length;
             const isSelected = count > 0;
 
@@ -588,7 +592,60 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
               disableSelect,
               remainingStock
             );
-          })}
+    };
+
+    const variantGrid = (opts: CustomizationOption[]) => {
+      const imgs = opts.some((o) => !!o.imageUrl);
+      return (
+        <div
+          className={`max-h-[24rem] overflow-y-auto overscroll-contain pr-1 grid gap-2 sm:gap-2.5 ${
+            imgs
+              ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6'
+              : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
+          }`}
+        >
+          {opts.map((option) => renderMultiOption(option))}
+        </div>
+      );
+    };
+
+    return (
+      <div key={field.key} className="space-y-3">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-1.5">
+            <Label className="font-playfair font-semibold text-sm sm:text-base text-[#342824] dark:text-foreground">
+              {displayName}
+            </Label>
+            {field.required && values.length === 0 && (
+              <span className="text-[#B66F72] font-semibold text-xs">* (Required)</span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-[#B66F72] bg-[#FAF4F1] dark:bg-muted/40 px-2.5 py-0.5 rounded-full border border-[#B66F72]/30">
+              Selected charms: {selectedCount} / {effectiveMaxCharms}
+            </span>
+          </div>
+        </div>
+
+        {/* Immediate alert when maximum charm limit is reached */}
+        {isAtMaxLimit && (
+          <div className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 text-amber-900 dark:text-amber-200 text-xs">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+            <span>Maximum of {effectiveMaxCharms} charms reached. Remove a charm to select another.</span>
+          </div>
+        )}
+
+        {renderMaterialBrowser(field, groups, (g) => variantGrid(g.options))}
+
+        {gridOptions.length > 0 && (
+          <div
+            className={`grid gap-2 sm:gap-2.5 ${
+              hasAnyImages
+                ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6'
+                : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
+            }`}
+          >
+          {gridOptions.map((option) => renderMultiOption(option))}
           </div>
         )}
       </div>
