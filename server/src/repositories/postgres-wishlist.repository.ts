@@ -92,7 +92,7 @@ export class PostgresWishlistRepository {
     const result = await executor.query<IWishlistItemDbRow>(
       `SELECT w.id, w.user_id, w.product_id, w.created_at, w.updated_at,
               p.name AS product_name, p.sku AS product_sku, p.price AS product_price,
-              p.sale_price AS product_sale_price, p.media AS product_media,
+              p.sale_price AS product_sale_price,
               p.stock AS product_stock, p.is_active AS product_is_active
        FROM wishlist_items w
        LEFT JOIN products p ON w.product_id = p.id
@@ -101,7 +101,9 @@ export class PostgresWishlistRepository {
       [userId]
     );
 
-    return result.rows.map(mapRowToWishlistItem);
+    const records = result.rows.map(mapRowToWishlistItem);
+    await this.attachProductMedia(records, client);
+    return records;
   }
 
   /**
@@ -118,7 +120,7 @@ export class PostgresWishlistRepository {
     const result = await executor.query<IWishlistItemDbRow>(
       `SELECT w.id, w.user_id, w.product_id, w.created_at, w.updated_at,
               p.name AS product_name, p.sku AS product_sku, p.price AS product_price,
-              p.sale_price AS product_sale_price, p.media AS product_media,
+              p.sale_price AS product_sale_price,
               p.stock AS product_stock, p.is_active AS product_is_active
        FROM wishlist_items w
        LEFT JOIN products p ON w.product_id = p.id
@@ -128,7 +130,57 @@ export class PostgresWishlistRepository {
     );
 
     if (result.rowCount === 0 || !result.rows[0]) return null;
-    return mapRowToWishlistItem(result.rows[0]);
+    const record = mapRowToWishlistItem(result.rows[0]);
+    await this.attachProductMedia([record], client);
+    return record;
+  }
+
+  /**
+   * Hydrates `product.media` from the relational `product_media` table —
+   * `products.media` JSONB was dropped in migration 029.
+   */
+  private async attachProductMedia(
+    records: IWishlistItemRecord[],
+    client?: IDbClient
+  ): Promise<void> {
+    const productIds = records.map((r) => r.productId).filter(Boolean);
+    if (productIds.length === 0) return;
+
+    const executor = this.getExecutor(client);
+    const result = await executor.query<{
+      product_id: string;
+      url: string;
+      alt: string | null;
+      type: string | null;
+      is_primary: boolean | null;
+      sort_order: number | string | null;
+    }>(
+      `SELECT product_id, url, alt, type, is_primary, sort_order
+       FROM product_media
+       WHERE product_id = ANY($1::varchar[])
+       ORDER BY sort_order ASC;`,
+      [productIds]
+    );
+
+    const byProduct = new Map<string, any[]>();
+    for (const row of result.rows) {
+      const list = byProduct.get(row.product_id) ?? [];
+      list.push({
+        url: row.url,
+        alt: row.alt ?? undefined,
+        type: row.type === "video" ? "video" : "image",
+        isPrimary: Boolean(row.is_primary),
+        sortOrder: Number(row.sort_order ?? list.length),
+      });
+      byProduct.set(row.product_id, list);
+    }
+
+    for (const record of records) {
+      const media = byProduct.get(record.productId);
+      if (record.product && media && media.length > 0) {
+        record.product.media = media;
+      }
+    }
   }
 
   /**
