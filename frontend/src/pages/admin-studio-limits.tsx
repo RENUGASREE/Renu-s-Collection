@@ -75,16 +75,32 @@ export default function AdminStudioLimits() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const scopeOptions = useMemo(() => {
-    const opts = new Set<string>();
+  // Design-code tree: family -> style -> [design codes], derived from the
+  // active base designs so admins can browse instead of typing scope keys.
+  const scopeTree = useMemo(() => {
+    const tree = new Map<string, Map<string, string[]>>();
     for (const code of designCodes) {
       const parts = code.split("-").filter(Boolean);
-      if (parts.length >= 1) opts.add(parts[0]);
-      if (parts.length >= 2) opts.add(`${parts[0]}-${parts[1]}`);
-      opts.add(code);
+      if (parts.length < 2) continue;
+      const family = parts[0];
+      const style = `${parts[0]}-${parts[1]}`;
+      if (!tree.has(family)) tree.set(family, new Map());
+      const styles = tree.get(family)!;
+      if (!styles.has(style)) styles.set(style, []);
+      styles.get(style)!.push(code);
     }
-    return [...opts].sort();
+    return tree;
   }, [designCodes]);
+
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const toggleExpand = (key: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const pickScopeKey = (key: string) => setForm((f) => ({ ...f, scopeKey: key }));
 
   const startEdit = (l: StudioDesignLimitRecord) => {
     setEditingId(l.id);
@@ -194,25 +210,105 @@ export default function AdminStudioLimits() {
               <div className="space-y-1.5">
                 <Label className={labelCls}>Scope key</Label>
                 <Input
-                  list="scope-key-options"
                   value={form.scopeKey}
                   onChange={(e) => setForm({ ...form, scopeKey: e.target.value.toUpperCase() })}
                   placeholder={form.scopeType === "family" ? "MW" : form.scopeType === "style" ? "MW-NOHANG" : "MW-NOHANG-GOLD"}
                   className={inputCls}
                 />
-                <datalist id="scope-key-options">
-                  {scopeOptions
-                    .filter((o) => {
-                      if (form.scopeType === "family") return !o.includes("-", 2) || o.split("-").length === 1;
-                      if (form.scopeType === "style") return o.split("-").length === 2;
-                      return o.split("-").length >= 3;
-                    })
-                    .map((o) => (
-                      <option key={o} value={o} />
-                    ))}
-                </datalist>
+                {scopeTree.size > 0 && (
+                  <div className="rounded-lg border border-[#E6D8D0] dark:border-border max-h-56 overflow-y-auto bg-[#FBF7F3] dark:bg-muted/30">
+                    {[...scopeTree.entries()].map(([family, styles]) => {
+                      const famKey = `f:${family}`;
+                      const famOpen = expanded.has(famKey);
+                      // Family scope: the family itself is the selectable key.
+                      if (form.scopeType === "family") {
+                        return (
+                          <button
+                            key={family}
+                            type="button"
+                            onClick={() => pickScopeKey(family)}
+                            className={`w-full text-left px-3 py-2 text-xs font-semibold font-mono transition-colors ${
+                              form.scopeKey === family
+                                ? "bg-[#B66F72]/15 text-[#B66F72]"
+                                : "text-[#3E2F2A] dark:text-foreground hover:bg-[#F1E6DF]/60 dark:hover:bg-muted"
+                            }`}
+                          >
+                            {family}
+                          </button>
+                        );
+                      }
+                      return (
+                        <div key={family}>
+                          <button
+                            type="button"
+                            onClick={() => toggleExpand(famKey)}
+                            className="w-full flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#756861] dark:text-muted-foreground hover:bg-[#F1E6DF]/60 dark:hover:bg-muted"
+                          >
+                            <span className="w-3 text-center">{famOpen ? "▾" : "▸"}</span>
+                            <span className="font-mono">{family}</span>
+                            <span className="ml-auto text-[10px] font-normal">
+                              {styles.size} style{styles.size === 1 ? "" : "s"}
+                            </span>
+                          </button>
+                          {famOpen &&
+                            [...styles.entries()].map(([style, designs]) => {
+                              const styleKey = `s:${style}`;
+                              const styleOpen = expanded.has(styleKey);
+                              // Style scope: the style key is selectable; designs are just a count hint.
+                              if (form.scopeType === "style") {
+                                return (
+                                  <button
+                                    key={style}
+                                    type="button"
+                                    onClick={() => pickScopeKey(style)}
+                                    className={`w-full text-left pl-8 pr-3 py-1.5 text-xs font-mono transition-colors ${
+                                      form.scopeKey === style
+                                        ? "bg-[#B66F72]/15 text-[#B66F72] font-semibold"
+                                        : "text-[#3E2F2A] dark:text-foreground hover:bg-[#F1E6DF]/60 dark:hover:bg-muted"
+                                    }`}
+                                  >
+                                    {style}
+                                    <span className="ml-2 text-[10px] text-[#756861] font-normal">{designs.length} design{designs.length === 1 ? "" : "s"}</span>
+                                  </button>
+                                );
+                              }
+                              // Design scope: expand style to reveal each design code.
+                              return (
+                                <div key={style}>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleExpand(styleKey)}
+                                    className="w-full flex items-center gap-1.5 pl-6 pr-3 py-1.5 text-xs font-mono text-[#756861] dark:text-muted-foreground hover:bg-[#F1E6DF]/60 dark:hover:bg-muted"
+                                  >
+                                    <span className="w-3 text-center">{styleOpen ? "▾" : "▸"}</span>
+                                    {style}
+                                    <span className="ml-auto text-[10px]">{designs.length}</span>
+                                  </button>
+                                  {styleOpen &&
+                                    designs.map((design) => (
+                                      <button
+                                        key={design}
+                                        type="button"
+                                        onClick={() => pickScopeKey(design)}
+                                        className={`w-full text-left pl-12 pr-3 py-1.5 text-xs font-mono transition-colors ${
+                                          form.scopeKey === design
+                                            ? "bg-[#B66F72]/15 text-[#B66F72] font-semibold"
+                                            : "text-[#3E2F2A] dark:text-foreground hover:bg-[#F1E6DF]/60 dark:hover:bg-muted"
+                                        }`}
+                                      >
+                                        {design}
+                                      </button>
+                                    ))}
+                                </div>
+                              );
+                            })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 <p className="text-[11px] text-[#756861] dark:text-muted-foreground">
-                  Pick from existing design codes or type a key manually.
+                  Pick a scope from the tree or type a key manually for designs not yet created.
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3">
