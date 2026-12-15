@@ -30,6 +30,8 @@ interface CustomizationField {
   options?: CustomizationOption[];
   required?: boolean;
   sortOrder?: number;
+  max?: number | null;
+  countMode?: 'total_units' | 'distinct_types' | null;
 }
 
 interface Category {
@@ -741,6 +743,50 @@ function FieldForm({
           </label>
         </div>
       </div>
+
+      {/* Multi-select limits (per-category / subcategory) */}
+      {formData.type === 'multiselect' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3.5 bg-[#F1E6DF]/50 dark:bg-muted/30 rounded-xl border border-[#E6D8D0] dark:border-border">
+          <div className="space-y-1.5">
+            <Label htmlFor="maxSelections" className={labelCls}>Max selections</Label>
+            <Input
+              id="maxSelections"
+              type="number"
+              min={1}
+              placeholder="Default (3)"
+              value={formData.max ?? ''}
+              onChange={(e) => {
+                const n = e.target.value === '' ? null : Math.max(1, Number(e.target.value));
+                setFormData({ ...formData, max: Number.isFinite(n as number) ? n : null });
+              }}
+              className={inputCls}
+            />
+            <p className="text-[11px] text-[#756861] dark:text-muted-foreground">
+              Leave empty for the default limit of 3. Set per subcategory to override the parent.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="countMode" className={labelCls}>Count mode</Label>
+            <select
+              id="countMode"
+              value={formData.countMode ?? 'total_units'}
+              onChange={(e) =>
+                setFormData({
+                  ...formData,
+                  countMode: e.target.value === 'distinct_types' ? 'distinct_types' : 'total_units',
+                })
+              }
+              className="w-full px-3 py-2 border border-[#E6D8D0] dark:border-border rounded-md bg-white dark:bg-background text-[#342824] dark:text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-[#B66F72]/30"
+            >
+              <option value="total_units">Total picks</option>
+              <option value="distinct_types">Distinct charm types</option>
+            </select>
+            <p className="text-[11px] text-[#756861] dark:text-muted-foreground">
+              "Distinct types" lets the same charm be picked multiple times while counting once.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Info for text/number */}
       {(formData.type === 'text' || formData.type === 'number') && (

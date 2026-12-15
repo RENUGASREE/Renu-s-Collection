@@ -81,6 +81,10 @@ export interface IVariantStockInfo {
   available: number;
   /** True when a studio_variant_inventory row exists for the base unit. */
   hasInventoryRow: boolean;
+  /** studio_material_types.type_code (e.g. 'charm', 'bead', 'finding'). */
+  materialTypeCode: string | null;
+  /** Selling rate: material base_selling_rate + variant selling_rate_modifier. */
+  rate: number;
 }
 
 export interface ICustomizationDemandLine {
@@ -96,6 +100,8 @@ export interface ICustomizationDemandLine {
   reserved: number;
   /** False when the variant is inactive or delinked from customization. */
   purchasable: boolean;
+  /** studio_material_types.type_code for the variant's material. */
+  materialTypeCode: string | null;
 }
 
 export interface IUnmappedSelection {
@@ -140,17 +146,23 @@ export async function getVariantStockMap(
     link_to_customization: boolean;
     material_id: string;
     material_name: string;
+    material_type_code: string | null;
     unit_id: string;
     on_hand: string | number | null;
     reserved: string | number | null;
     inventory_variant_id: string | null;
+    base_selling_rate: string | number | null;
+    selling_rate_modifier: string | number | null;
   }>(
     `SELECT v.id AS variant_id, v.variant_sku, v.variant_name, v.is_active, v.link_to_customization,
             m.id AS material_id, m.material_name, m.base_unit_id AS unit_id,
+            mt.type_code AS material_type_code,
             i.on_hand_quantity AS on_hand, i.reserved_quantity AS reserved,
-            i.variant_id AS inventory_variant_id
+            i.variant_id AS inventory_variant_id,
+            m.base_selling_rate, v.selling_rate_modifier
      FROM studio_material_variants v
      JOIN studio_materials m ON m.id = v.material_id
+     LEFT JOIN studio_material_types mt ON mt.id = m.material_type_id
      LEFT JOIN studio_variant_inventory i
        ON i.variant_id = v.id AND i.unit_id = m.base_unit_id
      WHERE v.variant_sku = ANY($1::text[]);`,
@@ -174,9 +186,123 @@ export async function getVariantStockMap(
       reserved,
       available: Math.max(0, onHand - reserved),
       hasInventoryRow: row.inventory_variant_id !== null && row.inventory_variant_id !== undefined,
+      materialTypeCode: row.material_type_code ?? null,
+      rate:
+        Number(row.base_selling_rate ?? 0) + Number(row.selling_rate_modifier ?? 0),
     });
   }
   return map;
+}
+
+// ---------------------------------------------------------------------------
+// Finish → jump-ring auto-add
+// ---------------------------------------------------------------------------
+
+export type JumpRingFinish = "gold" | "silver";
+
+const FINISH_FIELD_RE = /finish/i;
+
+/**
+ * Finds the customer-selected finish for a customized product. Looks for a
+ * customization field whose key or label mentions "finish" (e.g. a product-
+ * level "Metal Finish" select with Gold/Silver options). Checks the flat
+ * selections first, then the first unit configuration. Defaults to 'silver'
+ * when no finish field is configured or the value is unrecognized.
+ */
+export function resolveCustomizationFinish(
+  fields: any[],
+  customization: ICustomizationLike | null | undefined
+): JumpRingFinish {
+  const finishField = fields.find(
+    (f) => FINISH_FIELD_RE.test(String(f?.key ?? "")) || FINISH_FIELD_RE.test(String(f?.label ?? ""))
+  );
+  if (!finishField) return "silver";
+
+  const candidates: any[] = [];
+  const flat = customization?.selections?.[finishField.key];
+  if (flat !== undefined && flat !== null && flat !== "") candidates.push(flat);
+  const firstUnit = customization?.unitConfigurations?.find(
+    (u) => u?.selections?.[finishField.key] !== undefined && u?.selections?.[finishField.key] !== null && u?.selections?.[finishField.key] !== ""
+  )?.selections?.[finishField.key];
+  if (firstUnit !== undefined && firstUnit !== null && firstUnit !== "") candidates.push(firstUnit);
+
+  for (const raw of candidates) {
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    const s = norm(value);
+    if (!s) continue;
+    if (s.includes("gold")) return "gold";
+    if (s.includes("silver")) return "silver";
+  }
+  return "silver";
+}
+
+/**
+ * Resolves the inventory-backed jump-ring variant for a finish. Matches
+ * finding-type materials whose name/SKU contains "jump ring" and the finish
+ * token (gold/silver). Returns null when no matching variant exists — callers
+ * surface that as an unmapped demand rather than silently skipping stock.
+ */
+export async function resolveJumpRingVariant(
+  finish: JumpRingFinish,
+  client?: IDbClient
+): Promise<IVariantStockInfo | null> {
+  const executor = client ?? getPool();
+  const finishPattern = finish === "gold" ? "%gold%" : "%silver%";
+  const result = await executor.query<{
+    variant_id: string;
+    variant_sku: string | null;
+    variant_name: string | null;
+    is_active: boolean;
+    link_to_customization: boolean;
+    material_id: string;
+    material_name: string;
+    material_type_code: string | null;
+    unit_id: string;
+    on_hand: string | number | null;
+    reserved: string | number | null;
+    inventory_variant_id: string | null;
+    base_selling_rate: string | number | null;
+    selling_rate_modifier: string | number | null;
+  }>(
+    `SELECT v.id AS variant_id, v.variant_sku, v.variant_name, v.is_active, v.link_to_customization,
+            m.id AS material_id, m.material_name, m.base_unit_id AS unit_id,
+            mt.type_code AS material_type_code,
+            i.on_hand_quantity AS on_hand, i.reserved_quantity AS reserved,
+            i.variant_id AS inventory_variant_id,
+            m.base_selling_rate, v.selling_rate_modifier
+     FROM studio_material_variants v
+     JOIN studio_materials m ON m.id = v.material_id
+     LEFT JOIN studio_material_types mt ON mt.id = m.material_type_id
+     LEFT JOIN studio_variant_inventory i
+       ON i.variant_id = v.id AND i.unit_id = m.base_unit_id
+     WHERE mt.type_code = 'finding'
+       AND v.is_active
+       AND (m.material_name ILIKE '%jump%ring%' OR v.variant_name ILIKE '%jump%ring%' OR v.variant_sku ILIKE '%jump%ring%')
+       AND (v.variant_name ILIKE $1 OR v.variant_sku ILIKE $1 OR m.material_name ILIKE $1)
+     ORDER BY v.variant_sku
+     LIMIT 1;`,
+    [finishPattern]
+  );
+  const row = result.rows[0];
+  if (!row || !row.variant_sku) return null;
+  const onHand = Number(row.on_hand ?? 0);
+  const reserved = Number(row.reserved ?? 0);
+  return {
+    variantId: String(row.variant_id),
+    variantSku: row.variant_sku,
+    unitId: String(row.unit_id),
+    materialId: String(row.material_id),
+    materialName: row.material_name,
+    variantName: row.variant_name,
+    isActive: row.is_active !== false,
+    linkToCustomization: row.link_to_customization !== false,
+    onHand,
+    reserved,
+    available: Math.max(0, onHand - reserved),
+    hasInventoryRow: row.inventory_variant_id !== null && row.inventory_variant_id !== undefined,
+    materialTypeCode: row.material_type_code ?? null,
+    rate: Number(row.base_selling_rate ?? 0) + Number(row.selling_rate_modifier ?? 0),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -292,6 +418,7 @@ export async function computeCustomizationDemand(
       onHand: info.onHand,
       reserved: info.reserved,
       purchasable: info.isActive && info.linkToCustomization,
+      materialTypeCode: info.materialTypeCode,
     });
   }
 
@@ -303,6 +430,39 @@ export async function computeCustomizationDemand(
     const ex = merged.get(key);
     if (ex) ex.quantity += l.quantity;
     else merged.set(key, { ...l });
+  }
+
+  // Jump-ring auto-add: every charm-type selection consumes one finding
+  // variant matching the product-level finish (default silver). Rings are
+  // inventory-tracked even though the customer never picks them directly.
+  const charmTotal = [...merged.values()]
+    .filter((l) => l.materialTypeCode === "charm")
+    .reduce((sum, l) => sum + l.quantity, 0);
+  if (charmTotal > 0) {
+    const finish = resolveCustomizationFinish(fields, customization);
+    const ring = await resolveJumpRingVariant(finish, client);
+    if (ring) {
+      merged.set(`${ring.variantId}:${ring.unitId}`, {
+        variantId: ring.variantId,
+        unitId: ring.unitId,
+        sku: ring.variantSku,
+        quantity: charmTotal,
+        label: `${ring.materialName}${ring.variantName ? ` (${ring.variantName})` : ""} jump ring`,
+        materialName: ring.materialName,
+        variantName: ring.variantName,
+        available: ring.available,
+        onHand: ring.onHand,
+        reserved: ring.reserved,
+        purchasable: ring.isActive,
+        materialTypeCode: ring.materialTypeCode,
+      });
+    } else {
+      unmapped.push({
+        fieldKey: "",
+        value: `jump_ring:${finish}`,
+        reason: "jump_ring_variant_missing",
+      });
+    }
   }
 
   return { lines: [...merged.values()], unmapped };

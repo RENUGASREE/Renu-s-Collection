@@ -188,6 +188,8 @@ interface CustomizationFieldRow {
   field_type: string;
   is_required: boolean;
   sort_order: number;
+  max_selections: number | null;
+  count_mode: string | null;
 }
 
 /**
@@ -202,7 +204,8 @@ async function loadCustomizationFieldsMap(
   if (categoryIds.length === 0) return map;
 
   const fieldsResult = await db.query<CustomizationFieldRow>(
-    `SELECT id, category_id, field_key, label, field_type, is_required, sort_order
+    `SELECT id, category_id, field_key, label, field_type, is_required, sort_order,
+            max_selections, count_mode
      FROM customization_fields
      WHERE category_id = ANY($1::varchar[])
      ORDER BY sort_order ASC, created_at ASC;`,
@@ -297,6 +300,8 @@ async function loadCustomizationFieldsMap(
       required: field.is_required,
       sortOrder: field.sort_order,
     };
+    if (field.max_selections != null) assembled.max = Number(field.max_selections);
+    if (field.count_mode) assembled.countMode = field.count_mode;
     list.push(assembled);
     map.set(field.category_id, list);
   }
@@ -343,9 +348,16 @@ async function syncCustomizationFields(
     const fieldKey = String(field.key ?? "").trim();
     if (!fieldKey) continue;
 
+    const maxSelections =
+      Number.isInteger(field.max) && (field.max as number) > 0 ? (field.max as number) : null;
+    const countMode =
+      field.countMode === "distinct_types" || field.countMode === "total_units"
+        ? field.countMode
+        : null;
+
     const fieldResult = await db.query<{ id: string }>(
-      `INSERT INTO customization_fields (category_id, field_key, label, field_type, is_required, sort_order)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO customization_fields (category_id, field_key, label, field_type, is_required, sort_order, max_selections, count_mode)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id;`,
       [
         categoryId,
@@ -354,6 +366,8 @@ async function syncCustomizationFields(
         String(field.type ?? "select"),
         Boolean(field.required),
         Number.isInteger(field.sortOrder) ? field.sortOrder : fieldIdx,
+        maxSelections,
+        countMode,
       ]
     );
     const fieldId = fieldResult.rows[0]?.id;

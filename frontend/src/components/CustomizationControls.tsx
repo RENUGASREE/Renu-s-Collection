@@ -462,7 +462,7 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
 
     // Instant validation: maximum charms allowed
     const effectiveMaxCharms = maxCharms ?? (field as any).max ?? 3;
-    const countMode = charmCountMode ?? "total_units";
+    const countMode = charmCountMode ?? (field as any).countMode ?? "total_units";
     const selectedCount = countMode === "distinct_types"
       ? new Set(values).size
       : values.length;

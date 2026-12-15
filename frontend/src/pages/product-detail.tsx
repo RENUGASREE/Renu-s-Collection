@@ -1024,7 +1024,6 @@ export default function ProductDetail() {
                     selections={customizationSelections}
                     onChange={handleCustomizationChange}
                     disabled={!product.isInStock}
-                    maxCharms={3}
                     allUnitSelections={unitConfigurations.map(u => u.selections || {})}
                     currentUnitIndex={activeUnitIndex}
                   />

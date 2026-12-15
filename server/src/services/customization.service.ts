@@ -271,6 +271,71 @@ export async function calculatePrice(
     }
   }
 
+  // Jump-ring auto-add pricing: each selected charm-type variant consumes one
+  // finding (jump ring) whose cost is added per charm. Resolves the finish
+  // from the product-level finish field (default silver) and the ring's live
+  // selling rate. Skipped silently when no charm is selected; a missing ring
+  // variant is surfaced by inventory demand validation instead.
+  const charmSkus = new Set<string>();
+  for (const field of fields) {
+    const value = selections[field.key];
+    if (value === undefined || value === null || value === "") continue;
+    const values = Array.isArray(value) ? value : [value];
+    for (const v of values) {
+      const option = field.options?.find((o: { value: string; label: string }) => {
+        if (typeof v === "string") {
+          return (
+            o.value.trim().toLowerCase() === v.trim().toLowerCase() ||
+            o.label.trim().toLowerCase() === v.trim().toLowerCase()
+          );
+        }
+        return o.value === v || o.label === v;
+      });
+      const sku = typeof (option as any)?.variantSku === "string" ? (option as any).variantSku.trim() : "";
+      if (sku) charmSkus.add(sku);
+    }
+  }
+  if (charmSkus.size > 0) {
+    const {
+      getVariantStockMap,
+      resolveCustomizationFinish,
+      resolveJumpRingVariant,
+    } = await import("./product-customization-inventory.service.js");
+    const stockMap = await getVariantStockMap([...charmSkus], client);
+    let charmCount = 0;
+    for (const field of fields) {
+      const value = selections[field.key];
+      if (value === undefined || value === null || value === "") continue;
+      const values = Array.isArray(value) ? value : [value];
+      for (const v of values) {
+        const option = field.options?.find((o: { value: string; label: string }) => {
+          if (typeof v === "string") {
+            return (
+              o.value.trim().toLowerCase() === v.trim().toLowerCase() ||
+              o.label.trim().toLowerCase() === v.trim().toLowerCase()
+            );
+          }
+          return o.value === v || o.label === v;
+        });
+        const sku = typeof (option as any)?.variantSku === "string" ? (option as any).variantSku.trim() : "";
+        if (sku && stockMap.get(sku)?.materialTypeCode === "charm") charmCount += 1;
+      }
+    }
+    if (charmCount > 0) {
+      const finish = resolveCustomizationFinish(fields, { selections });
+      const ring = await resolveJumpRingVariant(finish, client);
+      if (ring && ring.rate > 0) {
+        const ringTotal = ring.rate * charmCount;
+        priceModifier += ringTotal;
+        breakdown.push({
+          field: "Jump Ring",
+          option: `${finish === "gold" ? "Gold" : "Silver"} jump ring ×${charmCount}`,
+          modifier: ringTotal,
+        });
+      }
+    }
+  }
+
   return {
     basePrice,
     priceModifier,
@@ -322,6 +387,28 @@ export async function validateCustomization(
             if (!option) {
               errors.push(`Invalid option for ${field.label}: ${v}`);
             }
+          }
+        }
+
+        // Per-field selection cap (subcategory-configurable). Mirrors the
+        // storefront: 'total_units' counts every pick, 'distinct_types'
+        // counts unique option values. NULL max falls back to the storefront
+        // default of 3 for multiselect fields.
+        const maxSel =
+          Number.isInteger((field as any).max) && (field as any).max > 0
+            ? (field as any).max
+            : field.type === "multiselect"
+              ? 3
+              : null;
+        if (field.type === "multiselect" && maxSel) {
+          const values = (Array.isArray(rawVal) ? rawVal : [rawVal])
+            .filter((v: any) => v !== undefined && v !== null && v !== "");
+          const count =
+            (field as any).countMode === "distinct_types"
+              ? new Set(values.map((v: any) => String(v).trim().toLowerCase())).size
+              : values.length;
+          if (count > maxSel) {
+            errors.push(`${field.label} allows a maximum of ${maxSel} selection${maxSel === 1 ? "" : "s"}`);
           }
         }
       }
