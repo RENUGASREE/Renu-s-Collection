@@ -661,7 +661,7 @@ export default function AdminStudioMaterials() {
                                 <ImagePlus className="w-4 h-4 text-[#D8C4BC]" />
                               )}
                             </div>
-                            <div className="flex items-center gap-1">
+                            <div className="flex flex-col items-start gap-1">
                               <Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={uploading} onClick={onPick}>
                                 {uploading ? <Loader2 className="w-3 h-3 animate-spin" /> : link?.storageUrl ? "Replace" : "Upload"}
                               </Button>
