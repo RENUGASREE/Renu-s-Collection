@@ -427,18 +427,23 @@ export async function addCartItem(
 
     // Aggregate stock check across EVERY cart line for this product —
     // split or duplicate lines must not bypass inventory limits.
+    const otherLinesQty = cart.items
+      .filter(
+        (i) =>
+          i.productId === product.id &&
+          !i.savedForLater &&
+          (!existing || i.id !== existing.id)
+      )
+      .reduce((s, i) => s + i.quantity, 0);
     const projectedQty =
-      cart.items
-        .filter(
-          (i) =>
-            i.productId === product.id &&
-            !i.savedForLater &&
-            (!existing || i.id !== existing.id)
-        )
-        .reduce((s, i) => s + i.quantity, 0) +
-      (existing ? existing.quantity + requestedQty : requestedQty);
+      otherLinesQty + (existing ? existing.quantity + requestedQty : requestedQty);
     if (product.stock < projectedQty) {
-      throw new AppError(`Only ${product.stock} items available in stock`, 400);
+      throw new AppError(
+        otherLinesQty > 0
+          ? `Only ${product.stock} items available in stock (${otherLinesQty} already in your cart)`
+          : `Only ${product.stock} items available in stock`,
+        400
+      );
     }
 
     // Aggregated customization-stock check: merges demand from this line

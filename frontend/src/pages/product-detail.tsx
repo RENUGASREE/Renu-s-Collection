@@ -140,6 +140,7 @@ export default function ProductDetail() {
   } | null>(null);
   const [hasCustomizationAvailable, setHasCustomizationAvailable] = useState(false);
   const [customizationMode, setCustomizationMode] = useState<'standard' | 'customized'>('standard');
+  const [inCartQty, setInCartQty] = useState(0);
   const showCustomization = customizationMode === 'customized';
   const [isInWishlist, setIsInWishlist] = useState(false);
   const [, setWishlistIds] = useState<Set<string>>(new Set());
@@ -224,9 +225,30 @@ export default function ProductDetail() {
     }
   }, [user, productId]);
 
+  // How many units of THIS product are already in the customer's cart —
+  // stock checks must account for them, not just product.stock alone.
+  const fetchCartQty = useCallback(async () => {
+    if (!user || !productId) {
+      setInCartQty(0);
+      return;
+    }
+    try {
+      const res = await apiRequest("GET", "/api/v1/cart");
+      const data = await res.json();
+      const items = data.data || [];
+      const qty = items
+        .filter((i: any) => String(i.productId) === String(productId) && !i.savedForLater)
+        .reduce((s: number, i: any) => s + Number(i.quantity || 0), 0);
+      setInCartQty(qty);
+    } catch {
+      setInCartQty(0);
+    }
+  }, [user, productId]);
+
   useEffect(() => {
     fetchProduct();
     fetchWishlist();
+    fetchCartQty();
 
     const fetchCategories = async () => {
       try {
@@ -238,7 +260,7 @@ export default function ProductDetail() {
       }
     };
     fetchCategories();
-  }, [fetchProduct, fetchWishlist]);
+  }, [fetchProduct, fetchWishlist, fetchCartQty]);
 
   const getProductBreadcrumbs = (): CategoryItem[] => {
     if (!product) return [];
@@ -255,12 +277,25 @@ export default function ProductDetail() {
     return path;
   };
 
+  // Units still purchasable = total stock minus what's already in the cart.
+  const purchasableRemaining = product ? Math.max(0, product.stock - inCartQty) : 0;
+
   const handleQuantityChange = (newQty: number) => {
-    const maxQty = product?.isInStock ? Math.max(1, product.stock) : 1;
+    const maxQty = product?.isInStock ? purchasableRemaining : 0;
+    if (maxQty < 1) {
+      toast({
+        title: "Out of Stock",
+        description: inCartQty > 0
+          ? "All available pieces are already in your cart."
+          : "This product is currently out of stock",
+        variant: "destructive",
+      });
+      return;
+    }
     if (newQty > maxQty) {
       toast({
         title: "Stock Limit Reached",
-        description: `Only ${maxQty} ${maxQty === 1 ? "piece is" : "pieces are"} available in stock.`,
+        description: `Only ${maxQty} more ${maxQty === 1 ? "piece is" : "pieces are"} available${inCartQty > 0 ? ` (${inCartQty} already in your cart)` : ""}.`,
         variant: "destructive",
       });
     }
@@ -454,6 +489,13 @@ export default function ProductDetail() {
     return shortages;
   };
 
+  // Server validation errors look like "For Bracelet 2: ..." — jump the
+  // customer to the failing unit's tab automatically.
+  const jumpToFailedUnit = (message?: string) => {
+    const m = message?.match(/For Bracelet (\d+)/i);
+    if (m) setActiveUnitIndex(Math.max(0, parseInt(m[1], 10) - 1));
+  };
+
   const addToCart = async () => {
     if (!user) {
       toast({
@@ -465,10 +507,12 @@ export default function ProductDetail() {
       return;
     }
 
-    if (!product || !product.isInStock || product.stock < quantity) {
+    if (!product || !product.isInStock || product.stock < inCartQty + quantity) {
       toast({
         title: "Out of Stock",
-        description: "This product is currently out of stock",
+        description: inCartQty > 0 && product
+          ? `Only ${Math.max(0, product.stock - inCartQty)} more ${product.stock - inCartQty === 1 ? "piece is" : "pieces are"} available — ${inCartQty} already in your cart.`
+          : "This product is currently out of stock",
         variant: "destructive",
       });
       return;
@@ -486,36 +530,9 @@ export default function ProductDetail() {
       }
     }
 
-    // Validate customization for every individual unit if product is customizable
-    if (product.isCustomizable && showCustomization) {
-      const activeUnits = unitConfigurations.slice(0, quantity);
-      const validations = await Promise.all(
-        activeUnits.map(async (unit, i) => {
-          try {
-            const validateResponse = await apiRequest(
-              "POST",
-              `/api/v1/customization/products/${productId}/customization/validate`,
-              { selections: unit.selections || {} }
-            );
-            const validateData = await validateResponse.json();
-            return { i, unit, valid: Boolean(validateData.data?.valid), errors: validateData.data?.errors };
-          } catch (err) {
-            console.error("Validation error:", err);
-            return { i, unit, valid: true, errors: [] as string[] };
-          }
-        })
-      );
-      const failed = validations.find((v) => !v.valid);
-      if (failed) {
-        setActiveUnitIndex(failed.i);
-        toast({
-          title: `Invalid Customization for ${failed.unit.label || `Bracelet ${failed.i + 1}`}`,
-          description: failed.errors?.join(", ") || "Please configure all required options.",
-          variant: "destructive",
-        });
-        return;
-      }
-    }
+    // NOTE: per-unit validation runs server-side inside POST /cart —
+    // pre-validating here doubled API round-trips and made add-to-cart slow.
+    // Server errors name the failing unit ("For Bracelet N: ...").
 
     setAddingToCart(true);
     try {
@@ -542,17 +559,20 @@ export default function ProductDetail() {
         setShowCartConfirmation(true);
       } else {
         const errorData = await response.json();
+        jumpToFailedUnit(errorData.message);
         toast({
           title: "Error",
           description: errorData.message || "Failed to add product to cart",
           variant: "destructive",
         });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Add to cart error:", err);
+      const msg = String(err?.message || "").replace(/^\d+:\s*/, "");
+      jumpToFailedUnit(msg);
       toast({
         title: "Error",
-        description: "Failed to add product to cart",
+        description: msg || "Failed to add product to cart",
         variant: "destructive",
       });
     } finally {
@@ -571,10 +591,12 @@ export default function ProductDetail() {
       return;
     }
 
-    if (!product || !product.isInStock || product.stock < quantity) {
+    if (!product || !product.isInStock || product.stock < inCartQty + quantity) {
       toast({
         title: "Out of Stock",
-        description: "This product is currently out of stock",
+        description: inCartQty > 0 && product
+          ? `Only ${Math.max(0, product.stock - inCartQty)} more ${product.stock - inCartQty === 1 ? "piece is" : "pieces are"} available — ${inCartQty} already in your cart.`
+          : "This product is currently out of stock",
         variant: "destructive",
       });
       return;
@@ -592,36 +614,9 @@ export default function ProductDetail() {
       }
     }
 
-    // Validate customization for every individual unit if product is customizable
-    if (product.isCustomizable && showCustomization) {
-      const activeUnits = unitConfigurations.slice(0, quantity);
-      const validations = await Promise.all(
-        activeUnits.map(async (unit, i) => {
-          try {
-            const validateResponse = await apiRequest(
-              "POST",
-              `/api/v1/customization/products/${productId}/customization/validate`,
-              { selections: unit.selections || {} }
-            );
-            const validateData = await validateResponse.json();
-            return { i, unit, valid: Boolean(validateData.data?.valid), errors: validateData.data?.errors };
-          } catch (err) {
-            console.error("Validation error:", err);
-            return { i, unit, valid: true, errors: [] as string[] };
-          }
-        })
-      );
-      const failed = validations.find((v) => !v.valid);
-      if (failed) {
-        setActiveUnitIndex(failed.i);
-        toast({
-          title: `Invalid Customization for ${failed.unit.label || `Bracelet ${failed.i + 1}`}`,
-          description: failed.errors?.join(", ") || "Please configure all required options.",
-          variant: "destructive",
-        });
-        return;
-      }
-    }
+    // NOTE: per-unit validation runs server-side inside POST /cart —
+    // pre-validating here doubled API round-trips and made add-to-cart slow.
+    // Server errors name the failing unit ("For Bracelet N: ...").
 
     setAddingToCart(true);
     try {
@@ -652,17 +647,20 @@ export default function ProductDetail() {
         navigate("/checkout");
       } else {
         const errorData = await response.json();
+        jumpToFailedUnit(errorData.message);
         toast({
           title: "Error",
           description: errorData.message || "Failed to proceed to checkout",
           variant: "destructive",
         });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Buy Now error:", err);
+      const msg = String(err?.message || "").replace(/^\d+:\s*/, "");
+      jumpToFailedUnit(msg);
       toast({
         title: "Error",
-        description: "Failed to proceed to checkout",
+        description: msg || "Failed to proceed to checkout",
         variant: "destructive",
       });
     } finally {
@@ -1191,10 +1189,15 @@ export default function ProductDetail() {
                 </Button>
               </div>
 
-              {/* Low-stock urgency hint */}
-              {product.isInStock && product.stock <= 5 && (
+              {/* Low-stock / in-cart urgency hint */}
+              {product.isInStock && purchasableRemaining > 0 && purchasableRemaining <= 5 && (
                 <p className="text-xs font-medium text-amber-700 dark:text-amber-400 -mt-1">
-                  Only {product.stock} {product.stock === 1 ? "piece" : "pieces"} left in stock — order soon.
+                  Only {purchasableRemaining} {purchasableRemaining === 1 ? "piece" : "pieces"} left{inCartQty > 0 ? ` (${inCartQty} in your cart)` : ""} — order soon.
+                </p>
+              )}
+              {product.isInStock && purchasableRemaining === 0 && inCartQty > 0 && (
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-400 -mt-1">
+                  All available pieces are already in your cart.
                 </p>
               )}
 
@@ -1230,7 +1233,9 @@ export default function ProductDetail() {
                 <div className="flex items-center justify-between p-2.5 rounded-lg bg-card/60 border border-border/40">
                   <span className="text-muted-foreground">Availability</span>
                   <span className="font-medium text-foreground">
-                    {product.isInStock ? `${product.stock} available` : "Out of stock"}
+                    {product.isInStock
+                      ? `${purchasableRemaining} available${inCartQty > 0 ? ` (${inCartQty} in cart)` : ''}`
+                      : "Out of stock"}
                   </span>
                 </div>
 
