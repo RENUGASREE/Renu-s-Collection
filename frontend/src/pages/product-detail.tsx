@@ -758,7 +758,8 @@ export default function ProductDetail() {
             {showCustomization && customizationConfig ? (
               <div className="aspect-square bg-[#FAF4F1]/60 dark:bg-[#241C1A] rounded-2xl border border-border/70 shadow-sm overflow-hidden flex items-center justify-center relative">
                 <CustomizationPreview
-                  baseImage={getProductImage(product, 0)}
+                  key={selectedImageIndex}
+                  baseImage={getProductImage(product, selectedImageIndex)}
                   productName={product.name}
                   category={product.category}
                   layers={customizationConfig.previewLayers}

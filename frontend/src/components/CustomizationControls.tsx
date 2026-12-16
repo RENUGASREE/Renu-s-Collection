@@ -635,6 +635,72 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
           </div>
         )}
 
+        {/* Selected charms — always visible, even when the material/variant
+            panel is closed, each removable with the minus button. */}
+        {(() => {
+          const optionLookup = new Map<string, CustomizationOption>();
+          for (const o of [...plain, ...groups.flatMap((g) => g.options)]) {
+            optionLookup.set(String(o.value), o);
+            optionLookup.set(String(o.label), o);
+          }
+          const agg = new Map<string, { option?: CustomizationOption; count: number }>();
+          for (const v of values) {
+            const opt = optionLookup.get(String(v));
+            const key = opt ? String(opt.value) : String(v);
+            const entry = agg.get(key) ?? { option: opt, count: 0 };
+            entry.count += 1;
+            agg.set(key, entry);
+          }
+          if (agg.size === 0) return null;
+          return (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-[#756861] dark:text-muted-foreground">Selected:</span>
+              {[...agg.entries()].map(([key, chip]) => (
+                <span
+                  key={key}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#B66F72]/40 bg-[#B66F72]/5 dark:bg-primary/10 pl-2.5 pr-1 py-1 text-[11px] font-medium text-[#342824] dark:text-foreground"
+                >
+                  {chip.option?.imageUrl ? (
+                    <span className="w-4 h-4 rounded-full overflow-hidden inline-block shrink-0">
+                      <ProductImage
+                        src={chip.option.imageUrl}
+                        alt=""
+                        name={chip.option.label}
+                        size="sm"
+                        className="w-full h-full"
+                        imgClassName="object-contain"
+                      />
+                    </span>
+                  ) : null}
+                  <span className="max-w-[140px] truncate">{chip.option?.label ?? key}</span>
+                  {chip.count > 1 && (
+                    <span className="text-[#B66F72] font-bold">×{chip.count}</span>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${chip.option?.label ?? key}`}
+                    title="Remove"
+                    onClick={() => {
+                      if (disabled) return;
+                      const targets = chip.option
+                        ? [String(chip.option.value), String(chip.option.label)]
+                        : [key];
+                      const idx = values.findIndex((v) => targets.includes(String(v)));
+                      if (idx < 0) return;
+                      const next = [...values];
+                      next.splice(idx, 1);
+                      onChange(field.key, next);
+                    }}
+                    className="w-4 h-4 rounded-full flex items-center justify-center text-[#B66F72] hover:bg-[#B66F72]/15 transition-colors"
+                  >
+                    <Minus className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          );
+        })()}
+
         {renderMaterialBrowser(field, groups, (g) => variantGrid(g.options))}
 
         {gridOptions.length > 0 && (
