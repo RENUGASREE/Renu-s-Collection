@@ -39,7 +39,9 @@ interface CartItem {
   price: number;
   basePrice: number;
   priceModifier: number;
-  /** Exact line total: basePrice × quantity + priceModifier (modifier is already the all-units total). */
+  /** Exact customization total across all units (falls back to priceModifier × qty). */
+  totalModifier: number;
+  /** Exact line total: basePrice × quantity + totalModifier. */
   lineTotal: number;
   quantity: number;
   image: string; // normalized client-side from image_url/imageUrl
@@ -65,6 +67,8 @@ interface CartItem {
       breakdown?: { field: string; option: string; modifier?: number }[];
     }>;
     priceModifier?: number;
+    /** Exact customization total across all units (server-computed). */
+    totalPriceModifier?: number;
     breakdown?: { field: string; option: string; modifier?: number }[];
   };
 }
@@ -90,15 +94,20 @@ export default function Cart() {
         const qty = Math.max(1, Number(item.quantity ?? 1));
         const basePrice = Number(item.unitPrice ?? item.price ?? 0);
         const priceModifier = Number(item.customization?.priceModifier ?? 0);
-        // priceModifier is the total customization charge across ALL units —
-        // it must not be multiplied by quantity again.
-        const lineTotal = basePrice * qty + priceModifier;
+        // Server semantics: priceModifier is the PER-UNIT average modifier
+        // (totalModifier / quantity); totalPriceModifier is the exact grand
+        // total. Fall back to priceModifier × qty for older cart items.
+        const totalModifier = item.customization?.totalPriceModifier != null
+          ? Number(item.customization.totalPriceModifier)
+          : priceModifier * qty;
+        const lineTotal = basePrice * qty + totalModifier;
         return {
           id: String(item._id ?? item.productId ?? ''),
           name: item.name ?? '',
           basePrice,
           priceModifier,
-          price: Math.round((lineTotal / qty) * 100) / 100,
+          totalModifier,
+          price: basePrice + priceModifier,
           lineTotal,
           quantity: qty,
           image: item.imageUrl || item.image_url || item.image || '',
@@ -412,9 +421,9 @@ export default function Cart() {
                           )}
 
                           {/* Price modifier breakdown if customized */}
-                          {item.priceModifier > 0 && (
+                          {item.totalModifier > 0 && (
                             <p className="text-xs text-[#756861] dark:text-muted-foreground mt-0.5">
-                              Base: ₹{item.basePrice.toLocaleString('en-IN')} + Customization: ₹{item.priceModifier.toLocaleString('en-IN')}
+                              Base: ₹{(item.basePrice * item.quantity).toLocaleString('en-IN')} + Customization: ₹{item.totalModifier.toLocaleString('en-IN')}
                             </p>
                           )}
 

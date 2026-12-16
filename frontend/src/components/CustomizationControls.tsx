@@ -127,6 +127,24 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
 }) => {
   // Which material drill-down is open, keyed "<fieldKey>::<materialId>".
   const [openMaterialKey, setOpenMaterialKey] = React.useState<string | null>(null);
+  const rootRef = React.useRef<HTMLDivElement>(null);
+
+  // Clicking anywhere outside the customization panel collapses the open
+  // material/variant drill-down.
+  React.useEffect(() => {
+    if (!openMaterialKey) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpenMaterialKey(null);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+    };
+  }, [openMaterialKey]);
 
   // Resolve which material group (if any) is open for a field, and which
   // options should render in the variant grid right now.
@@ -896,7 +914,7 @@ export const CustomizationControls: React.FC<CustomizationControlsProps> = ({
   const sortedFields = [...fields].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 
   return (
-    <div className="space-y-6">
+    <div ref={rootRef} className="space-y-6">
       {sortedFields.map(renderField)}
     </div>
   );
