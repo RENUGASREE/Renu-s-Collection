@@ -315,22 +315,26 @@ export async function addCartItem(
         );
       }
 
-      let totalModifier = 0;
-      const combinedBreakdown: Array<{ field: string; option: string; modifier?: number }> = [];
+      // Validate + price every unit concurrently — each unit chains several
+      // DB lookups, so sequential awaits made multi-bracelet adds feel slow.
+      const unitResults = await Promise.all(
+        customizationData.unitConfigurations.map(async (unit: any, idx: number) => {
+          unit.unitIndex = idx + 1;
+          unit.label = unit.label || `Bracelet ${idx + 1}`;
+          unit.unitId = unit.unitId || `unit-${idx + 1}`;
 
-      for (let idx = 0; idx < customizationData.unitConfigurations.length; idx++) {
-        const unit = customizationData.unitConfigurations[idx];
-        unit.unitIndex = idx + 1;
-        unit.label = unit.label || `Bracelet ${idx + 1}`;
-        unit.unitId = unit.unitId || `unit-${idx + 1}`;
+          if (!(unit.selections && Object.keys(unit.selections).length > 0)) {
+            unit.priceModifier = 0;
+            unit.breakdown = [];
+            return { ok: true as const, modifier: 0, breakdown: [] as any[] };
+          }
 
-        if (unit.selections && Object.keys(unit.selections).length > 0) {
           const validation = await activeCustomizationService.validateCustomization(
             product.id,
             unit.selections as Record<string, string | string[]>
           );
           if (!validation.valid) {
-            throw new AppError(`For ${unit.label}: ${validation.errors.join(", ")}`, 400);
+            return { ok: false as const, label: unit.label, errors: validation.errors };
           }
 
           try {
@@ -340,16 +344,28 @@ export async function addCartItem(
             );
             unit.priceModifier = priceResult.priceModifier;
             unit.breakdown = priceResult.breakdown;
-            totalModifier += unit.priceModifier;
-            combinedBreakdown.push(...priceResult.breakdown);
+            return { ok: true as const, modifier: priceResult.priceModifier, breakdown: priceResult.breakdown };
           } catch (err: any) {
-            if (err instanceof AppError) throw err;
+            if (err instanceof AppError) {
+              return { ok: false as const, label: unit.label, errors: [err.message] };
+            }
             unit.priceModifier = unit.priceModifier || 0;
-            totalModifier += unit.priceModifier;
+            return { ok: true as const, modifier: unit.priceModifier, breakdown: unit.breakdown || [] };
           }
-        } else {
-          unit.priceModifier = 0;
-          unit.breakdown = [];
+        })
+      );
+
+      const failedUnit = unitResults.find((r) => !r.ok);
+      if (failedUnit && !failedUnit.ok) {
+        throw new AppError(`For ${failedUnit.label}: ${failedUnit.errors.join(", ")}`, 400);
+      }
+
+      let totalModifier = 0;
+      const combinedBreakdown: Array<{ field: string; option: string; modifier?: number }> = [];
+      for (const r of unitResults) {
+        if (r.ok) {
+          totalModifier += r.modifier;
+          combinedBreakdown.push(...r.breakdown);
         }
       }
 
