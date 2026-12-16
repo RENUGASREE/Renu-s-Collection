@@ -78,7 +78,15 @@ interface CustomizationField {
   key: string;
   label: string;
   type: "select" | "multiselect" | "color" | "text" | "number";
-  options?: { value: string; label: string; priceModifier?: number; imageUrl?: string }[];
+  options?: {
+    value: string;
+    label: string;
+    priceModifier?: number;
+    imageUrl?: string;
+    variantSku?: string;
+    stock?: number;
+    inStock?: boolean;
+  }[];
   required?: boolean;
   sortOrder?: number;
 }
@@ -403,6 +411,49 @@ export default function ProductDetail() {
     return primaryMedia?.url || prod.media[0]?.url || "";
   };
 
+  // Counts how many units demand each stock-tracked variant option across
+  // ALL bracelet units, so we can warn before the server rejects with 409.
+  // Catches bypasses the per-option UI guards miss (e.g. "Copy from
+  // Bracelet 1" copies selections without re-checking stock).
+  const findCustomizationStockShortages = (): string[] => {
+    if (!customizationConfig?.fields?.length) return [];
+    const stockBySku = new Map<string, { label: string; stock: number }>();
+    for (const f of customizationConfig.fields) {
+      for (const o of f.options ?? []) {
+        const sku = typeof o.variantSku === "string" ? o.variantSku.trim() : "";
+        if (sku && typeof o.stock === "number") {
+          stockBySku.set(sku, { label: o.label, stock: o.stock });
+        }
+      }
+    }
+    if (stockBySku.size === 0) return [];
+
+    const usage = new Map<string, number>();
+    for (const unit of unitConfigurations.slice(0, quantity)) {
+      for (const f of customizationConfig.fields) {
+        const raw = unit.selections?.[f.key];
+        const vals = Array.isArray(raw) ? raw : raw ? [raw] : [];
+        for (const v of vals) {
+          if (v === undefined || v === null || v === "") continue;
+          const opt = (f.options ?? []).find(
+            (o) => String(o.value) === String(v) || String(o.label) === String(v)
+          );
+          const sku = typeof opt?.variantSku === "string" ? opt.variantSku.trim() : "";
+          if (sku) usage.set(sku, (usage.get(sku) ?? 0) + 1);
+        }
+      }
+    }
+
+    const shortages: string[] = [];
+    for (const [sku, count] of usage) {
+      const info = stockBySku.get(sku);
+      if (info && count > info.stock) {
+        shortages.push(`${info.label} (needed ${count}, only ${info.stock} left)`);
+      }
+    }
+    return shortages;
+  };
+
   const addToCart = async () => {
     if (!user) {
       toast({
@@ -421,6 +472,18 @@ export default function ProductDetail() {
         variant: "destructive",
       });
       return;
+    }
+
+    if (product.isCustomizable && customizationMode === 'customized') {
+      const shortages = findCustomizationStockShortages();
+      if (shortages.length > 0) {
+        toast({
+          title: "Not Enough Customization Stock",
+          description: `${shortages.join("; ")}. Please adjust your selections.`,
+          variant: "destructive",
+        });
+        return;
+      }
     }
 
     // Validate customization for every individual unit if product is customizable
@@ -515,6 +578,18 @@ export default function ProductDetail() {
         variant: "destructive",
       });
       return;
+    }
+
+    if (product.isCustomizable && customizationMode === 'customized') {
+      const shortages = findCustomizationStockShortages();
+      if (shortages.length > 0) {
+        toast({
+          title: "Not Enough Customization Stock",
+          description: `${shortages.join("; ")}. Please adjust your selections.`,
+          variant: "destructive",
+        });
+        return;
+      }
     }
 
     // Validate customization for every individual unit if product is customizable
