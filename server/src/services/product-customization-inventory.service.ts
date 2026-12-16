@@ -346,9 +346,13 @@ export async function computeCustomizationDemand(
   const { product, fields } = await resolveProductCustomization(productId, client);
   if (!product.isCustomizable || !Array.isArray(fields) || fields.length === 0) return empty;
 
-  const unitConfigs = Array.isArray(customization.unitConfigurations)
-    ? customization.unitConfigurations.filter((u) => u && u.selections && Object.keys(u.selections).length > 0)
+  // Keep the STORED unit count for the length comparison — units with empty
+  // selections are real units too. Filtering them out first made "1 customized
+  // + 2 plain" look like a repeating pattern and multiplied demand by quantity.
+  const storedUnits = Array.isArray(customization.unitConfigurations)
+    ? customization.unitConfigurations.slice(0, quantity)
     : [];
+  const unitConfigs = storedUnits.filter((u) => u && u.selections && Object.keys(u.selections).length > 0);
 
   // sku -> total occurrences across the whole line
   const skuCounts = new Map<string, number>();
@@ -356,8 +360,12 @@ export async function computeCustomizationDemand(
     for (const [sku, c] of counts) skuCounts.set(sku, (skuCounts.get(sku) ?? 0) + c * factor);
   };
 
-  if (unitConfigs.length > 0 && unitConfigs.length === quantity) {
-    for (const unit of unitConfigs) bump(countSkuSelections(unit.selections!, fields), 1);
+  if (storedUnits.length > 0 && storedUnits.length === quantity) {
+    // Per-unit demand: each stored unit's own selections count once;
+    // uncustomized (empty) units contribute zero demand.
+    for (const unit of storedUnits) {
+      if (unit?.selections) bump(countSkuSelections(unit.selections, fields), 1);
+    }
   } else if (unitConfigs.length > 0 && quantity % unitConfigs.length === 0) {
     // Identical merged units: stored configs are one repeating pattern.
     let perPattern = new Map<string, number>();
