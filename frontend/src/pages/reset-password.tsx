@@ -1,6 +1,7 @@
 import { apiRequest } from "@/lib/queryClient";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,6 +12,7 @@ import { SEO } from "@/components/SEO";
 export default function ResetPassword() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token") || "";
   const navigate = useNavigate();
@@ -35,6 +37,8 @@ export default function ResetPassword() {
       return;
     }
 
+    if (isLoading) return;
+    setIsLoading(true);
     try {
       await apiRequest("POST", "/api/v1/auth/reset-password", { token, password });
       toast({ title: "Password reset successful", description: "You can now log in." });
@@ -42,6 +46,8 @@ export default function ResetPassword() {
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Password reset failed.";
       toast({ title: "Password reset failed", description: message, variant: "destructive" });
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -82,8 +88,15 @@ export default function ResetPassword() {
                   required
                 />
               </div>
-              <Button type="submit" className="w-full" disabled={!token}>
-                Reset Password
+              <Button type="submit" className="w-full" disabled={!token || isLoading}>
+                {isLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Resetting…
+                  </>
+                ) : (
+                  "Reset Password"
+                )}
               </Button>
             </form>
             <p className="text-center text-sm text-muted-foreground mt-4">

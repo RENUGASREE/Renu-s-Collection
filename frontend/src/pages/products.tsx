@@ -30,6 +30,7 @@ import {
   Check,
   X,
   Layers,
+  Loader2,
 } from "lucide-react";
 import ProductImage from "@/components/ProductImage";
 
@@ -207,6 +208,7 @@ export default function Products() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [wishlistIds, setWishlistIds] = useState<Set<string>>(new Set());
+  const [addingToCartId, setAddingToCartId] = useState<string | null>(null);
   const [mobileCategoryOpen, setMobileCategoryOpen] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
   const navigate = useNavigate();
@@ -241,6 +243,8 @@ export default function Products() {
     productPrice: number,
     productImage: string
   ) => {
+    if (addingToCartId) return;
+    setAddingToCartId(productId);
     try {
       const token = localStorage.getItem("authToken");
       if (!token) {
@@ -276,6 +280,8 @@ export default function Products() {
         description: "Failed to add to cart. Please try again.",
         variant: "destructive",
       });
+    } finally {
+      setAddingToCartId(null);
     }
   };
 
@@ -722,7 +728,10 @@ export default function Products() {
                 className="group flex flex-col bg-card border border-border/70 hover:border-primary/40 rounded-xl overflow-hidden hover:shadow-lg transition-all duration-300"
               >
                 {/* Product Image & Overlays */}
-                <div className="relative">
+                <div
+                  className="relative cursor-pointer"
+                  onClick={() => navigate(`/product/${product._id}`)}
+                >
                   <ProductImage
                     src={getProductImage(product)}
                     alt={product.name}
@@ -834,10 +843,19 @@ export default function Products() {
                           getProductImage(product)
                         )
                       }
-                      disabled={!product.isInStock}
+                      disabled={!product.isInStock || addingToCartId === product._id}
                       className="w-full text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
                     >
-                      {product.isInStock ? "Add to Cart" : "Sold Out"}
+                      {addingToCartId === product._id ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Adding…
+                        </span>
+                      ) : product.isInStock ? (
+                        "Add to Cart"
+                      ) : (
+                        "Sold Out"
+                      )}
                     </Button>
                   </div>
                 </CardContent>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,12 +14,15 @@ export default function Login() {
   const [identifier, setIdentifier] = useState(""); // email or username
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
   const { login } = useAuth();
   const { toast } = useToast();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
+    setIsLoading(true);
     try {
       const response = await apiRequest('POST', '/api/v1/auth/login', { email: identifier, password });
       const data = await response.json();
@@ -38,6 +42,8 @@ export default function Login() {
       console.error("Login failed:", error);
       const message = error?.message || 'Login failed. Please check your credentials.';
       toast({ title: "Login failed", description: message, variant: "destructive" });
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -106,8 +112,15 @@ export default function Login() {
                   </button>
                 </div>
               </div>
-              <Button type="submit" className="w-full">
-                Login
+              <Button type="submit" className="w-full" disabled={isLoading}>
+                {isLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Logging in…
+                  </>
+                ) : (
+                  "Login"
+                )}
               </Button>
             </form>
             <p className="text-center text-sm text-muted-foreground mt-4">

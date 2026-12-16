@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +17,7 @@ export default function Register() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
   const { login } = useAuth();
   const { toast } = useToast();
@@ -34,6 +36,8 @@ export default function Register() {
       toast({ title: "Password too weak", description: "Password must contain at least one letter and one number.", variant: "destructive" });
       return;
     }
+    if (isLoading) return;
+    setIsLoading(true);
     try {
       const response = await apiRequest('POST', '/api/v1/auth/register', {
         username: name,
@@ -57,6 +61,8 @@ export default function Register() {
       console.error('Registration failed:', err);
       const message = err?.message || 'Registration failed. Please try again.';
       toast({ title: "Registration failed", description: message, variant: "destructive" });
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -175,8 +181,15 @@ export default function Register() {
                   </button>
                 </div>
               </div>
-              <Button type="submit" className="w-full">
-                Register
+              <Button type="submit" className="w-full" disabled={isLoading}>
+                {isLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Creating account…
+                  </>
+                ) : (
+                  "Register"
+                )}
               </Button>
             </form>
             <p className="text-center text-sm text-muted-foreground mt-4">
