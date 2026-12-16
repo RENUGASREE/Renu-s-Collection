@@ -248,7 +248,15 @@ export default function ProductDetail() {
   };
 
   const handleQuantityChange = (newQty: number) => {
-    const clampedQty = Math.max(1, newQty);
+    const maxQty = product?.isInStock ? Math.max(1, product.stock) : 1;
+    if (newQty > maxQty) {
+      toast({
+        title: "Stock Limit Reached",
+        description: `Only ${maxQty} ${maxQty === 1 ? "piece is" : "pieces are"} available in stock.`,
+        variant: "destructive",
+      });
+    }
+    const clampedQty = Math.min(Math.max(1, newQty), maxQty);
     setQuantity(clampedQty);
     setUnitConfigurations((prev) => {
       if (clampedQty > prev.length) {
@@ -1086,7 +1094,7 @@ export default function ProductDetail() {
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8 text-foreground hover:bg-muted"
-                    disabled={!product.isInStock || quantity >= product.stock}
+                    disabled={!product.isInStock}
                     aria-label="Increase quantity"
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -1107,6 +1115,13 @@ export default function ProductDetail() {
                   <span>{isInWishlist ? "In Wishlist" : "Save Piece"}</span>
                 </Button>
               </div>
+
+              {/* Low-stock urgency hint */}
+              {product.isInStock && product.stock <= 5 && (
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-400 -mt-1">
+                  Only {product.stock} {product.stock === 1 ? "piece" : "pieces"} left in stock — order soon.
+                </p>
+              )}
 
               {/* Row 2: Add to Cart & Buy Now Actions (Responsive Grid) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
