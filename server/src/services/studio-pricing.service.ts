@@ -354,8 +354,12 @@ export async function calculateDesignPrice(
   const lines: IStudioV2PriceLine[] = [];
   let recipeSubtotal = 0;
 
-  for (const comp of recipeComponents) {
-    const resolved = await resolveRecipeComponent(comp, client);
+  // Resolve all recipe components in parallel — each does several chained
+  // lookups, so sequential awaits made every price quote take many round-trips.
+  const resolvedRecipes = await Promise.all(
+    recipeComponents.map((comp) => resolveRecipeComponent(comp, client))
+  );
+  for (const resolved of resolvedRecipes) {
     components.push(resolved.selection);
     recipeSubtotal += resolved.selection.lineTotal;
     lines.push({
@@ -389,14 +393,13 @@ export async function calculateDesignPrice(
   // Choices are restricted to construction methods used by the base design's
   // recipe — a client cannot attach arbitrary methods/materials.
   const allowedMethodIds = new Set(recipeComponents.map((c) => c.constructionMethodId));
-  const choiceResults: Array<{ selection: IStudioV2ComponentSelection }> = [];
   const choices = input.choices ?? [];
 
-  for (let i = 0; i < choices.length; i++) {
-    const choice = choices[i];
-    const resolved = await resolveCustomerChoice(choice, i, client, allowedMethodIds);
+  const choiceResults = await Promise.all(
+    choices.map((choice, i) => resolveCustomerChoice(choice, i, client, allowedMethodIds))
+  );
+  for (const resolved of choiceResults) {
     components.push(resolved.selection);
-    choiceResults.push(resolved);
   }
 
   // ---- 2b. Jump-ring auto-add for charm selections ------------------------
@@ -429,13 +432,17 @@ export async function calculateDesignPrice(
     }
     if (charmFinishByMaterial.size > 0) {
       const { resolveJumpRingVariant } = await import("./product-customization-inventory.service.js");
-      const neededFinishes = new Set(
+      const neededFinishes = [...new Set(
         choiceResults
           .map((r) => charmFinishByMaterial.get(r.selection.materialId))
           .filter((f): f is "gold" | "silver" => Boolean(f))
+      )];
+      const rings = await Promise.all(
+        neededFinishes.map((finish) => resolveJumpRingVariant(finish, client))
       );
-      for (const finish of neededFinishes) {
-        const ring = await resolveJumpRingVariant(finish, client);
+      for (let fi = 0; fi < neededFinishes.length; fi++) {
+        const finish = neededFinishes[fi];
+        const ring = rings[fi];
         if (!ring) continue; // surfaced as unmapped demand at reservation time
         const matching = choiceResults.filter(
           (r) => charmFinishByMaterial.get(r.selection.materialId) === finish
@@ -613,17 +620,20 @@ async function resolveRecipeComponent(
   comp: IStudioV2BaseDesignComponentRecord,
   client?: IDbClient
 ): Promise<{ selection: IStudioV2ComponentSelection }> {
-  const variant = await getMaterialsRepo().findVariantById(comp.variantId, client);
+  const [variant, method] = await Promise.all([
+    getMaterialsRepo().findVariantById(comp.variantId, client),
+    getConstructionRepo().findMethodById(comp.constructionMethodId, client),
+  ]);
   if (!variant || !variant.isActive) {
     throw new AppError(`Recipe variant ${comp.variantId} is missing or inactive`, 400);
   }
-  const material = await getMaterialsRepo().findMaterialById(variant.materialId, client);
+  const [material, role] = await Promise.all([
+    getMaterialsRepo().findMaterialById(variant.materialId, client),
+    method ? getConfigRepo().findComponentRoleById(method.componentRoleId, client) : Promise.resolve(null),
+  ]);
   if (!material || !material.isActive) {
     throw new AppError(`Recipe material for variant ${comp.variantId} is missing or inactive`, 400);
   }
-
-  const method = await getConstructionRepo().findMethodById(comp.constructionMethodId, client);
-  const role = method ? await getConfigRepo().findComponentRoleById(method.componentRoleId, client) : null;
 
   const unitRate = computeSellingRate(material, variant);
   const lineTotal = round2(unitRate * comp.requiredQuantity);
@@ -666,20 +676,23 @@ async function resolveCustomerChoice(
     );
   }
 
-  const material = await getMaterialsRepo().findMaterialById(choice.materialId, client);
+  const [material, method] = await Promise.all([
+    getMaterialsRepo().findMaterialById(choice.materialId, client),
+    getConstructionRepo().findMethodById(choice.constructionMethodId, client),
+  ]);
   if (!material || !material.isActive) {
     throw new AppError(`Choice ${index}: material not found or inactive`, 400);
   }
-
-  const method = await getConstructionRepo().findMethodById(choice.constructionMethodId, client);
   if (!method || !method.isActive) {
     throw new AppError(`Choice ${index}: construction method not found or inactive`, 400);
   }
-  const role = await getConfigRepo().findComponentRoleById(method.componentRoleId, client);
+  const [role, methodMaterials] = await Promise.all([
+    getConfigRepo().findComponentRoleById(method.componentRoleId, client),
+    getConstructionRepo().findMaterialsByMethodId(method.id, client),
+  ]);
 
   // If the construction method declares permitted materials, the selected
   // material must be among them — prevents unauthorized material pairing.
-  const methodMaterials = await getConstructionRepo().findMaterialsByMethodId(method.id, client);
   if (methodMaterials.length > 0) {
     const permitted = new Set(methodMaterials.map((m) => m.materialId));
     if (!permitted.has(material.id)) {
@@ -740,13 +753,14 @@ async function resolveCustomerChoice(
     // Seller-random policies only ever allocate variants with stock on hand.
     // Filter the eligible pool to variants whose available quantity
     // (on_hand - reserved) in the choice unit is greater than zero.
-    const stocked: typeof variants = [];
-    for (const v of variants) {
-      const inv = await getMaterialsRepo().findInventoryByVariantId(v.id, unitId, client);
-      const available = inv ? Math.max(0, Number(inv.onHandQuantity) - Number(inv.reservedQuantity)) : 0;
-      if (available > 0) stocked.push(v);
-    }
-    variants = stocked;
+    const stockedFlags = await Promise.all(
+      variants.map(async (v) => {
+        const inv = await getMaterialsRepo().findInventoryByVariantId(v.id, unitId, client);
+        const available = inv ? Math.max(0, Number(inv.onHandQuantity) - Number(inv.reservedQuantity)) : 0;
+        return available > 0;
+      })
+    );
+    variants = variants.filter((_, i) => stockedFlags[i]);
   }
   if (variants.length === 0) {
     throw new AppError(`Choice ${index}: material has no active variants for assortment`, 400);
