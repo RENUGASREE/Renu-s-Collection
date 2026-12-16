@@ -222,6 +222,7 @@ export default function CollectionSection() {
               </div>
             ) : (
               <motion.div
+                key={activeFilter}
                 className={`grid gap-8 justify-center ${
                   filteredBracelets.length === 1
                     ? "grid-cols-1 max-w-md mx-auto"
@@ -229,7 +230,9 @@ export default function CollectionSection() {
                     ? "grid-cols-1 md:grid-cols-2 max-w-3xl mx-auto"
                     : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
                 }`}
-                layout
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.25 }}
               >
                 {filteredBracelets.map((bracelet, index) => {
                   const hasDiscount =
@@ -247,11 +250,10 @@ export default function CollectionSection() {
                     <motion.div
                       key={bracelet.id}
                       className="card-hover bg-card rounded-xl overflow-hidden relative group cursor-pointer shadow-sm border border-border/40"
-                      initial={{ opacity: 0, y: 50 }}
+                      initial={{ opacity: 0, y: 24 }}
                       whileInView={{ opacity: 1, y: 0 }}
                       viewport={{ once: true }}
-                      transition={{ duration: 0.6, delay: index * 0.1 }}
-                      layout
+                      transition={{ duration: 0.4, delay: index * 0.06 }}
                       data-testid={`bracelet-card-${bracelet.id}`}
                       onClick={() => navigate(`/product/${bracelet.id}`)}
                     >
