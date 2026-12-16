@@ -3,6 +3,11 @@ import { getAssetUrl } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import BrandedImagePlaceholder from "./BrandedImagePlaceholder";
 
+// Session-level memory of successfully loaded image URLs. Product cards
+// remount on every navigation/filter change — without this each remount
+// flashes opacity-0 while the (cached) image "reloads".
+const loadedImageSrcs = new Set<string>();
+
 export interface ProductImageProps {
   src?: string | null;
   alt: string;
@@ -30,17 +35,18 @@ export const ProductImage: React.FC<ProductImageProps> = ({
   onClick,
   dataTestId,
 }) => {
-  const [hasError, setHasError] = useState(false);
-  const [isLoaded, setIsLoaded] = useState(false);
-
   const cleanSrc = (src || "").trim();
   const displayName = (name || alt || "").trim();
+  const resolvedSrc = cleanSrc ? getAssetUrl(cleanSrc) : "";
+
+  const [hasError, setHasError] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(() => loadedImageSrcs.has(resolvedSrc));
 
   // Reset error & load state when src changes
   useEffect(() => {
     setHasError(false);
-    setIsLoaded(false);
-  }, [src]);
+    setIsLoaded(loadedImageSrcs.has(resolvedSrc));
+  }, [resolvedSrc]);
 
   const hasCustomWidth = className && /\b(w-\d+|w-\[|size-)/.test(className);
   const hasCustomAspect = className && /\baspect-/.test(className);
@@ -67,8 +73,6 @@ export const ProductImage: React.FC<ProductImageProps> = ({
     );
   }
 
-  const resolvedSrc = getAssetUrl(cleanSrc);
-
   return (
     <div
       className={containerClasses}
@@ -79,7 +83,10 @@ export const ProductImage: React.FC<ProductImageProps> = ({
         src={resolvedSrc}
         alt={alt || displayName}
         loading={loading}
-        onLoad={() => setIsLoaded(true)}
+        onLoad={() => {
+          loadedImageSrcs.add(resolvedSrc);
+          setIsLoaded(true);
+        }}
         onError={() => {
           if (!hasError) {
             setHasError(true);

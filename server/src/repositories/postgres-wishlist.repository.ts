@@ -162,11 +162,19 @@ export class PostgresWishlistRepository {
       [productIds]
     );
 
+    const { resolveProductImagePublicUrls, toPublicImageUrl } = await import(
+      "../utils/product-image-urls.js"
+    );
+    const publicUrls = await resolveProductImagePublicUrls(
+      result.rows.map((r) => r.url),
+      executor
+    );
+
     const byProduct = new Map<string, any[]>();
     for (const row of result.rows) {
       const list = byProduct.get(row.product_id) ?? [];
       list.push({
-        url: row.url,
+        url: toPublicImageUrl(row.url, publicUrls),
         alt: row.alt ?? undefined,
         type: row.type === "video" ? "video" : "image",
         isPrimary: Boolean(row.is_primary),

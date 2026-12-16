@@ -551,11 +551,21 @@ export class PostgresProductRepository {
         [records.map((r) => r.id)]
       );
 
+      // Resolve API image paths to direct Supabase CDN URLs so browsers skip
+      // the per-image API request + DB lookup + redirect on every page load.
+      const { resolveProductImagePublicUrls, toPublicImageUrl } = await import(
+        "../utils/product-image-urls.js"
+      );
+      const publicUrls = await resolveProductImagePublicUrls(
+        result.rows.map((r) => r.url),
+        db
+      );
+
       const byProduct = new Map<string, ProductMedia[]>();
       for (const row of result.rows) {
         const list = byProduct.get(row.product_id) ?? [];
         list.push({
-          url: row.url,
+          url: toPublicImageUrl(row.url, publicUrls),
           alt: row.alt ?? undefined,
           type: row.type === "video" ? "video" : "image",
           isPrimary: Boolean(row.is_primary),
@@ -568,6 +578,23 @@ export class PostgresProductRepository {
         const media = byProduct.get(record.id);
         if (media && media.length > 0) {
           record.media = media;
+        }
+      }
+
+      // JSONB fallback media (products without product_media rows) may also
+      // hold API image paths — resolve those to CDN URLs too.
+      const fallbackUrls = records
+        .filter((r) => !byProduct.get(r.id)?.length)
+        .flatMap((r) => (r.media ?? []).map((m) => m.url));
+      if (fallbackUrls.length > 0) {
+        const fallbackPublic = await resolveProductImagePublicUrls(fallbackUrls, db);
+        if (fallbackPublic.size > 0) {
+          for (const record of records) {
+            if (byProduct.get(record.id)?.length) continue;
+            for (const m of record.media ?? []) {
+              m.url = toPublicImageUrl(m.url, fallbackPublic);
+            }
+          }
         }
       }
     } catch {
