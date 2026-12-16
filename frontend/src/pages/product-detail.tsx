@@ -288,7 +288,6 @@ export default function ProductDetail() {
         description: inCartQty > 0
           ? "All available pieces are already in your cart."
           : "This product is currently out of stock",
-        variant: "destructive",
       });
       return;
     }
@@ -296,7 +295,6 @@ export default function ProductDetail() {
       toast({
         title: "Stock Limit Reached",
         description: `Only ${maxQty} more ${maxQty === 1 ? "piece is" : "pieces are"} available${inCartQty > 0 ? ` (${inCartQty} already in your cart)` : ""}.`,
-        variant: "destructive",
       });
     }
     const clampedQty = Math.min(Math.max(1, newQty), maxQty);
@@ -513,7 +511,6 @@ export default function ProductDetail() {
         description: inCartQty > 0 && product
           ? `Only ${Math.max(0, product.stock - inCartQty)} more ${product.stock - inCartQty === 1 ? "piece is" : "pieces are"} available — ${inCartQty} already in your cart.`
           : "This product is currently out of stock",
-        variant: "destructive",
       });
       return;
     }
@@ -570,10 +567,11 @@ export default function ProductDetail() {
       console.error("Add to cart error:", err);
       const msg = String(err?.message || "").replace(/^\d+:\s*/, "");
       jumpToFailedUnit(msg);
+      const isStockIssue = /stock|available in stock/i.test(msg);
       toast({
-        title: "Error",
+        title: isStockIssue ? "Stock Limit Reached" : "Error",
         description: msg || "Failed to add product to cart",
-        variant: "destructive",
+        variant: isStockIssue ? undefined : "destructive",
       });
     } finally {
       setAddingToCart(false);
@@ -597,7 +595,6 @@ export default function ProductDetail() {
         description: inCartQty > 0 && product
           ? `Only ${Math.max(0, product.stock - inCartQty)} more ${product.stock - inCartQty === 1 ? "piece is" : "pieces are"} available — ${inCartQty} already in your cart.`
           : "This product is currently out of stock",
-        variant: "destructive",
       });
       return;
     }
@@ -658,10 +655,11 @@ export default function ProductDetail() {
       console.error("Buy Now error:", err);
       const msg = String(err?.message || "").replace(/^\d+:\s*/, "");
       jumpToFailedUnit(msg);
+      const isStockIssue = /stock|available in stock/i.test(msg);
       toast({
-        title: "Error",
+        title: isStockIssue ? "Stock Limit Reached" : "Error",
         description: msg || "Failed to proceed to checkout",
-        variant: "destructive",
+        variant: isStockIssue ? undefined : "destructive",
       });
     } finally {
       setAddingToCart(false);
