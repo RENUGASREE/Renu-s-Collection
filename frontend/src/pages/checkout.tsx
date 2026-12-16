@@ -111,10 +111,11 @@ export default function Checkout() {
   const generateAttemptKey = () => `chk_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
   const [checkoutIdempotencyKey, setCheckoutIdempotencyKey] = useState<string>(generateAttemptKey);
 
-  // Calculate total
+  // Calculate total — customization.priceModifier is already the total charge
+  // across ALL units, so it is added once, not multiplied by quantity.
   const subtotal = cartItems.reduce((sum, item) => {
     const customizationPrice = item.customization?.priceModifier || 0;
-    return sum + ((item.unitPrice + customizationPrice) * item.quantity);
+    return sum + (item.unitPrice * item.quantity + customizationPrice);
   }, 0);
   const shipping = subtotal >= 1000 ? 0 : 50; // Free shipping over ₹1000
   const total = subtotal + shipping;
@@ -692,8 +693,7 @@ export default function Checkout() {
                 <div className="space-y-3.5 max-h-[340px] overflow-y-auto pr-1">
                   {cartItems.map((item) => {
                     const customizationPrice = item.customization?.priceModifier || 0;
-                    const itemUnitTotal = item.unitPrice + customizationPrice;
-                    const itemTotal = itemUnitTotal * item.quantity;
+                    const itemTotal = item.unitPrice * item.quantity + customizationPrice;
                     return (
                       <div key={item._id} className="flex items-start gap-3 py-2 border-b border-[#E6D8D0]/40 dark:border-border/40 last:border-b-0">
                         <ProductImage
@@ -708,7 +708,8 @@ export default function Checkout() {
                             {item.name}
                           </p>
                           <p className="text-xs text-[#756861] dark:text-muted-foreground mt-0.5">
-                            Qty: {item.quantity} × ₹{itemUnitTotal.toLocaleString('en-IN')}
+                            Qty: {item.quantity} × ₹{item.unitPrice.toLocaleString('en-IN')}
+                            {customizationPrice > 0 && ` + ₹${customizationPrice.toLocaleString('en-IN')} customization`}
                           </p>
 
                           {/* Customization Details */}

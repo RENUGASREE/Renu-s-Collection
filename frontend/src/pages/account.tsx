@@ -97,6 +97,7 @@ const AccountPage: React.FC = () => {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -147,12 +148,21 @@ const AccountPage: React.FC = () => {
     if (!confirm('Are you sure you want to cancel this order?')) return;
 
     try {
-      await apiRequest('POST', `/api/v1/orders/${orderId}/cancel`);
-      toast({
-        title: 'Order Cancelled',
-        description: 'Your order has been cancelled successfully',
-      });
-      fetchOrders();
+      const response = await apiRequest('POST', `/api/v1/orders/${orderId}/cancel`);
+      const data = await response.json();
+      if (data.success) {
+        toast({
+          title: 'Order Cancelled',
+          description: 'Your order has been cancelled successfully',
+        });
+        fetchOrders();
+      } else {
+        toast({
+          title: 'Cannot Cancel',
+          description: data.message || 'This order can no longer be cancelled.',
+          variant: 'destructive',
+        });
+      }
     } catch (error) {
       console.error('Error cancelling order:', error);
       toast({
@@ -165,6 +175,8 @@ const AccountPage: React.FC = () => {
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isUpdatingProfile) return;
+    setIsUpdatingProfile(true);
     try {
       await apiRequest('PATCH', '/api/v1/users/me', editForm);
       toast({
@@ -180,6 +192,8 @@ const AccountPage: React.FC = () => {
         description: 'Failed to update profile',
         variant: 'destructive',
       });
+    } finally {
+      setIsUpdatingProfile(false);
     }
   };
 
@@ -425,8 +439,8 @@ const AccountPage: React.FC = () => {
                     />
                   </div>
                   <div className="flex gap-2 pt-2">
-                    <Button type="submit" className="bg-[#B66F72] hover:bg-[#95565A] text-white text-xs rounded-lg">
-                      Save Changes
+                    <Button type="submit" disabled={isUpdatingProfile} className="bg-[#B66F72] hover:bg-[#95565A] text-white text-xs rounded-lg">
+                      {isUpdatingProfile ? 'Saving...' : 'Save Changes'}
                     </Button>
                     <Button 
                       type="button" 

@@ -2,8 +2,6 @@ import { motion } from "framer-motion";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState, useEffect } from "react";
-import axios from "axios";
-import { API_BASE_URL, getAssetUrl } from "@/lib/queryClient";
 
 // Define slideshow images for desktop
 const slideshowImages = [
@@ -19,7 +17,6 @@ const slideshowImagesMobile = [
 
 export default function HeroSection() {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
-  const [nextImageIndex, setNextImageIndex] = useState(1);
   const [isFading, setIsFading] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
 
@@ -54,7 +51,6 @@ export default function HeroSection() {
 
       setTimeout(() => {
         setCurrentImageIndex(prevIndex => (prevIndex + 1) % imagesToUse.length);
-        setNextImageIndex(prevIndex => (prevIndex + 2) % imagesToUse.length);
         setIsFading(false);
       }, 1000);
     }, 3000);
@@ -71,6 +67,8 @@ export default function HeroSection() {
 
   const imagesToUse = isMobile ? slideshowImagesMobile : slideshowImages;
   if (imagesToUse.length === 0) return null;
+  // The "next" layer always previews the upcoming slide — derived, not state.
+  const nextImageIndex = (currentImageIndex + 1) % imagesToUse.length;
 
   return (
     <section id="home" className="min-h-screen hero-bg flex items-center justify-center relative overflow-hidden">

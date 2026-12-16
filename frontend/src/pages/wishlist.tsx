@@ -83,6 +83,12 @@ export default function Wishlist() {
             ? `"${productName}" has been removed from your saved collection.`
             : "Piece removed from your wishlist.",
         });
+      } else {
+        toast({
+          title: "Error",
+          description: "Failed to remove item. Please try again.",
+          variant: "destructive",
+        });
       }
     } catch {
       toast({

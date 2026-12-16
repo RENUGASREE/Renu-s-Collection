@@ -361,7 +361,10 @@ export default function Products() {
   }, [user]);
 
   useEffect(() => {
-    const fetchProducts = async () => {
+    // Debounce search keystrokes and guard against out-of-order responses —
+    // every keystroke previously fired a products API call immediately.
+    let cancelled = false;
+    const timer = setTimeout(async () => {
       try {
         setLoading(true);
         let url = "/api/v1/products";
@@ -392,15 +395,21 @@ export default function Products() {
 
         const response = await apiRequest("GET", url);
         const data = await response.json();
+        if (cancelled) return;
         setAllProducts(data.data || []);
+        setError(null);
       } catch (err) {
+        if (cancelled) return;
         console.error("Error fetching products:", err);
         setError("Failed to load products");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
+    }, searchTerm ? 350 : 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
     };
-    fetchProducts();
   }, [filterCategory, searchTerm, categories]);
 
   const getProductImage = (product: Product) => {

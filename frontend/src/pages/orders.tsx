@@ -137,6 +137,12 @@ export default function Orders() {
           description: 'Your order has been cancelled successfully',
         });
         fetchOrders();
+      } else {
+        toast({
+          title: 'Cannot Cancel',
+          description: data.message || 'This order can no longer be cancelled.',
+          variant: 'destructive',
+        });
       }
     } catch (error) {
       console.error('Error cancelling order:', error);

@@ -320,65 +320,70 @@ export default function ProductDetail() {
       return;
     }
 
-    let isMounted = true;
-    const calculateAllUnits = async () => {
-      try {
-        let totalModifier = 0;
-        const allBreakdowns: { field: string; option: string; modifier: number }[] = [];
-        const activeUnits = unitConfigurations.slice(0, quantity);
-
-        for (const unit of activeUnits) {
-          if (Object.keys(unit.selections || {}).length > 0) {
-            try {
-              const response = await apiRequest(
-                "POST",
-                `/api/v1/customization/products/${productId}/customization/calculate-price`,
-                {
-                  selections: unit.selections,
-                }
-              );
-              const data = await response.json();
-              if (data.data) {
-                const mod = data.data.priceModifier || 0;
-                totalModifier += mod;
-                unit.priceModifier = mod;
-                unit.breakdown = data.data.breakdown || [];
-                if (data.data.breakdown) {
-                  allBreakdowns.push(...data.data.breakdown);
-                }
+    let cancelled = false;
+    // Debounce + parallelize: each selection change previously fired one
+    // sequential API call per bracelet unit with no delay, making the price
+    // feel laggy. Units now price concurrently after a short debounce.
+    const timer = setTimeout(() => {
+      (async () => {
+        try {
+          const activeUnits = unitConfigurations.slice(0, quantity);
+          const results = await Promise.all(
+            activeUnits.map(async (unit) => {
+              if (Object.keys(unit.selections || {}).length === 0) {
+                return { unit, mod: 0, breakdown: [] as { field: string; option: string; modifier: number }[] };
               }
-            } catch (err) {
-              console.error("Failed to calculate unit price:", err);
-            }
-          } else {
-            unit.priceModifier = 0;
-            unit.breakdown = [];
+              try {
+                const response = await apiRequest(
+                  "POST",
+                  `/api/v1/customization/products/${productId}/customization/calculate-price`,
+                  { selections: unit.selections }
+                );
+                const data = await response.json();
+                return {
+                  unit,
+                  mod: data.data?.priceModifier || 0,
+                  breakdown: data.data?.breakdown || [],
+                };
+              } catch (err) {
+                console.error("Failed to calculate unit price:", err);
+                return { unit, mod: 0, breakdown: [] as { field: string; option: string; modifier: number }[] };
+              }
+            })
+          );
+
+          if (cancelled) return;
+
+          let totalModifier = 0;
+          const allBreakdowns: { field: string; option: string; modifier: number }[] = [];
+          for (const r of results) {
+            r.unit.priceModifier = r.mod;
+            r.unit.breakdown = r.breakdown;
+            totalModifier += r.mod;
+            allBreakdowns.push(...r.breakdown);
           }
+
+          const baseUnit =
+            product.salePrice && product.salePrice < product.price
+              ? product.salePrice
+              : product.price;
+          const baseTotal = baseUnit * quantity;
+
+          setCustomizationPrice({
+            basePrice: baseTotal,
+            priceModifier: totalModifier,
+            totalPrice: baseTotal + totalModifier,
+            breakdown: allBreakdowns,
+          });
+        } catch (err) {
+          console.error("Failed to calculate prices:", err);
         }
-
-        if (!isMounted) return;
-
-        const baseUnit =
-          product.salePrice && product.salePrice < product.price
-            ? product.salePrice
-            : product.price;
-        const baseTotal = baseUnit * quantity;
-
-        setCustomizationPrice({
-          basePrice: baseTotal,
-          priceModifier: totalModifier,
-          totalPrice: baseTotal + totalModifier,
-          breakdown: allBreakdowns,
-        });
-      } catch (err) {
-        console.error("Failed to calculate prices:", err);
-      }
-    };
-
-    calculateAllUnits();
+      })();
+    }, 300);
 
     return () => {
-      isMounted = false;
+      cancelled = true;
+      clearTimeout(timer);
     };
   }, [unitConfigurations, productId, product, customizationMode, quantity]);
 
@@ -413,29 +418,31 @@ export default function ProductDetail() {
     // Validate customization for every individual unit if product is customizable
     if (product.isCustomizable && showCustomization) {
       const activeUnits = unitConfigurations.slice(0, quantity);
-      for (let i = 0; i < activeUnits.length; i++) {
-        const unit = activeUnits[i];
-        try {
-          const validateResponse = await apiRequest(
-            "POST",
-            `/api/v1/customization/products/${productId}/customization/validate`,
-            {
-              selections: unit.selections || {},
-            }
-          );
-          const validateData = await validateResponse.json();
-          if (!validateData.data?.valid) {
-            setActiveUnitIndex(i);
-            toast({
-              title: `Invalid Customization for ${unit.label || `Bracelet ${i + 1}`}`,
-              description: validateData.data?.errors?.join(", ") || "Please configure all required options.",
-              variant: "destructive",
-            });
-            return;
+      const validations = await Promise.all(
+        activeUnits.map(async (unit, i) => {
+          try {
+            const validateResponse = await apiRequest(
+              "POST",
+              `/api/v1/customization/products/${productId}/customization/validate`,
+              { selections: unit.selections || {} }
+            );
+            const validateData = await validateResponse.json();
+            return { i, unit, valid: Boolean(validateData.data?.valid), errors: validateData.data?.errors };
+          } catch (err) {
+            console.error("Validation error:", err);
+            return { i, unit, valid: true, errors: [] as string[] };
           }
-        } catch (err) {
-          console.error("Validation error:", err);
-        }
+        })
+      );
+      const failed = validations.find((v) => !v.valid);
+      if (failed) {
+        setActiveUnitIndex(failed.i);
+        toast({
+          title: `Invalid Customization for ${failed.unit.label || `Bracelet ${failed.i + 1}`}`,
+          description: failed.errors?.join(", ") || "Please configure all required options.",
+          variant: "destructive",
+        });
+        return;
       }
     }
 
@@ -505,29 +512,31 @@ export default function ProductDetail() {
     // Validate customization for every individual unit if product is customizable
     if (product.isCustomizable && showCustomization) {
       const activeUnits = unitConfigurations.slice(0, quantity);
-      for (let i = 0; i < activeUnits.length; i++) {
-        const unit = activeUnits[i];
-        try {
-          const validateResponse = await apiRequest(
-            "POST",
-            `/api/v1/customization/products/${productId}/customization/validate`,
-            {
-              selections: unit.selections || {},
-            }
-          );
-          const validateData = await validateResponse.json();
-          if (!validateData.data?.valid) {
-            setActiveUnitIndex(i);
-            toast({
-              title: `Invalid Customization for ${unit.label || `Bracelet ${i + 1}`}`,
-              description: validateData.data?.errors?.join(", ") || "Please configure all required options.",
-              variant: "destructive",
-            });
-            return;
+      const validations = await Promise.all(
+        activeUnits.map(async (unit, i) => {
+          try {
+            const validateResponse = await apiRequest(
+              "POST",
+              `/api/v1/customization/products/${productId}/customization/validate`,
+              { selections: unit.selections || {} }
+            );
+            const validateData = await validateResponse.json();
+            return { i, unit, valid: Boolean(validateData.data?.valid), errors: validateData.data?.errors };
+          } catch (err) {
+            console.error("Validation error:", err);
+            return { i, unit, valid: true, errors: [] as string[] };
           }
-        } catch (err) {
-          console.error("Validation error:", err);
-        }
+        })
+      );
+      const failed = validations.find((v) => !v.valid);
+      if (failed) {
+        setActiveUnitIndex(failed.i);
+        toast({
+          title: `Invalid Customization for ${failed.unit.label || `Bracelet ${failed.i + 1}`}`,
+          description: failed.errors?.join(", ") || "Please configure all required options.",
+          variant: "destructive",
+        });
+        return;
       }
     }
 
@@ -933,8 +942,6 @@ export default function ProductDetail() {
                   className={`px-4 py-2 rounded ${customizationMode === 'standard' ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}
                   onClick={() => {
                     setCustomizationMode('standard');
-                    setUnitConfigurations([{ unitIndex: 1, label: "Bracelet 1", selections: {}, priceModifier: 0, breakdown: [] }]);
-                    setActiveUnitIndex(0);
                     setCustomizationPrice(null);
                   }}
                 >
