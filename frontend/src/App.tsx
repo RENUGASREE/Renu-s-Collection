@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { BrowserRouter as Router, Route, Routes, useLocation, useNavigate, Navigate } from "react-router-dom";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -9,46 +9,65 @@ import Home from "./pages/home";
 import NotFound from "./pages/not-found";
 import About from "./pages/about";
 import Products from "./pages/products";
-import ProductDetail from "./pages/product-detail";
-import Cart from "./pages/cart";
-import Checkout from "./pages/checkout";
-import Wishlist from "./pages/wishlist";
-import OrderSuccess from "./pages/order-success";
-import Orders from "./pages/orders";
-import OrderDetails from "./pages/order-details";
-import Login from "./pages/login";
-import Register from "./pages/register";
-import ForgotPassword from "./pages/forgot-password";
-import ResetPassword from "./pages/reset-password";
-import AccountPage from "./pages/account";
 import Contact from "./pages/contact";
-import Admin from "./pages/admin";
-import AdminProducts from "./pages/admin-products";
-import AdminProductForm from "./pages/admin-product-form";
-import AdminCategories from "./pages/admin-categories";
-import AdminInventory from "./pages/admin-inventory";
-import AdminCustomization from "./pages/admin-customization";
-import AdminOrders from "./pages/admin-orders";
-import AdminReviews from "./pages/admin-reviews";
-import StudioGallery from "./pages/studio";
-import StudioDesignCustomize from "./pages/studio-design";
-import AdminStudio from "./pages/admin-studio";
-import AdminStudioMaterials from "./pages/admin-studio-materials";
-import AdminStudioConfig from "./pages/admin-studio-config";
-import AdminStudioInventory from "./pages/admin-studio-inventory";
-import AdminStudioConstruction from "./pages/admin-studio-construction";
-import AdminStudioDesigns from "./pages/admin-studio-designs";
-import AdminStudioLimits from "./pages/admin-studio-limits";
-import AdminStudioPricing from "./pages/admin-studio-pricing";
-import AdminStudioCompatibility from "./pages/admin-studio-compatibility";
-import AdminStudioMedia from "./pages/admin-studio-media";
-import AdminStudioOrders from "./pages/admin-studio-orders";
 import { FloatingParticles, PageTransition } from "@/components/visual-effects";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import Navbar from "./components/navbar";
 import { MobileBottomNav } from "./components/mobile-bottom-nav";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { HelmetProvider } from 'react-helmet-async';
+
+// Code-split heavy routes — keeps the initial bundle small; each page loads
+// its own chunk only when navigated to.
+const ProductDetail = lazy(() => import("./pages/product-detail"));
+const Cart = lazy(() => import("./pages/cart"));
+const Checkout = lazy(() => import("./pages/checkout"));
+const Wishlist = lazy(() => import("./pages/wishlist"));
+const OrderSuccess = lazy(() => import("./pages/order-success"));
+const Orders = lazy(() => import("./pages/orders"));
+const OrderDetails = lazy(() => import("./pages/order-details"));
+const Login = lazy(() => import("./pages/login"));
+const Register = lazy(() => import("./pages/register"));
+const ForgotPassword = lazy(() => import("./pages/forgot-password"));
+const ResetPassword = lazy(() => import("./pages/reset-password"));
+const AccountPage = lazy(() => import("./pages/account"));
+const Admin = lazy(() => import("./pages/admin"));
+const AdminProducts = lazy(() => import("./pages/admin-products"));
+const AdminProductForm = lazy(() => import("./pages/admin-product-form"));
+const AdminCategories = lazy(() => import("./pages/admin-categories"));
+const AdminInventory = lazy(() => import("./pages/admin-inventory"));
+const AdminCustomization = lazy(() => import("./pages/admin-customization"));
+const AdminOrders = lazy(() => import("./pages/admin-orders"));
+const AdminReviews = lazy(() => import("./pages/admin-reviews"));
+const StudioGallery = lazy(() => import("./pages/studio"));
+const StudioDesignCustomize = lazy(() => import("./pages/studio-design"));
+const AdminStudio = lazy(() => import("./pages/admin-studio"));
+const AdminStudioMaterials = lazy(() => import("./pages/admin-studio-materials"));
+const AdminStudioConfig = lazy(() => import("./pages/admin-studio-config"));
+const AdminStudioInventory = lazy(() => import("./pages/admin-studio-inventory"));
+const AdminStudioConstruction = lazy(() => import("./pages/admin-studio-construction"));
+const AdminStudioDesigns = lazy(() => import("./pages/admin-studio-designs"));
+const AdminStudioLimits = lazy(() => import("./pages/admin-studio-limits"));
+const AdminStudioPricing = lazy(() => import("./pages/admin-studio-pricing"));
+const AdminStudioCompatibility = lazy(() => import("./pages/admin-studio-compatibility"));
+const AdminStudioMedia = lazy(() => import("./pages/admin-studio-media"));
+const AdminStudioOrders = lazy(() => import("./pages/admin-studio-orders"));
+
+// Scrolls to the top on every pathname change — React Router does not reset
+// scroll position, so without this a page can open mid-way or at the bottom.
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
+const RouteFallback = () => (
+  <div className="min-h-[60vh] flex items-center justify-center">
+    <div className="w-8 h-8 rounded-full border-2 border-[#B66F72]/30 border-t-[#B66F72] animate-spin" />
+  </div>
+);
 
 // Component to check for malicious URLs and normalize legacy malformed URLs
 function UrlSanitizer() {
@@ -119,12 +138,14 @@ function App() {
           <Toaster />
           <Router>
             <UrlSanitizer />
+            <ScrollToTop />
             {loading && <LoadingScreen onFinishLoading={handleFinishLoading} />}
             {!loading && <Navbar />}
             {!loading && <MobileBottomNav />}
             <FloatingParticles />
             <PageTransition>
               <div className="pb-16 md:pb-0">
+                <Suspense fallback={<RouteFallback />}>
                 <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/about" element={<About />} />
@@ -476,6 +497,7 @@ function App() {
                 />
                 <Route path="*" element={<NotFound />} />
                 </Routes>
+                </Suspense>
               </div>
             </PageTransition>
           </Router>
