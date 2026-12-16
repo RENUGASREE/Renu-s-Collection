@@ -425,11 +425,55 @@ export async function addCartItem(
       return existingSelections === newSelections;
     });
 
+    // Aggregate stock check across EVERY cart line for this product —
+    // split or duplicate lines must not bypass inventory limits.
+    const projectedQty =
+      cart.items
+        .filter(
+          (i) =>
+            i.productId === product.id &&
+            !i.savedForLater &&
+            (!existing || i.id !== existing.id)
+        )
+        .reduce((s, i) => s + i.quantity, 0) +
+      (existing ? existing.quantity + requestedQty : requestedQty);
+    if (product.stock < projectedQty) {
+      throw new AppError(`Only ${product.stock} items available in stock`, 400);
+    }
+
+    // Aggregated customization-stock check: merges demand from this line
+    // plus every other customized line for the same product, so split
+    // lines cannot collectively exceed variant availability.
+    const assertAggregatedCustomizationStock = async (
+      primaryCustomization: any,
+      primaryQty: number
+    ) => {
+      const inputs = [{ customization: primaryCustomization, quantity: primaryQty }];
+      for (const i of cart.items) {
+        if (!i.productId || i.productId !== product!.id || i.savedForLater) continue;
+        if (existing && i.id === existing.id) continue;
+        if (i.customization) inputs.push({ customization: i.customization, quantity: i.quantity });
+      }
+      const demands = await Promise.all(
+        inputs.map((d) =>
+          productCustomizationInventory.computeCustomizationDemand(
+            product.id,
+            d.customization,
+            d.quantity,
+            client
+          )
+        )
+      );
+      const mergedLines = productCustomizationInventory.mergeDemandLines(
+        demands.map((d) => d.lines)
+      );
+      const unmapped = demands.flatMap((d) => d.unmapped);
+      productCustomizationInventory.assertDemandPurchasable(mergedLines, unmapped);
+      productCustomizationInventory.assertDemandAvailable(mergedLines);
+    };
+
     if (existing) {
       const newTotalQty = existing.quantity + requestedQty;
-      if (product.stock < newTotalQty) {
-        throw new AppError(`Only ${product.stock} items available in stock`, 400);
-      }
 
       // Merging identical customized units: tile the per-unit configurations
       // so unitConfigurations.length always equals the merged quantity —
@@ -453,14 +497,10 @@ export async function addCartItem(
         };
       }
 
-      // Stock-check the merged quantity (identical units repeat per unit).
+      // Stock-check the merged quantity aggregated across all cart lines
+      // for this product (identical units repeat per unit).
       if (mergedCustomization) {
-        await productCustomizationInventory.assertCartItemStock(
-          product.id,
-          mergedCustomization,
-          newTotalQty,
-          client
-        );
+        await assertAggregatedCustomizationStock(mergedCustomization, newTotalQty);
       }
 
       await getCartRepo().updateItem(
@@ -474,14 +514,10 @@ export async function addCartItem(
       );
     } else {
       // Authoritative server-side stock check for inventory-backed variants
-      // (charms etc.) — aggregated across every unit of this cart line.
+      // (charms etc.) — aggregated across every unit and every cart line
+      // for this product.
       if (customizationData) {
-        await productCustomizationInventory.assertCartItemStock(
-          product.id,
-          customizationData,
-          requestedQty,
-          client
-        );
+        await assertAggregatedCustomizationStock(customizationData, requestedQty);
       }
 
       await getCartRepo().addItem(
@@ -550,7 +586,17 @@ export async function updateCartItemQuantity(
           if (product.isActive === false) {
             throw new AppError("Product is currently unavailable", 400);
           }
-          if (product.stock < quantity) {
+          // Aggregate across all cart lines for this product — split
+          // lines must not bypass the product stock limit.
+          const otherLinesQty = cart.items
+            .filter(
+              (i) =>
+                i.id !== itemId &&
+                i.productId === item.productId &&
+                !i.savedForLater
+            )
+            .reduce((s, i) => s + i.quantity, 0);
+          if (product.stock < otherLinesQty + quantity) {
             throw new AppError(`Only ${product.stock} items available in stock`, 400);
           }
         }
@@ -611,13 +657,31 @@ export async function updateCartItemQuantity(
 
       // Revalidate customization variant stock when quantity grows or the
       // configuration itself changed (shrinking can never exceed stock).
+      // Aggregated across every cart line for this product.
       if (item.productId && updatedCustomization && (quantity > item.quantity || customizationOverride)) {
-        await productCustomizationInventory.assertCartItemStock(
-          item.productId,
-          updatedCustomization,
-          quantity,
-          client
+        const inputs = [{ customization: updatedCustomization, quantity }];
+        for (const i of cart.items) {
+          if (i.id === itemId || !i.productId || i.productId !== item.productId || i.savedForLater) continue;
+          if (i.customization) inputs.push({ customization: i.customization, quantity: i.quantity });
+        }
+        const demands = await Promise.all(
+          inputs.map((d) =>
+            productCustomizationInventory.computeCustomizationDemand(
+              item.productId!,
+              d.customization,
+              d.quantity,
+              client
+            )
+          )
         );
+        const mergedLines = productCustomizationInventory.mergeDemandLines(
+          demands.map((d) => d.lines)
+        );
+        productCustomizationInventory.assertDemandPurchasable(
+          mergedLines,
+          demands.flatMap((d) => d.unmapped)
+        );
+        productCustomizationInventory.assertDemandAvailable(mergedLines);
       }
 
       await getCartRepo().updateItem(itemId, { quantity, customization: updatedCustomization }, client);
