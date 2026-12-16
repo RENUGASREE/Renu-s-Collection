@@ -39,6 +39,8 @@ interface CartItem {
   price: number;
   basePrice: number;
   priceModifier: number;
+  /** Human-friendly per-piece price label, e.g. "₹49 each" or "₹49 – ₹51 each". */
+  unitPriceLabel: string;
   /** Exact customization total across all units (falls back to priceModifier × qty). */
   totalModifier: number;
   /** Exact line total: basePrice × quantity + totalModifier. */
@@ -101,11 +103,26 @@ export default function Cart() {
           ? Number(item.customization.totalPriceModifier)
           : priceModifier * qty;
         const lineTotal = basePrice * qty + totalModifier;
+        // Real per-piece prices from each unit's own modifier (units can
+        // differ), falling back to the per-unit average modifier.
+        const unitPrices = (Array.isArray(item.customization?.unitConfigurations)
+          ? item.customization.unitConfigurations.slice(0, qty)
+          : []
+        ).map((u: any) => basePrice + Number(u.priceModifier || 0));
+        const useUnitPrices = unitPrices.length === qty && qty > 0;
+        const piecePrices = useUnitPrices ? unitPrices : [basePrice + priceModifier];
+        const minPiece = Math.min(...piecePrices);
+        const maxPiece = Math.max(...piecePrices);
+        const unitPriceLabel =
+          minPiece === maxPiece
+            ? `₹${minPiece.toLocaleString('en-IN')} each`
+            : `₹${minPiece.toLocaleString('en-IN')} – ₹${maxPiece.toLocaleString('en-IN')} each`;
         return {
           id: String(item._id ?? item.productId ?? ''),
           name: item.name ?? '',
           basePrice,
           priceModifier,
+          unitPriceLabel,
           totalModifier,
           price: basePrice + priceModifier,
           lineTotal,
@@ -387,7 +404,7 @@ export default function Cart() {
                             </div>
                             <div className="text-left sm:text-right shrink-0">
                               <span className="text-base sm:text-lg font-semibold text-[#342824] dark:text-foreground">
-                                ₹{item.price.toLocaleString('en-IN')}
+                                {item.unitPriceLabel}
                               </span>
                             </div>
                           </div>
