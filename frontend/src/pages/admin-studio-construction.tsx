@@ -45,7 +45,6 @@ const EMPTY_METHOD = {
   methodCode: "",
   methodName: "",
   componentRoleId: "",
-  internalLabourCost: "",
   description: "",
   isActive: true,
 };
@@ -162,7 +161,6 @@ export default function AdminStudioConstruction() {
         methodCode: methodForm.methodCode,
         methodName: methodForm.methodName,
         componentRoleId: methodForm.componentRoleId,
-        internalLabourCost: methodForm.internalLabourCost === "" ? null : Number(methodForm.internalLabourCost),
         description: methodForm.description || null,
         isActive: methodForm.isActive,
       };
@@ -380,7 +378,7 @@ export default function AdminStudioConstruction() {
                       </div>
                     </button>
                     <div className="flex items-center gap-1 shrink-0">
-                      <Button variant="outline" size="sm" onClick={() => { setEditingMethod(m); setMethodForm({ methodCode: m.methodCode, methodName: m.methodName, componentRoleId: (m as any).componentRoleId ?? "", internalLabourCost: (m as any).internalLabourCost ?? "", description: m.description ?? "", isActive: m.isActive }); setMethodDialog(true); }}>
+                      <Button variant="outline" size="sm" onClick={() => { setEditingMethod(m); setMethodForm({ methodCode: m.methodCode, methodName: m.methodName, componentRoleId: (m as any).componentRoleId ?? "", description: m.description ?? "", isActive: m.isActive }); setMethodDialog(true); }}>
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
                       <Button
@@ -620,22 +618,16 @@ export default function AdminStudioConstruction() {
                 <Input value={methodForm.methodName} onChange={(e) => setMethodForm({ ...methodForm, methodName: e.target.value })} />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label>Component role *</Label>
-                <Select value={methodForm.componentRoleId} onValueChange={(v) => setMethodForm({ ...methodForm, componentRoleId: v })}>
-                  <SelectTrigger><SelectValue placeholder="Select role" /></SelectTrigger>
-                  <SelectContent>
-                    {(lookups?.componentRoles ?? []).filter((r: any) => r.isActive !== false).map((r: any) => (
-                      <SelectItem key={r.id} value={r.id}>{r.roleName || r.roleCode}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Internal labour cost</Label>
-                <Input type="number" min={0} value={methodForm.internalLabourCost} onChange={(e) => setMethodForm({ ...methodForm, internalLabourCost: e.target.value })} placeholder="Internal" />
-              </div>
+            <div>
+              <Label>Component role *</Label>
+              <Select value={methodForm.componentRoleId} onValueChange={(v) => setMethodForm({ ...methodForm, componentRoleId: v })}>
+                <SelectTrigger><SelectValue placeholder="Select role" /></SelectTrigger>
+                <SelectContent>
+                  {(lookups?.componentRoles ?? []).filter((r: any) => r.isActive !== false).map((r: any) => (
+                    <SelectItem key={r.id} value={r.id}>{r.roleName || r.roleCode}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <Label>Description</Label>
