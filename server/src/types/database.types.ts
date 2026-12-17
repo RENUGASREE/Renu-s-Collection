@@ -1982,6 +1982,8 @@ export interface IStudioV2BaseDesignDbRow {
   design_code: string;
   design_name: string;
   description: string | null;
+  category_id?: string | null;
+  subcategory_id?: string | null;
   additional_base_charge: number | string;
   base_price_override: number | string | null;
   base_charge: number | string | null;
@@ -2001,6 +2003,10 @@ export interface IStudioV2BaseDesignRecord {
   designCode: string;
   designName: string;
   description: string | null;
+  /** Root studio category (studio_categories.id, VARCHAR). */
+  categoryId?: string | null;
+  /** Child studio category (studio_categories.id, VARCHAR). */
+  subcategoryId?: string | null;
   additionalBaseCharge: number;
   basePriceOverride: number | null;
   baseCharge: number | null;
@@ -2037,6 +2043,47 @@ export interface IStudioV2BaseDesignComponentRecord {
   unitId: string;
   isPrimaryMethod: boolean;
   positionOrder: number;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+// ----------------------------------------------------------------------------
+// Studio Categories (Migration 036)
+// ----------------------------------------------------------------------------
+
+export type StudioCategoryStatus = "draft" | "coming_soon" | "published";
+
+export interface IStudioV2CategoryDbRow {
+  id: string;
+  name: string;
+  slug: string;
+  parent_id: string | null;
+  description: string | null;
+  cover_image_url: string | null;
+  display_order: number | string;
+  is_active: boolean;
+  is_published: boolean;
+  status: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2CategoryRecord {
+  id: string;
+  _id: string;
+  name: string;
+  slug: string;
+  parentId: string | null;
+  description: string | null;
+  coverImageUrl: string | null;
+  displayOrder: number;
+  isActive: boolean;
+  isPublished: boolean;
+  status: StudioCategoryStatus;
+  /** Populated by tree queries only. */
+  subcategories?: IStudioV2CategoryRecord[];
+  /** Populated by tree queries only — count of linked base designs. */
+  designCount?: number;
   createdAt: Date | string;
   updatedAt: Date | string;
 }

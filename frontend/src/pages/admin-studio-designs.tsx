@@ -35,6 +35,7 @@ import {
   type StudioMaterial,
   type StudioLookups,
   type StudioMedia,
+  type StudioCategory,
 } from "@/lib/studioApi";
 import { Plus, Pencil, Loader2, Gem, Trash2, CheckCircle2, XCircle, Image as ImageIcon, Boxes, ChevronDown, Power } from "lucide-react";
 import { AssemblyGraphEditor } from "@/components/admin/AssemblyGraphEditor";
@@ -44,6 +45,8 @@ const EMPTY_DESIGN = {
   designCode: "",
   designName: "",
   description: "",
+  categoryId: "",
+  subcategoryId: "",
   additionalBaseCharge: 0,
   basePriceOverride: "",
   baseCharge: "", 
@@ -98,6 +101,7 @@ export default function AdminStudioDesigns() {
   const [lookups, setLookups] = useState<StudioLookups | null>(null);
   const [methods, setMethods] = useState<StudioConstructionMethod[]>([]);
   const [materials, setMaterials] = useState<StudioMaterial[]>([]);
+  const [categories, setCategories] = useState<StudioCategory[]>([]);
 
   const [designDialog, setDesignDialog] = useSessionState("studio-designs:designDialog", false);
   const [editingDesign, setEditingDesign] = useSessionState<StudioBaseDesign | null>("studio-designs:editingDesign", null);
@@ -124,14 +128,16 @@ export default function AdminStudioDesigns() {
   const load = async () => {
     try {
       setLoading(true);
-      const [d, l, m, mats] = await Promise.all([
+      const [d, l, m, mats, cats] = await Promise.all([
         adminStudioApi.listBaseDesigns(),
         adminStudioApi.getLookups(),
         adminStudioApi.listConstructionMethods(),
         adminStudioApi.listMaterials(),
+        adminStudioApi.listCategories().catch(() => [] as StudioCategory[]),
       ]);
       setDesigns(Array.isArray(d) ? d : []);
       setLookups(l);
+      setCategories(Array.isArray(cats) ? cats : []);
       const methodList = Array.isArray(m) ? m : [];
       const materialList = Array.isArray(mats) ? mats : [];
 
@@ -251,6 +257,8 @@ export default function AdminStudioDesigns() {
         designCode: designForm.designCode,
         designName: designForm.designName,
         description: designForm.description || null,
+        categoryId: designForm.categoryId || null,
+        subcategoryId: designForm.subcategoryId || null,
         additionalBaseCharge: Number(designForm.additionalBaseCharge) || 0,
         basePriceOverride: designForm.basePriceOverride === "" ? null : Number(designForm.basePriceOverride),
         baseCharge: designForm.baseCharge === "" ? null : Number(designForm.baseCharge),
@@ -372,9 +380,25 @@ export default function AdminStudioDesigns() {
   };
 
   // Category -> subcategory -> finish -> designs tree.
+  // Linked studio categories take precedence; design_code parsing is the
+  // fallback for designs that have no category assigned yet.
+  const categoryById = new Map(categories.map((c) => [c.id, c]));
+  const rootCategories = categories.filter((c) => !c.parentId);
+  const subcategoriesOf = (catId: string) => categories.filter((c) => c.parentId === catId);
   const designTree = new Map<string, Map<string, Map<string, StudioBaseDesign[]>>>();
   for (const d of designs) {
-    const { cat, sub, fin } = categorizeDesign(d);
+    const parsed = categorizeDesign(d);
+    let cat = parsed.cat;
+    let sub = parsed.sub;
+    const fin = parsed.fin;
+    if (d.categoryId) {
+      const linked = categoryById.get(d.categoryId);
+      if (linked) cat = linked.name;
+    }
+    if (d.subcategoryId) {
+      const linkedSub = categoryById.get(d.subcategoryId);
+      if (linkedSub) sub = linkedSub.name;
+    }
     if (!designTree.has(cat)) designTree.set(cat, new Map());
     const subs = designTree.get(cat)!;
     if (!subs.has(sub)) subs.set(sub, new Map());
@@ -535,7 +559,7 @@ export default function AdminStudioDesigns() {
                         variant="outline"
                         size="sm"
                         title="Edit name, description and pricing"
-                        onClick={() => { setEditingDesign(d); setDesignForm({ designCode: d.designCode, designName: d.designName, description: d.description ?? "", additionalBaseCharge: d.additionalBaseCharge, basePriceOverride: d.basePriceOverride ?? "", baseCharge: d.baseCharge ?? "", isActive: d.isActive }); setDesignDialog(true); }}
+                        onClick={() => { setEditingDesign(d); setDesignForm({ designCode: d.designCode, designName: d.designName, description: d.description ?? "", categoryId: d.categoryId ?? "", subcategoryId: d.subcategoryId ?? "", additionalBaseCharge: d.additionalBaseCharge, basePriceOverride: d.basePriceOverride ?? "", baseCharge: d.baseCharge ?? "", isActive: d.isActive }); setDesignDialog(true); }}
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
@@ -686,6 +710,41 @@ export default function AdminStudioDesigns() {
               <Label>Description</Label>
               <Textarea value={designForm.description} onChange={(e) => setDesignForm({ ...designForm, description: e.target.value })} rows={2} />
             </div>
+            {categories.length > 0 && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>Category</Label>
+                  <Select
+                    value={designForm.categoryId || "__none__"}
+                    onValueChange={(v) => setDesignForm({ ...designForm, categoryId: v === "__none__" ? "" : v, subcategoryId: "" })}
+                  >
+                    <SelectTrigger><SelectValue placeholder="Uncategorized" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">Uncategorized</SelectItem>
+                      {rootCategories.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>Subcategory</Label>
+                  <Select
+                    value={designForm.subcategoryId || "__none__"}
+                    onValueChange={(v) => setDesignForm({ ...designForm, subcategoryId: v === "__none__" ? "" : v })}
+                    disabled={!designForm.categoryId}
+                  >
+                    <SelectTrigger><SelectValue placeholder={designForm.categoryId ? "None" : "Pick a category first"} /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">None</SelectItem>
+                      {subcategoriesOf(designForm.categoryId).map((c) => (
+                        <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-3 gap-3">
               <div>
                 <Label>Base charge (₹)</Label>

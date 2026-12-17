@@ -601,6 +601,8 @@ export const studioV2AdminBaseDesignSchema = z.object({
   designCode: z.string().min(1).max(100),
   designName: z.string().min(1).max(200),
   description: z.string().max(2000).optional().nullable(),
+  categoryId: z.string().max(36).optional().nullable(),
+  subcategoryId: z.string().max(36).optional().nullable(),
   additionalBaseCharge: z.number().min(0).optional(),
   basePriceOverride: z.number().min(0).optional().nullable(),
   baseCharge: z.number().min(0).optional().nullable(),
@@ -608,6 +610,20 @@ export const studioV2AdminBaseDesignSchema = z.object({
   isActive: z.boolean().optional(),
 });
 export const studioV2AdminBaseDesignUpdateSchema = studioV2AdminBaseDesignSchema.partial();
+
+// ---- Admin: studio categories ----
+export const studioV2AdminStudioCategorySchema = z.object({
+  name: z.string().min(1).max(255),
+  slug: z.string().min(1).max(100),
+  parentId: z.string().max(36).optional().nullable(),
+  description: z.string().max(2000).optional().nullable(),
+  coverImageUrl: z.string().max(2000).optional().nullable(),
+  displayOrder: z.number().int().optional(),
+  isActive: z.boolean().optional(),
+  isPublished: z.boolean().optional(),
+  status: z.enum(["draft", "coming_soon", "published"]).optional().nullable(),
+});
+export const studioV2AdminStudioCategoryUpdateSchema = studioV2AdminStudioCategorySchema.partial();
 
 export const studioV2AdminBaseDesignComponentSchema = z.object({
   baseDesignId: z.string().uuid(),

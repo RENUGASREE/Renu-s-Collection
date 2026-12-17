@@ -32,7 +32,7 @@ import { PostgresDatabase } from "../db/postgres.js";
 import { isValidEntityId } from "../utils/helpers.js";
 
 const BASE_DESIGN_COLUMNS =
-  "id, design_code, design_name, description, additional_base_charge, base_price_override, base_charge, layout_type, metal_finish, closure_config, assembly_structure, is_active, created_at, updated_at";
+  "id, design_code, design_name, description, category_id, subcategory_id, additional_base_charge, base_price_override, base_charge, layout_type, metal_finish, closure_config, assembly_structure, is_active, created_at, updated_at";
 
 // ---------------------------------------------------------------------------
 // Assembly config normalization (migration 028)
@@ -85,6 +85,8 @@ export function mapRowToBaseDesign(row: IStudioV2BaseDesignDbRow): IStudioV2Base
     designCode: String(row.design_code),
     designName: String(row.design_name),
     description: row.description ?? null,
+    categoryId: row.category_id ?? null,
+    subcategoryId: row.subcategory_id ?? null,
     additionalBaseCharge: Number(row.additional_base_charge ?? 0),
     assemblyConfig: buildBaseDesignAssemblyConfig(row),
     basePriceOverride: row.base_price_override === null || row.base_price_override === undefined
@@ -215,15 +217,17 @@ export class PostgresStudioBaseDesignsRepository {
 
     const result = await executor.query<IStudioV2BaseDesignDbRow>(
       `INSERT INTO studio_base_designs (
-         design_code, design_name, description, additional_base_charge, base_price_override, base_charge, layout_type, metal_finish, closure_config, assembly_structure, is_active, created_at, updated_at
+         design_code, design_name, description, category_id, subcategory_id, additional_base_charge, base_price_override, base_charge, layout_type, metal_finish, closure_config, assembly_structure, is_active, created_at, updated_at
        ) VALUES (
-         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW()
+         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW()
        )
        RETURNING ${BASE_DESIGN_COLUMNS};`,
       [
         data.designCode,
         data.designName,
         data.description,
+        data.categoryId ?? null,
+        data.subcategoryId ?? null,
         data.additionalBaseCharge,
         data.basePriceOverride,
         data.baseCharge ?? null,
@@ -254,6 +258,8 @@ export class PostgresStudioBaseDesignsRepository {
       designCode: "design_code",
       designName: "design_name",
       description: "description",
+      categoryId: "category_id",
+      subcategoryId: "subcategory_id",
       additionalBaseCharge: "additional_base_charge",
       basePriceOverride: "base_price_override",
       baseCharge: "base_charge",

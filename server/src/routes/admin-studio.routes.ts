@@ -54,6 +54,8 @@ import {
   studioV2AdminCompatibilityRuleMaterialSchema,
   studioV2AdminMediaUpdateSchema,
   studioV2AdminMediaLinkSchema,
+  studioV2AdminStudioCategorySchema,
+  studioV2AdminStudioCategoryUpdateSchema,
 } from "../validators/studio.validators.js";
 import * as materialService from "../services/studio-material.service.js";
 import * as inventoryService from "../services/studio-inventory.service.js";
@@ -64,6 +66,7 @@ import * as designLimitsService from "../services/studio-design-limits.service.j
 import * as pricingService from "../services/studio-pricing.service.js";
 import * as compatibilityService from "../services/studio-compatibility.service.js";
 import * as mediaService from "../services/studio-media.service.js";
+import * as categoryService from "../services/studio-category.service.js";
 import * as fulfillmentService from "../services/studio-fulfillment.service.js";
 import * as configService from "../services/studio-config.service.js";
 import * as reservationService from "../services/studio-reservation.service.js";
@@ -441,6 +444,55 @@ router.patch("/construction-materials/:id", validateParams(uuidParam), validateB
 router.delete("/construction-materials/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
   try {
     await constructionService.deleteConstructionMaterial(req.params.id);
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ===========================================================================
+// Studio Categories (admin-managed hierarchy; designs link via category_id /
+// subcategory_id on studio_base_designs)
+// ===========================================================================
+
+router.get("/categories", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (req.query.tree === "true") {
+      const tree = await categoryService.getCategoryTree();
+      res.json({ success: true, data: tree });
+      return;
+    }
+    const categories = await categoryService.listCategories({
+      parentId: req.query.parentId === "null" ? null : typeof req.query.parentId === "string" ? req.query.parentId : undefined,
+      activeOnly: req.query.activeOnly === "true" ? true : req.query.activeOnly === "false" ? false : undefined,
+    });
+    res.json({ success: true, data: categories });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/categories", validateBody(studioV2AdminStudioCategorySchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const category = await categoryService.createCategory(req.body);
+    res.status(201).json({ success: true, data: category });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch("/categories/:id", validateParams(uuidParam), validateBody(studioV2AdminStudioCategoryUpdateSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const category = await categoryService.updateCategory(req.params.id, req.body);
+    res.json({ success: true, data: category });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/categories/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await categoryService.deleteCategory(req.params.id);
     res.json({ success: true });
   } catch (error) {
     next(error);

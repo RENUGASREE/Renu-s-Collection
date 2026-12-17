@@ -19,6 +19,7 @@ import { PostgresStudioConstructionRepository } from "../repositories/postgres-s
 import { PostgresStudioMaterialsRepository } from "../repositories/postgres-studio-materials.repository.js";
 import { PostgresStudioConfigRepository } from "../repositories/postgres-studio-config.repository.js";
 import { PostgresStudioMediaRepository } from "../repositories/postgres-studio-media.repository.js";
+import * as categoryService from "./studio-category.service.js";
 import type {
   IStudioV2BaseDesignRecord,
   IStudioV2BaseDesignComponentRecord,
@@ -542,9 +543,12 @@ export async function createBaseDesign(
   data: Omit<IStudioV2BaseDesignRecord, "id" | "_id" | "createdAt" | "updatedAt">,
   client?: IDbClient
 ): Promise<IStudioV2BaseDesignRecord> {
+  const link = await categoryService.resolveDesignCategoryLink(data.categoryId, data.subcategoryId, client);
   return getRepo().createBaseDesign(
     {
       ...data,
+      categoryId: link.categoryId,
+      subcategoryId: link.subcategoryId,
       description: data.description ?? null,
       additionalBaseCharge: data.additionalBaseCharge ?? 0,
       basePriceOverride: data.basePriceOverride ?? null,
@@ -561,7 +565,22 @@ export async function updateBaseDesign(
   client?: IDbClient
 ): Promise<IStudioV2BaseDesignRecord> {
   if (!isValidEntityId(id)) throw new AppError("Invalid base design id", 400);
-  const updated = await getRepo().updateBaseDesign(id, data, client);
+
+  // Resolve category/subcategory only when the caller touches either field —
+  // the pair must stay consistent (subcategory must descend from category).
+  let patch = data;
+  if ("categoryId" in data || "subcategoryId" in data) {
+    const existing = await getRepo().findBaseDesignById(id, client);
+    if (!existing) throw new AppError("Base design not found", 404);
+    const link = await categoryService.resolveDesignCategoryLink(
+      "categoryId" in data ? data.categoryId : existing.categoryId,
+      "subcategoryId" in data ? data.subcategoryId : existing.subcategoryId,
+      client
+    );
+    patch = { ...data, categoryId: link.categoryId, subcategoryId: link.subcategoryId };
+  }
+
+  const updated = await getRepo().updateBaseDesign(id, patch, client);
   if (!updated) throw new AppError("Base design not found", 404);
   return updated;
 }

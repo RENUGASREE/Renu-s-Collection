@@ -27,6 +27,7 @@ import * as pricingService from "../services/studio-pricing.service.js";
 import * as compatibilityService from "../services/studio-compatibility.service.js";
 import * as configService from "../services/studio-config.service.js";
 import * as mediaService from "../services/studio-media.service.js";
+import * as categoryService from "../services/studio-category.service.js";
 import { z } from "zod";
 
 const router = Router();
@@ -80,6 +81,30 @@ router.get("/materials/:id/media", async (req: Request, res: Response, next: Nex
   try {
     const media = await mediaService.getMaterialMediaList(req.params.id);
     res.json({ success: true, data: media });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Studio categories (customer-safe: published + active only)
+// ---------------------------------------------------------------------------
+
+router.get("/categories", async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const all = await categoryService.listCategories({ activeOnly: true });
+    const visible = all.filter((c) => c.status === "published");
+    const byParent = new Map<string | null, typeof visible>();
+    for (const c of visible) {
+      const key = c.parentId && visible.some((p) => p.id === c.parentId) ? c.parentId : null;
+      if (!byParent.has(key)) byParent.set(key, []);
+      byParent.get(key)!.push(c);
+    }
+    const roots = (byParent.get(null) ?? []).map((root) => ({
+      ...root,
+      subcategories: (byParent.get(root.id) ?? []).map((sub) => ({ ...sub, subcategories: [] })),
+    }));
+    res.json({ success: true, data: roots });
   } catch (error) {
     next(error);
   }

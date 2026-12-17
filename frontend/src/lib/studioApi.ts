@@ -66,11 +66,30 @@ export interface StudioMedia {
   displayOrder?: number;
 }
 
+export type StudioCategoryStatus = "draft" | "coming_soon" | "published";
+
+export interface StudioCategory {
+  id: string;
+  name: string;
+  slug: string;
+  parentId: string | null;
+  description: string | null;
+  coverImageUrl: string | null;
+  displayOrder: number;
+  isActive: boolean;
+  isPublished: boolean;
+  status: StudioCategoryStatus;
+  subcategories?: StudioCategory[];
+  designCount?: number;
+}
+
 export interface StudioBaseDesign {
   id: string;
   designCode: string;
   designName: string;
   description: string | null;
+  categoryId?: string | null;
+  subcategoryId?: string | null;
   additionalBaseCharge: number;
   basePriceOverride: number | null;
   baseCharge?: number | null;
@@ -325,6 +344,7 @@ export const studioApi = {
   getBaseDesign: (id: string) => getCached<StudioBaseDesignDetail>(`${CUSTOMER}/base-designs/${id}`),
   getCustomizationOptions: (id: string) =>
     getCached<StudioCustomizationOptions>(`${CUSTOMER}/base-designs/${id}/customization-options`),
+  listCategories: () => getCached<StudioCategory[]>(`${CUSTOMER}/categories`),
   listMaterialTypes: () =>
     getCached<Array<{ id: string; typeCode?: string; typeName?: string; [k: string]: any }>>(
       `${CUSTOMER}/config/material-types`
@@ -472,6 +492,21 @@ export const adminStudioApi = {
     patch<any>(`${ADMIN}/base-design-components/${id}`, body),
   deleteBaseDesignComponent: (id: string) => del(`${ADMIN}/base-design-components/${id}`),
   deleteBaseDesign: (id: string) => del(`${ADMIN}/base-designs/${id}`),
+
+  // Studio categories (hierarchy: roots -> subcategories; designs link to them)
+  listCategories: (filters?: { parentId?: string | null; activeOnly?: boolean; tree?: boolean }) => {
+    const q = new URLSearchParams();
+    if (filters?.tree) q.set("tree", "true");
+    else {
+      if (filters?.parentId !== undefined) q.set("parentId", filters.parentId ?? "null");
+      if (filters?.activeOnly !== undefined) q.set("activeOnly", String(filters.activeOnly));
+    }
+    const qs = q.toString();
+    return get<StudioCategory[]>(`${ADMIN}/categories${qs ? `?${qs}` : ""}`);
+  },
+  createCategory: (body: Record<string, unknown>) => post<StudioCategory>(`${ADMIN}/categories`, body),
+  updateCategory: (id: string, body: Record<string, unknown>) => patch<StudioCategory>(`${ADMIN}/categories/${id}`, body),
+  deleteCategory: (id: string) => del(`${ADMIN}/categories/${id}`),
 
   // Design limits (bead/charm caps per family/style/design scope)
   listDesignLimits: () => get<StudioDesignLimitRecord[]>(`${ADMIN}/design-limits`),
