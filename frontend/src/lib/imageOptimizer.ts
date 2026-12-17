@@ -22,6 +22,7 @@ export const CLIENT_IMAGE_PROFILES = {
   studio_material: { maxWidth: 800, maxHeight: 800, quality: 0.83, maxBytes: 320 * 1024 },
   studio_variant: { maxWidth: 600, maxHeight: 600, quality: 0.82, maxBytes: 200 * 1024 },
   studio_design: { maxWidth: 1200, maxHeight: 1200, quality: 0.84, maxBytes: 512 * 1024 },
+  category: { maxWidth: 600, maxHeight: 600, quality: 0.85, maxBytes: 256 * 1024 },
 } as const satisfies Record<string, ClientImageProfile>;
 
 export type ClientImageProfileKey = keyof typeof CLIENT_IMAGE_PROFILES;

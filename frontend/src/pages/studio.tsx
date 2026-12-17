@@ -154,7 +154,7 @@ function CategoryCard({
 
   return (
     <div className="rounded-2xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card overflow-hidden flex flex-col">
-      <div className="aspect-[4/3] bg-[#F6EFEA] relative overflow-hidden">
+      <div className="aspect-square bg-[#F6EFEA] relative overflow-hidden">
         {coverImg ? (
           <img
             key={design?.id ?? category.id}

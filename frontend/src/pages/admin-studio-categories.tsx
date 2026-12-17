@@ -175,10 +175,10 @@ export default function AdminStudioCategories() {
         <div className={`flex items-center justify-between gap-2 p-3 rounded-xl border border-[#E6D8D0] dark:border-border ${depth === 0 ? "bg-white dark:bg-card" : "bg-[#FBF7F3] dark:bg-card/60 ml-6"}`}>
           <div className="flex items-center gap-2.5 min-w-0">
             {node.coverImageUrl ? (
-              <img src={node.coverImageUrl} alt="" className="w-9 h-9 rounded-lg object-cover border border-[#E6D8D0] shrink-0" />
+              <img src={node.coverImageUrl} alt="" className="w-12 h-12 rounded-lg object-cover border border-[#E6D8D0] shrink-0" />
             ) : (
-              <div className="w-9 h-9 rounded-lg bg-muted flex items-center justify-center shrink-0">
-                {depth === 0 ? <Layers className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
+              <div className="w-12 h-12 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                {depth === 0 ? <Layers className="w-5 h-5 text-muted-foreground" /> : <ChevronRight className="w-5 h-5 text-muted-foreground" />}
               </div>
             )}
             <div className="min-w-0">
@@ -298,12 +298,12 @@ export default function AdminStudioCategories() {
 
             <ImageUploadField
               label="Cover image"
-              profile="studio_design"
+              profile="category"
               nameHint={form.name}
               value={form.coverImageUrl}
               onChange={(url) => setForm({ ...form, coverImageUrl: url })}
               placeholder="e.g. /assets/... or https://..."
-              helpText="Category cover shown in admin and (later) storefront listings"
+              helpText="Category cover shown in admin and storefront listings (1:1 ratio recommended)"
             />
 
             <div className="grid grid-cols-2 gap-3 items-end">
