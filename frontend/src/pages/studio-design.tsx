@@ -2164,33 +2164,8 @@ export default function StudioDesignCustomize() {
               )}
             </div>
 
-            {categoryCfg && parsedCode && (
-              <div className="mt-3 space-y-2.5 rounded-xl border border-[#E6D8D0] dark:border-border bg-white/70 dark:bg-card/60 px-3 py-2.5">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-[#756861] dark:text-muted-foreground">
-                    Style
-                  </span>
-                  {categoryCfg.subs.map((s) => {
-                    const target = designsByCode.get(`${parsedCode.prefix}-${s.key}-${parsedCode.finish}`);
-                    const active = parsedCode.sub === s.key;
-                    const disabled = !target || target.isActive === false;
-                    return (
-                      <button
-                        key={s.key}
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => switchDesign(s.key, parsedCode.finish)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] border transition-all ${
-                          active
-                            ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72] font-medium"
-                            : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
-                        } ${disabled ? "opacity-40 cursor-not-allowed" : ""}`}
-                      >
-                        {s.label}
-                      </button>
-                    );
-                  })}
-                </div>
+            {parsedCode && (
+              <div className="mt-3 rounded-xl border border-[#E6D8D0] dark:border-border bg-white/70 dark:bg-card/60 px-3 py-2.5">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <span className="text-[11px] font-medium uppercase tracking-wider text-[#756861] dark:text-muted-foreground">
                     Finish
@@ -2217,9 +2192,6 @@ export default function StudioDesignCustomize() {
                     );
                   })}
                 </div>
-                <p className="text-[10px] text-[#756861]/70">
-                  Switching style or finish keeps your bead and charm selections.
-                </p>
               </div>
             )}
 

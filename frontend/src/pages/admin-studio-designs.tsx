@@ -711,38 +711,42 @@ export default function AdminStudioDesigns() {
               <Textarea value={designForm.description} onChange={(e) => setDesignForm({ ...designForm, description: e.target.value })} rows={2} />
             </div>
             {categories.length > 0 && (
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label>Category</Label>
-                  <Select
-                    value={designForm.categoryId || "__none__"}
-                    onValueChange={(v) => setDesignForm({ ...designForm, categoryId: v === "__none__" ? "" : v, subcategoryId: "" })}
-                  >
-                    <SelectTrigger><SelectValue placeholder="Uncategorized" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">Uncategorized</SelectItem>
-                      {rootCategories.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              <div className="border-t border-[#E6D8D0] dark:border-border pt-3">
+                <Label className="text-xs font-medium uppercase tracking-wider text-[#756861] dark:text-muted-foreground mb-2">Category & Subcategory</Label>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label>Category</Label>
+                    <Select
+                      value={designForm.categoryId || "__none__"}
+                      onValueChange={(v) => setDesignForm({ ...designForm, categoryId: v === "__none__" ? "" : v, subcategoryId: "" })}
+                    >
+                      <SelectTrigger><SelectValue placeholder="Uncategorized" /></SelectTrigger>
+                      <SelectContent className="max-h-48 overflow-y-auto">
+                        <SelectItem value="__none__">Uncategorized</SelectItem>
+                        {rootCategories.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Subcategory</Label>
+                    <Select
+                      value={designForm.subcategoryId || "__none__"}
+                      onValueChange={(v) => setDesignForm({ ...designForm, subcategoryId: v === "__none__" ? "" : v })}
+                      disabled={!designForm.categoryId}
+                    >
+                      <SelectTrigger><SelectValue placeholder={designForm.categoryId ? "None" : "Pick a category first"} /></SelectTrigger>
+                      <SelectContent className="max-h-48 overflow-y-auto">
+                        <SelectItem value="__none__">None</SelectItem>
+                        {subcategoriesOf(designForm.categoryId).map((c) => (
+                          <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
-                <div>
-                  <Label>Subcategory</Label>
-                  <Select
-                    value={designForm.subcategoryId || "__none__"}
-                    onValueChange={(v) => setDesignForm({ ...designForm, subcategoryId: v === "__none__" ? "" : v })}
-                    disabled={!designForm.categoryId}
-                  >
-                    <SelectTrigger><SelectValue placeholder={designForm.categoryId ? "None" : "Pick a category first"} /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">None</SelectItem>
-                      {subcategoriesOf(designForm.categoryId).map((c) => (
-                        <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <p className="text-xs text-muted-foreground mt-1">Links this design to the customer-facing Studio gallery card.</p>
               </div>
             )}
             <div className="grid grid-cols-3 gap-3">

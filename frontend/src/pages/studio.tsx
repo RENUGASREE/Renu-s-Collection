@@ -4,65 +4,26 @@ import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
 import { getAssetUrl, formatApiErrorMessage } from "@/lib/queryClient";
-import { studioApi, type StudioBaseDesign, type StudioPriceQuote } from "@/lib/studioApi";
+import { studioApi, type StudioBaseDesign, type StudioCategory, type StudioPriceQuote } from "@/lib/studioApi";
 import { Sparkles, Gem, Loader2 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
-// Two-card Studio selector. Subcategory + finish toggles resolve to the real
-// base-design records (matched by design_code) — nothing is hardcoded to a
-// database id and no duplicate designs are created.
+// DB-driven category card. Root studio_categories become cards; their
+// subcategories drive the Style toggle and the design_code suffix drives the
+// Finish toggle. Coming-soon categories render with a badge and disabled CTA.
 // ---------------------------------------------------------------------------
-
-interface Subcategory {
-  key: string;
-  label: string;
-}
-
-interface BraceletTypeConfig {
-  key: string;
-  title: string;
-  description: string;
-  /** design_code prefix, e.g. MW / EL */
-  codePrefix: string;
-  subcategories: Subcategory[];
-}
-
-const BRACELET_TYPES: BraceletTypeConfig[] = [
-  {
-    key: "memory-wire",
-    title: "Memory Wire Bracelet",
-    description:
-      "A gentle coiled wire bracelet that holds its shape beautifully — finished with a lobster clasp and ready for your choice of beads and charms.",
-    codePrefix: "MW",
-    subcategories: [
-      { key: "NOHANG", label: "No Hanging" },
-      { key: "SINGLE", label: "Single Hanging" },
-      { key: "DOUBLE", label: "Double Hanging" },
-    ],
-  },
-  {
-    key: "elastic",
-    title: "Elastic Thread Bracelet",
-    description:
-      "A soft, continuous elastic thread bracelet with delicate finishing hardware — light, flexible and endlessly personalizable.",
-    codePrefix: "EL",
-    subcategories: [
-      { key: "NOHANG", label: "No Hanging" },
-      { key: "SINGLE", label: "Single Hanging" },
-    ],
-  },
-];
 
 const FINISHES = [
   { key: "SILVER", label: "Silver" },
   { key: "GOLD", label: "Gold" },
 ];
 
-const DEFAULT_SUB = "NOHANG";
 const DEFAULT_FINISH = "SILVER";
 
-function designCodeFor(cfg: BraceletTypeConfig, sub: string, finish: string) {
-  return `${cfg.codePrefix}-${sub}-${finish}`;
+/** Finish is encoded as the last design_code segment (…-SILVER / …-GOLD). */
+function finishOfDesign(d: StudioBaseDesign): string {
+  const parts = (d.designCode ?? "").split("-");
+  return (parts[parts.length - 1] ?? "").toUpperCase();
 }
 
 function ToggleGroup({
@@ -102,22 +63,58 @@ function ToggleGroup({
   );
 }
 
-function BraceletCard({
-  cfg,
-  designsByCode,
+// ---------------------------------------------------------------------------
+// DB-driven category card. Root studio_categories become cards; their
+// subcategories drive the Style toggle and the design_code suffix drives the
+// Finish toggle. Coming-soon categories render with a badge and disabled CTA.
+// ---------------------------------------------------------------------------
+
+function CategoryCard({
+  category,
+  designs,
 }: {
-  cfg: BraceletTypeConfig;
-  designsByCode: Map<string, StudioBaseDesign>;
+  category: StudioCategory;
+  designs: StudioBaseDesign[];
 }) {
   const navigate = useNavigate();
-  const [sub, setSub] = useState(DEFAULT_SUB);
+  const activeDesigns = designs.filter((d) => d.isActive !== false);
+  const subs = category.subcategories ?? [];
+
+  // Designs that belong directly to this root (no subcategory) — used when the
+  // category has no subcategories at all.
+  const rootDesigns = activeDesigns.filter((d) => d.categoryId === category.id && !d.subcategoryId);
+  const hasSubs = subs.length > 0;
+
+  // Subcategories that actually have at least one active design.
+  const subsWithDesigns = subs.filter((s) =>
+    activeDesigns.some((d) => d.subcategoryId === s.id)
+  );
+
+  const [subId, setSubId] = useState("");
   const [finish, setFinish] = useState(DEFAULT_FINISH);
   const [quote, setQuote] = useState<StudioPriceQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
 
-  const design = designsByCode.get(designCodeFor(cfg, sub, finish)) ?? null;
+  // Effective style selection: first subcategory with designs, else "" (root).
+  const effectiveSub =
+    subId && subsWithDesigns.some((s) => s.id === subId)
+      ? subId
+      : subsWithDesigns[0]?.id ?? "";
 
-  // Base price for the resolved design (no customizations).
+  const designsInStyle = hasSubs
+    ? activeDesigns.filter((d) => d.subcategoryId === effectiveSub)
+    : rootDesigns;
+
+  const finishesPresent = FINISHES.filter((f) =>
+    designsInStyle.some((d) => finishOfDesign(d) === f.key)
+  );
+  const effectiveFinish = finishesPresent.some((f) => f.key === finish)
+    ? finish
+    : finishesPresent[0]?.key ?? finish;
+
+  const design =
+    designsInStyle.find((d) => finishOfDesign(d) === effectiveFinish) ?? null;
+
   useEffect(() => {
     if (!design) {
       setQuote(null);
@@ -141,28 +138,28 @@ function BraceletCard({
     };
   }, [design]);
 
-  const subOptions = cfg.subcategories.map((s) => ({
-    key: s.key,
-    label: s.label,
-    // Disable subcategories that have no resolvable design for the current finish.
-    disabled: !designsByCode.has(designCodeFor(cfg, s.key, finish)),
+  const comingSoon = category.status === "coming_soon";
+  const coverImg = category.coverImageUrl || design?.previewMedia?.storageUrl || null;
+
+  const subOptions = subsWithDesigns.map((s) => ({
+    key: s.id,
+    label: s.name,
+    disabled: !designsInStyle.length,
   }));
   const finishOptions = FINISHES.map((f) => ({
     key: f.key,
     label: f.label,
-    disabled: !designsByCode.has(designCodeFor(cfg, sub, f.key)),
+    disabled: !finishesPresent.some((p) => p.key === f.key),
   }));
-
-  const img = design?.previewMedia?.storageUrl;
 
   return (
     <div className="rounded-2xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card overflow-hidden flex flex-col">
       <div className="aspect-[4/3] bg-[#F6EFEA] relative overflow-hidden">
-        {img ? (
+        {coverImg ? (
           <img
-            key={design!.id}
-            src={getAssetUrl(img)}
-            alt={design!.designName}
+            key={design?.id ?? category.id}
+            src={getAssetUrl(coverImg)}
+            alt={category.name}
             className="w-full h-full object-cover"
             loading="lazy"
           />
@@ -171,24 +168,42 @@ function BraceletCard({
             <Gem className="w-14 h-14 text-[#D8C4BC]" />
           </div>
         )}
+        {comingSoon && (
+          <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#3E2F2A]/85 text-white text-[11px] font-medium tracking-wide uppercase">
+            Coming Soon
+          </div>
+        )}
       </div>
 
       <div className="p-5 flex flex-col flex-1">
         <h3 className="font-serif text-xl text-[#3E2F2A] dark:text-foreground">
-          {cfg.title}
+          {category.name}
         </h3>
-        <p className="text-xs text-[#756861] dark:text-muted-foreground mt-1.5 leading-relaxed">
-          {cfg.description}
-        </p>
+        {category.description && (
+          <p className="text-xs text-[#756861] dark:text-muted-foreground mt-1.5 leading-relaxed">
+            {category.description}
+          </p>
+        )}
 
-        <div className="mt-4 space-y-3">
-          <ToggleGroup label="Style" options={subOptions} value={sub} onChange={setSub} />
-          <ToggleGroup label="Finish" options={finishOptions} value={finish} onChange={setFinish} />
-        </div>
+        {(hasSubs || finishesPresent.length > 0) && (
+          <div className="mt-4 space-y-3">
+            {hasSubs && subsWithDesigns.length > 0 && (
+              <ToggleGroup
+                label="Style"
+                options={subOptions}
+                value={effectiveSub}
+                onChange={setSubId}
+              />
+            )}
+            <ToggleGroup label="Finish" options={finishOptions} value={effectiveFinish} onChange={setFinish} />
+          </div>
+        )}
 
         <div className="mt-auto pt-5 flex items-center justify-between gap-3">
           <div className="text-xs text-[#756861] dark:text-muted-foreground">
-            {quoteLoading ? (
+            {comingSoon ? (
+              "Launching soon"
+            ) : quoteLoading ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin inline" />
             ) : quote ? (
               <>Base <span className="font-medium text-[#3E2F2A] dark:text-foreground">₹{quote.unitPrice.toLocaleString("en-IN")}</span></>
@@ -197,11 +212,11 @@ function BraceletCard({
             )}
           </div>
           <Button
-            disabled={!design}
+            disabled={!design || comingSoon}
             onClick={() => design && navigate(`/studio/${design.id}`)}
             className="bg-[#B66F72] hover:bg-[#A05A5D] text-white"
           >
-            Customize
+            {comingSoon ? "Coming Soon" : "Customize"}
           </Button>
         </div>
       </div>
@@ -211,15 +226,20 @@ function BraceletCard({
 
 export default function StudioGallery() {
   const [designs, setDesigns] = useState<StudioBaseDesign[]>([]);
+  const [categories, setCategories] = useState<StudioCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    studioApi
-      .listBaseDesigns()
-      .then((data) => {
-        if (!cancelled) setDesigns(Array.isArray(data) ? data : []);
+    Promise.all([
+      studioApi.listBaseDesigns(),
+      studioApi.listCategories().catch(() => [] as StudioCategory[]),
+    ])
+      .then(([designData, catData]) => {
+        if (cancelled) return;
+        setDesigns(Array.isArray(designData) ? designData : []);
+        setCategories(Array.isArray(catData) ? catData : []);
       })
       .catch((err) => {
         if (!cancelled) setError(formatApiErrorMessage(err));
@@ -262,11 +282,11 @@ export default function StudioGallery() {
         </p>
       </section>
 
-      {/* Two bracelet cards */}
+      {/* Category / bracelet-type cards */}
       <section className="px-4 sm:px-6 pb-16 max-w-5xl mx-auto">
         {loading ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {Array.from({ length: 2 }).map((_, i) => (
+            {Array.from({ length: categories.length || 2 }).map((_, i) => (
               <div
                 key={i}
                 className="rounded-2xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card overflow-hidden animate-pulse"
@@ -287,11 +307,15 @@ export default function StudioGallery() {
               Try again
             </Button>
           </div>
-        ) : (
+        ) : categories.length > 0 ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {BRACELET_TYPES.map((cfg) => (
-              <BraceletCard key={cfg.key} cfg={cfg} designsByCode={designsByCode} />
+            {categories.map((cat) => (
+              <CategoryCard key={cat.id} category={cat} designs={designs} />
             ))}
+          </div>
+        ) : (
+          <div className="text-center py-16 text-sm text-[#756861] dark:text-muted-foreground">
+            No categories configured yet. Check back soon.
           </div>
         )}
       </section>

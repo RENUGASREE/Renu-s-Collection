@@ -93,7 +93,9 @@ router.get("/materials/:id/media", async (req: Request, res: Response, next: Nex
 router.get("/categories", async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const all = await categoryService.listCategories({ activeOnly: true });
-    const visible = all.filter((c) => c.status === "published");
+    // Published categories are fully open; coming_soon ones are visible to
+    // customers as "Coming Soon" teasers. Drafts stay hidden.
+    const visible = all.filter((c) => c.status === "published" || c.status === "coming_soon");
     const byParent = new Map<string | null, typeof visible>();
     for (const c of visible) {
       const key = c.parentId && visible.some((p) => p.id === c.parentId) ? c.parentId : null;
