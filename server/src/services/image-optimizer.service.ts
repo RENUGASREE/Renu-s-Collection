@@ -35,6 +35,8 @@ export const IMAGE_PROFILES = {
   studio_design: { maxWidth: 1200, maxHeight: 1200, quality: 84, maxBytes: 512 * 1024 },
   /** Unlinked Studio media library uploads (used for design/material previews). */
   studio_media: { maxWidth: 1200, maxHeight: 1200, quality: 84, maxBytes: 512 * 1024 },
+  /** Category cover images (1:1 ratio). */
+  category: { maxWidth: 600, maxHeight: 600, quality: 85, maxBytes: 256 * 1024 },
 } as const satisfies Record<string, ImageProfile>;
 
 export type ImageProfileKey = keyof typeof IMAGE_PROFILES;
