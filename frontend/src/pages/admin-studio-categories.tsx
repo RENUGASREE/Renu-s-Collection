@@ -28,7 +28,7 @@ import ImageUploadField from "@/components/ImageUploadField";
 import { useToast } from "@/hooks/use-toast";
 import { formatApiErrorMessage, getAssetUrl } from "@/lib/queryClient";
 import { adminStudioApi, type StudioCategory, type StudioCategoryStatus, type StudioCategoryMaterial, type StudioMaterial, type StudioLookups } from "@/lib/studioApi";
-import { Plus, Pencil, Trash2, Loader2, FolderTree, ChevronRight, Layers, Settings2, Package } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, FolderTree, ChevronRight, Layers, Package } from "lucide-react";
 
 const EMPTY_FORM = {
   name: "",
@@ -39,15 +39,6 @@ const EMPTY_FORM = {
   displayOrder: 0,
   status: "published" as StudioCategoryStatus,
   isActive: true,
-};
-
-const EMPTY_PROFILE = {
-  componentRoleId: "",
-  baseMaterialType: "",
-  layoutType: "",
-  closureConfig: "",
-  defaultMetalFinish: "",
-  allowedMetalFinishes: "",
 };
 
 interface MaterialDraft {
@@ -87,11 +78,6 @@ export default function AdminStudioCategories() {
   const [editing, setEditing] = useSessionState<StudioCategory | null>("studio-categories:editing", null);
   const [form, setForm] = useSessionState<any>("studio-categories:form", EMPTY_FORM);
   const [saving, setSaving] = useState(false);
-
-  // Construction profile editor (per-node; subcategories inherit blanks).
-  const [profileCat, setProfileCat] = useState<StudioCategory | null>(null);
-  const [profileForm, setProfileForm] = useState<any>(EMPTY_PROFILE);
-  const [savingProfile, setSavingProfile] = useState(false);
 
   // Permitted-materials editor state.
   const [lookups, setLookups] = useState<StudioLookups | null>(null);
@@ -146,47 +132,6 @@ export default function AdminStudioCategories() {
       isActive: c.isActive,
     });
     setDialogOpen(true);
-  };
-
-  const openProfile = (c: StudioCategory) => {
-    const cfg = (c.assemblyConfig ?? {}) as Record<string, any>;
-    setProfileCat(c);
-    setProfileForm({
-      componentRoleId: c.componentRoleId ?? "",
-      baseMaterialType: c.baseMaterialType ?? "",
-      layoutType: cfg.layoutType ?? "",
-      closureConfig: cfg.closureConfig ?? "",
-      defaultMetalFinish: cfg.defaultMetalFinish ?? "",
-      allowedMetalFinishes: Array.isArray(cfg.allowedMetalFinishes) ? cfg.allowedMetalFinishes.join(", ") : "",
-    });
-  };
-
-  const saveProfile = async () => {
-    if (!profileCat) return;
-    setSavingProfile(true);
-    try {
-      const allowedFinishes = profileForm.allowedMetalFinishes
-        .split(",")
-        .map((s: string) => s.trim().toUpperCase())
-        .filter(Boolean);
-      await adminStudioApi.updateCategory(profileCat.id, {
-        componentRoleId: profileForm.componentRoleId || null,
-        baseMaterialType: profileForm.baseMaterialType || null,
-        assemblyConfig: {
-          layoutType: profileForm.layoutType || null,
-          closureConfig: profileForm.closureConfig || null,
-          defaultMetalFinish: profileForm.defaultMetalFinish || null,
-          allowedMetalFinishes: allowedFinishes.length ? allowedFinishes : null,
-        },
-      });
-      toast({ title: "Build profile saved" });
-      setProfileCat(null);
-      load();
-    } catch (err: any) {
-      toast({ title: "Save failed", description: formatApiErrorMessage(err), variant: "destructive" });
-    } finally {
-      setSavingProfile(false);
-    }
   };
 
   const openMaterials = async (c: StudioCategory) => {
@@ -325,16 +270,12 @@ export default function AdminStudioCategories() {
               </div>
               <div className="text-[11px] text-muted-foreground font-mono">
                 /{node.slug}{(node.designCount ?? 0) > 0 ? ` · ${node.designCount} design${node.designCount === 1 ? "" : "s"}` : ""}
-                {node.componentRoleId || node.assemblyConfig ? " · profile" : ""}
               </div>
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
             <Button type="button" variant="ghost" size="sm" onClick={() => openCreate(node.id)} className="h-7 text-xs text-[#B66F72] hover:bg-[#B66F72]/10">
               <Plus className="w-3.5 h-3.5 mr-1" /> Subcategory
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => openProfile(node)} className="h-7 text-xs text-[#756861] hover:bg-[#F1E6DF]" title="Build profile (role, layout, finishes)">
-              <Settings2 className="w-3.5 h-3.5 mr-1" /> Profile
             </Button>
             <Button type="button" variant="ghost" size="sm" onClick={() => openMaterials(node)} className="h-7 text-xs text-[#756861] hover:bg-[#F1E6DF]" title="Permitted materials">
               <Package className="w-3.5 h-3.5 mr-1" /> Materials
@@ -390,7 +331,7 @@ export default function AdminStudioCategories() {
       <Footer />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Category" : "New Category"}</DialogTitle>
           </DialogHeader>
@@ -475,78 +416,6 @@ export default function AdminStudioCategories() {
             <Button onClick={save} disabled={saving} className="bg-[#B66F72] hover:bg-[#A05A5D] text-white">
               {saving && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               {editing ? "Save changes" : "Create category"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Build profile dialog — construction profile per category node.
-          Subcategories inherit every field they leave blank from ancestors. */}
-      <Dialog open={!!profileCat} onOpenChange={(o) => { if (!o) setProfileCat(null); }}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Build Profile — {profileCat?.name}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3">
-            <p className="text-xs text-muted-foreground">
-              Defines how designs under this {profileCat?.parentId ? "subcategory" : "category"} are built.
-              {profileCat?.parentId && " Leave a field blank to inherit it from the parent category."}
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="min-w-0">
-                <Label>Component role</Label>
-                <Select value={profileForm.componentRoleId || "__none__"} onValueChange={(v) => setProfileForm({ ...profileForm, componentRoleId: v === "__none__" ? "" : v })}>
-                  <SelectTrigger><SelectValue placeholder="Inherit / none" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">{profileCat?.parentId ? "Inherit" : "None"}</SelectItem>
-                    {(lookups?.componentRoles ?? []).map((r) => (
-                      <SelectItem key={r.id} value={r.id}>{r.roleName || r.roleCode}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="min-w-0">
-                <Label>Base material type</Label>
-                <Select value={profileForm.baseMaterialType || "__none__"} onValueChange={(v) => setProfileForm({ ...profileForm, baseMaterialType: v === "__none__" ? "" : v })}>
-                  <SelectTrigger><SelectValue placeholder="Inherit / none" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">{profileCat?.parentId ? "Inherit" : "None"}</SelectItem>
-                    {(lookups?.materialTypes ?? []).map((t) => (
-                      <SelectItem key={t.id} value={t.typeCode ?? t.id}>{t.typeName ?? t.typeCode}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="min-w-0">
-                <Label>Layout type</Label>
-                <Input value={profileForm.layoutType} onChange={(e) => setProfileForm({ ...profileForm, layoutType: e.target.value })} placeholder="e.g. memory_wire" />
-              </div>
-              <div className="min-w-0">
-                <Label>Closure config</Label>
-                <Input value={profileForm.closureConfig} onChange={(e) => setProfileForm({ ...profileForm, closureConfig: e.target.value })} placeholder="e.g. no_hanging" />
-              </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="min-w-0">
-                <Label>Default metal finish</Label>
-                <Input value={profileForm.defaultMetalFinish} onChange={(e) => setProfileForm({ ...profileForm, defaultMetalFinish: e.target.value })} placeholder="e.g. SILVER" />
-              </div>
-              <div className="min-w-0">
-                <Label>Allowed finishes (comma-separated)</Label>
-                <Input value={profileForm.allowedMetalFinishes} onChange={(e) => setProfileForm({ ...profileForm, allowedMetalFinishes: e.target.value })} placeholder="SILVER, GOLD" />
-              </div>
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Permitted materials are managed via the Materials button on the category row.
-            </p>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setProfileCat(null)}>Cancel</Button>
-            <Button onClick={saveProfile} disabled={savingProfile} className="bg-[#B66F72] hover:bg-[#A05A5D] text-white">
-              {savingProfile && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
-              Save profile
             </Button>
           </DialogFooter>
         </DialogContent>
