@@ -130,7 +130,6 @@ export function VisualAssemblyEditor({ design, materials, onSaved }: Props) {
           struct = {
             id: `asm-${design.id}`,
             name: `${design.designName} Assembly`,
-            constructionMethodId: "",
             canvasConfig: {
               width: VIEW, height: VIEW, viewBox: `0 0 ${VIEW} ${VIEW}`,
               layoutType: /elastic|EL-/i.test(design.designCode ?? "") ? "closed_loop" : "memory_wire",

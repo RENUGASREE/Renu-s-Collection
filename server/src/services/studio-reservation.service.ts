@@ -208,7 +208,8 @@ export async function createCheckoutReservation(
         description: input.customerNotes ?? null,
         calculatedPrice: input.payload.unitPrice,
         selections: (input.payload.components ?? []).map((comp, i) => ({
-          constructionMethodId: comp.constructionMethodId,
+          categoryId: comp.categoryId ?? comp.constructionMethodId,
+          constructionMethodId: comp.constructionMethodId ?? comp.categoryId,
           variantId: comp.assortment && comp.eligibleVariantIds?.length
             ? comp.eligibleVariantIds
             : (comp.variantId as string),

@@ -19,12 +19,17 @@ import {
   IDbPool,
   IStudioV2CategoryDbRow,
   IStudioV2CategoryRecord,
+  IStudioV2CategoryMaterialDbRow,
+  IStudioV2CategoryMaterialRecord,
   StudioCategoryStatus,
 } from "../types/database.types.js";
 import { PostgresDatabase } from "../db/postgres.js";
 
 const CATEGORY_COLUMNS =
-  "id, name, slug, parent_id, description, cover_image_url, display_order, is_active, is_published, status, created_at, updated_at";
+  "id, name, slug, parent_id, description, cover_image_url, display_order, is_active, is_published, status, component_role_id, assembly_config, base_material_type, created_at, updated_at";
+
+const CATEGORY_MATERIAL_COLUMNS =
+  "id, category_id, material_id, required_quantity, unit_id, is_optional, position_order, selection_policy, created_at, updated_at";
 
 const VALID_STATUSES: StudioCategoryStatus[] = ["draft", "coming_soon", "published"];
 
@@ -45,6 +50,26 @@ export function mapRowToCategory(row: IStudioV2CategoryDbRow): IStudioV2Category
     isActive: Boolean(row.is_active),
     isPublished: Boolean(row.is_published),
     status,
+    componentRoleId: row.component_role_id ?? null,
+    assemblyConfig: row.assembly_config ?? null,
+    baseMaterialType: row.base_material_type ?? null,
+    createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
+    updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
+  };
+}
+
+export function mapRowToCategoryMaterial(row: IStudioV2CategoryMaterialDbRow): IStudioV2CategoryMaterialRecord {
+  const idStr = String(row.id);
+  return {
+    id: idStr,
+    _id: idStr,
+    categoryId: String(row.category_id ?? ""),
+    materialId: String(row.material_id),
+    requiredQuantity: Number(row.required_quantity),
+    unitId: String(row.unit_id),
+    isOptional: Boolean(row.is_optional),
+    positionOrder: Number(row.position_order ?? 0),
+    selectionPolicy: row.selection_policy === "seller_random" ? "seller_random" : "customer_selects",
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
     updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
   };
@@ -181,6 +206,9 @@ export class PostgresStudioCategoryRepository {
       isActive?: boolean;
       isPublished?: boolean;
       status?: StudioCategoryStatus;
+      componentRoleId?: string | null;
+      assemblyConfig?: Record<string, any> | null;
+      baseMaterialType?: string | null;
     },
     client?: IDbClient
   ): Promise<IStudioV2CategoryRecord> {
@@ -193,8 +221,8 @@ export class PostgresStudioCategoryRepository {
 
     const result = await executor.query<IStudioV2CategoryDbRow>(
       `INSERT INTO studio_categories
-         (name, slug, parent_id, description, cover_image_url, display_order, is_active, is_published, status, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
+         (name, slug, parent_id, description, cover_image_url, display_order, is_active, is_published, status, component_role_id, assembly_config, base_material_type, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
        RETURNING ${CATEGORY_COLUMNS};`,
       [
         data.name.trim(),
@@ -206,6 +234,9 @@ export class PostgresStudioCategoryRepository {
         data.isActive ?? true,
         status === "published",
         status,
+        data.componentRoleId ?? null,
+        data.assemblyConfig ?? null,
+        data.baseMaterialType ?? null,
       ]
     );
     return mapRowToCategory(result.rows[0]);
@@ -223,6 +254,9 @@ export class PostgresStudioCategoryRepository {
       isActive: boolean;
       isPublished: boolean;
       status: StudioCategoryStatus;
+      componentRoleId?: string | null;
+      assemblyConfig?: Record<string, any> | null;
+      baseMaterialType?: string | null;
     }>,
     client?: IDbClient
   ): Promise<IStudioV2CategoryRecord | null> {
@@ -266,6 +300,10 @@ export class PostgresStudioCategoryRepository {
     if (data.description !== undefined) push("description", data.description);
     if (data.coverImageUrl !== undefined) push("cover_image_url", data.coverImageUrl);
     if (data.displayOrder !== undefined) push("display_order", data.displayOrder);
+    if (data.componentRoleId !== undefined) push("component_role_id", data.componentRoleId);
+    if (data.assemblyConfig !== undefined) push("assembly_config", data.assemblyConfig === null ? null : JSON.stringify(data.assemblyConfig));
+    if (data.baseMaterialType !== undefined) push("base_material_type", data.baseMaterialType);
+
     if (data.isActive !== undefined) push("is_active", data.isActive);
     if (data.status !== undefined) {
       push("status", data.status);
@@ -315,6 +353,40 @@ export class PostgresStudioCategoryRepository {
     return result.rowCount !== null && result.rowCount > 0;
   }
 
+  /** Batch fetch — used when resolving construction profiles for many nodes. */
+  public async findByIds(ids: string[], client?: IDbClient): Promise<IStudioV2CategoryRecord[]> {
+    if (ids.length === 0) return [];
+    const executor = this.getExecutor(client);
+    const result = await executor.query<IStudioV2CategoryDbRow>(
+      `SELECT ${CATEGORY_COLUMNS} FROM studio_categories WHERE id = ANY($1);`,
+      [ids]
+    );
+    return result.rows.map(mapRowToCategory);
+  }
+
+  /**
+   * Ancestor chain for a category, nearest-first, INCLUDING the node itself.
+   * Used to resolve the effective construction profile (a subcategory
+   * inherits its root's role/materials/config unless it defines its own).
+   */
+  public async findAncestryChain(id: string, client?: IDbClient): Promise<IStudioV2CategoryRecord[]> {
+    const executor = this.getExecutor(client);
+    const result = await executor.query<IStudioV2CategoryDbRow>(
+      `WITH RECURSIVE chain AS (
+         SELECT ${CATEGORY_COLUMNS}, 0 AS depth FROM studio_categories WHERE id = $1
+         UNION ALL
+         SELECT ${CATEGORY_COLUMNS}, chain.depth + 1
+         FROM studio_categories c
+         INNER JOIN chain ON c.id = chain.parent_id
+         WHERE chain.depth < 10
+       )
+       SELECT * FROM chain ORDER BY depth ASC;`,
+      [id]
+    );
+    // Strip the helper depth column before mapping.
+    return result.rows.map((r: any) => mapRowToCategory(r));
+  }
+
   /** All descendant ids of a category (used to validate design links). */
   public async findDescendantIds(rootId: string, client?: IDbClient): Promise<Set<string>> {
     const executor = this.getExecutor(client);
@@ -329,5 +401,121 @@ export class PostgresStudioCategoryRepository {
       [rootId]
     );
     return new Set(result.rows.map((r) => r.id));
+  }
+
+  // ==========================================================================
+  // Category materials (permitted materials — was studio_construction_materials)
+  // ==========================================================================
+
+  public async findMaterialsByCategoryId(
+    categoryId: string,
+    client?: IDbClient
+  ): Promise<IStudioV2CategoryMaterialRecord[]> {
+    const executor = this.getExecutor(client);
+    const result = await executor.query<IStudioV2CategoryMaterialDbRow>(
+      `SELECT ${CATEGORY_MATERIAL_COLUMNS}
+       FROM studio_category_materials
+       WHERE category_id = $1
+       ORDER BY position_order ASC;`,
+      [categoryId]
+    );
+    return result.rows.map(mapRowToCategoryMaterial);
+  }
+
+  /** Batch variant — one query for many categories. */
+  public async findMaterialsByCategoryIds(
+    categoryIds: string[],
+    client?: IDbClient
+  ): Promise<Map<string, IStudioV2CategoryMaterialRecord[]>> {
+    const map = new Map<string, IStudioV2CategoryMaterialRecord[]>();
+    if (categoryIds.length === 0) return map;
+    const executor = this.getExecutor(client);
+    const result = await executor.query<IStudioV2CategoryMaterialDbRow>(
+      `SELECT ${CATEGORY_MATERIAL_COLUMNS}
+       FROM studio_category_materials
+       WHERE category_id = ANY($1)
+       ORDER BY position_order ASC;`,
+      [categoryIds]
+    );
+    for (const row of result.rows) {
+      const rec = mapRowToCategoryMaterial(row);
+      const arr = map.get(rec.categoryId) ?? [];
+      arr.push(rec);
+      map.set(rec.categoryId, arr);
+    }
+    return map;
+  }
+
+  public async createCategoryMaterial(
+    data: Omit<IStudioV2CategoryMaterialRecord, "id" | "_id" | "createdAt" | "updatedAt">,
+    client?: IDbClient
+  ): Promise<IStudioV2CategoryMaterialRecord> {
+    const executor = this.getExecutor(client);
+    const result = await executor.query<IStudioV2CategoryMaterialDbRow>(
+      `INSERT INTO studio_category_materials
+         (category_id, material_id, required_quantity, unit_id, is_optional, position_order, selection_policy, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+       RETURNING ${CATEGORY_MATERIAL_COLUMNS};`,
+      [
+        data.categoryId,
+        data.materialId,
+        data.requiredQuantity,
+        data.unitId,
+        data.isOptional,
+        data.positionOrder,
+        data.selectionPolicy ?? "customer_selects",
+      ]
+    );
+    return mapRowToCategoryMaterial(result.rows[0]);
+  }
+
+  public async updateCategoryMaterial(
+    id: string,
+    data: Partial<Omit<IStudioV2CategoryMaterialRecord, "id" | "_id" | "createdAt" | "updatedAt">>,
+    client?: IDbClient
+  ): Promise<IStudioV2CategoryMaterialRecord | null> {
+    const executor = this.getExecutor(client);
+    const setClauses: string[] = [];
+    const params: any[] = [];
+    let paramIndex = 1;
+    const fieldMap: Record<string, string> = {
+      categoryId: "category_id",
+      materialId: "material_id",
+      requiredQuantity: "required_quantity",
+      unitId: "unit_id",
+      isOptional: "is_optional",
+      positionOrder: "position_order",
+      selectionPolicy: "selection_policy",
+    };
+    for (const [propKey, colName] of Object.entries(fieldMap)) {
+      if (propKey in data) {
+        setClauses.push(`${colName} = $${paramIndex++}`);
+        params.push((data as any)[propKey] === undefined ? null : (data as any)[propKey]);
+      }
+    }
+    if (setClauses.length === 0) return null;
+    setClauses.push("updated_at = NOW()");
+    params.push(id);
+    const result = await executor.query<IStudioV2CategoryMaterialDbRow>(
+      `UPDATE studio_category_materials SET ${setClauses.join(", ")} WHERE id = $${paramIndex} RETURNING ${CATEGORY_MATERIAL_COLUMNS};`,
+      params
+    );
+    if (result.rowCount === 0 || !result.rows[0]) return null;
+    return mapRowToCategoryMaterial(result.rows[0]);
+  }
+
+  public async deleteCategoryMaterial(id: string, client?: IDbClient): Promise<boolean> {
+    const executor = this.getExecutor(client);
+    const result = await executor.query(
+      "DELETE FROM studio_category_materials WHERE id = $1;",
+      [id]
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  /** Replace-all helper for the admin editor (delete + reinsert in txn). */
+  public async deleteMaterialsByCategoryId(categoryId: string, client?: IDbClient): Promise<void> {
+    const executor = this.getExecutor(client);
+    await executor.query("DELETE FROM studio_category_materials WHERE category_id = $1;", [categoryId]);
   }
 }

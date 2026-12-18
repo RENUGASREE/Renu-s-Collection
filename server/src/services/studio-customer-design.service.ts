@@ -63,7 +63,9 @@ export interface ICreateCustomerDesignInput {
   description?: string | null;
   calculatedPrice: number;
   selections: Array<{
-    constructionMethodId: string;
+    /** studio_categories.id (legacy constructionMethodId also accepted). */
+    categoryId?: string;
+    constructionMethodId?: string;
     /** Single variant, or multiple for seller assortment expansion. */
     variantId: string | string[];
     quantity: number;
@@ -101,8 +103,9 @@ export async function createCustomerDesignWithSelections(
   const materials: IStudioV2CustomerDesignMaterialRecord[] = [];
   for (let i = 0; i < input.selections.length; i++) {
     const sel = input.selections[i];
-    if (!isValidEntityId(sel.constructionMethodId)) {
-      throw new AppError(`Selection ${i}: invalid construction method id`, 400);
+    const categoryId = sel.categoryId ?? sel.constructionMethodId ?? "";
+    if (!isValidEntityId(categoryId)) {
+      throw new AppError(`Selection ${i}: invalid category id`, 400);
     }
     const variantIds = Array.isArray(sel.variantId) ? sel.variantId : [sel.variantId];
     if (variantIds.length === 0) {
@@ -115,7 +118,7 @@ export async function createCustomerDesignWithSelections(
       const record = await getRepo().addCustomerDesignMaterial(
         {
           customerDesignId: design.id,
-          constructionMethodId: sel.constructionMethodId,
+          categoryId,
           variantId,
           quantity: sel.quantity,
           positionOrder: sel.positionOrder ?? i,

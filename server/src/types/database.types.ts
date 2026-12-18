@@ -2019,7 +2019,10 @@ export interface IStudioV2BaseDesignRecord {
 export interface IStudioV2BaseDesignComponentDbRow {
   id: string;
   base_design_id: string;
-  construction_method_id: string;
+  /** Migration 037: repointed from construction_method_id. */
+  category_id?: string | null;
+  /** Deprecated — kept for transition; mirrors category_id. */
+  construction_method_id?: string | null;
   variant_id: string;
   required_quantity: number | string;
   unit_id: string;
@@ -2035,7 +2038,11 @@ export interface IStudioV2BaseDesignComponentRecord {
   id: string;
   _id: string;
   baseDesignId: string;
-  constructionMethodId: string;
+  /** Studio category that supplies the construction profile (role, permitted
+   *  materials, assembly config) for this recipe component. */
+  categoryId: string;
+  /** @deprecated Use categoryId. Kept so legacy scripts keep compiling. */
+  constructionMethodId?: string;
   variantId: string;
   /** Parent material of `variantId` (joined; null when unresolved). */
   materialId?: string | null;
@@ -2064,6 +2071,9 @@ export interface IStudioV2CategoryDbRow {
   is_active: boolean;
   is_published: boolean;
   status: string;
+  component_role_id?: string | null;
+  assembly_config?: Record<string, any> | null;
+  base_material_type?: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -2080,10 +2090,42 @@ export interface IStudioV2CategoryRecord {
   isActive: boolean;
   isPublished: boolean;
   status: StudioCategoryStatus;
+  /** Construction profile (was construction method): role + canvas config. */
+  componentRoleId?: string | null;
+  assemblyConfig?: Record<string, any> | null;
+  baseMaterialType?: string | null;
   /** Populated by tree queries only. */
   subcategories?: IStudioV2CategoryRecord[];
   /** Populated by tree queries only — count of linked base designs. */
   designCount?: number;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+// Permitted materials per category (was studio_construction_materials).
+export interface IStudioV2CategoryMaterialDbRow {
+  id: string;
+  category_id: string | null;
+  material_id: string;
+  required_quantity: number | string;
+  unit_id: string;
+  is_optional: boolean;
+  position_order: number | string;
+  selection_policy: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface IStudioV2CategoryMaterialRecord {
+  id: string;
+  _id: string;
+  categoryId: string;
+  materialId: string;
+  requiredQuantity: number;
+  unitId: string;
+  isOptional: boolean;
+  positionOrder: number;
+  selectionPolicy: "customer_selects" | "seller_random";
   createdAt: Date | string;
   updatedAt: Date | string;
 }
@@ -2445,7 +2487,9 @@ export interface IStudioV2OrderSnapshotRecord {
 export interface IStudioV2OrderSnapshotMaterialDbRow {
   id: string;
   order_snapshot_id: string;
-  construction_method_id: string | null;
+  category_id?: string | null;
+  /** Deprecated — pre-037 snapshots. */
+  construction_method_id?: string | null;
   variant_id: string | null;
   variant_snapshot: any;
   quantity: number | string;
@@ -2459,7 +2503,9 @@ export interface IStudioV2OrderSnapshotMaterialRecord {
   id: string;
   _id: string;
   orderSnapshotId: string;
-  constructionMethodId: string | null;
+  categoryId: string | null;
+  /** @deprecated Use categoryId. */
+  constructionMethodId?: string | null;
   variantId: string | null;
   variantSnapshot: any;
   quantity: number;
@@ -2499,7 +2545,9 @@ export interface IStudioV2CustomerDesignRecord {
 export interface IStudioV2CustomerDesignMaterialDbRow {
   id: string;
   customer_design_id: string;
-  construction_method_id: string;
+  category_id?: string | null;
+  /** Deprecated — pre-037 rows. */
+  construction_method_id?: string | null;
   variant_id: string;
   quantity: number | string;
   position_order: number;
@@ -2511,7 +2559,9 @@ export interface IStudioV2CustomerDesignMaterialRecord {
   id: string;
   _id: string;
   customerDesignId: string;
-  constructionMethodId: string;
+  categoryId: string;
+  /** @deprecated Use categoryId. */
+  constructionMethodId?: string;
   variantId: string;
   quantity: number;
   positionOrder: number;

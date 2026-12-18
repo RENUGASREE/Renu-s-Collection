@@ -478,7 +478,8 @@ export const studioV2ConfigurationQuerySchema = z.object({
 // ============================================================================
 
 export const studioV2CustomerChoiceSchema = z.object({
-  constructionMethodId: z.string().uuid(),
+  categoryId: z.string().min(1).max(36).optional(),
+  constructionMethodId: z.string().uuid().optional(), // deprecated alias
   materialId: z.string().uuid(),
   variantId: z.string().uuid().optional(),
   quantity: z.number().positive().max(10000).optional(),
@@ -500,7 +501,8 @@ export const studioV2DesignPayloadSchema = z.object({
   unitPrice: z.number().min(0),
   previewImageUrl: z.string().max(2048).nullable().optional(),
   components: z.array(z.object({
-    constructionMethodId: z.string().uuid(),
+    categoryId: z.string().min(1).max(36).optional(),
+    constructionMethodId: z.string().uuid().optional(), // deprecated alias
     componentRoleId: z.string().uuid().nullable().optional(),
     materialId: z.string().uuid(),
     variantId: z.string().uuid().nullable().optional(),
@@ -573,20 +575,10 @@ export const studioV2AdminInventoryAdjustSchema = z.object({
   notes: z.string().max(500).optional(),
 });
 
-// ---- Admin: construction ----
-export const studioV2AdminConstructionMethodSchema = z.object({
-  methodCode: z.string().min(1).max(100),
-  methodName: z.string().min(1).max(200),
-  componentRoleId: z.string().uuid(),
-  internalLabourCost: z.number().min(0).optional().nullable(),
-  assemblyConfig: z.record(z.string(), z.any()).optional().nullable(),
-  description: z.string().max(2000).optional().nullable(),
-  isActive: z.boolean().optional(),
-});
-export const studioV2AdminConstructionMethodUpdateSchema = studioV2AdminConstructionMethodSchema.partial();
-
-export const studioV2AdminConstructionMaterialSchema = z.object({
-  constructionMethodId: z.string().uuid(),
+// ---- Admin: category construction profile + permitted materials ----
+// (Replaces the removed construction-method admin schemas — migration 037.)
+export const studioV2AdminCategoryMaterialSchema = z.object({
+  categoryId: z.string().min(1).max(36),
   materialId: z.string().uuid(),
   requiredQuantity: z.number().positive(),
   unitId: z.string().uuid(),
@@ -594,7 +586,11 @@ export const studioV2AdminConstructionMaterialSchema = z.object({
   positionOrder: z.number().int().optional(),
   selectionPolicy: z.enum(["customer_selects", "seller_random"]).optional(),
 });
-export const studioV2AdminConstructionMaterialUpdateSchema = studioV2AdminConstructionMaterialSchema.partial().omit({ constructionMethodId: true });
+export const studioV2AdminCategoryMaterialUpdateSchema = studioV2AdminCategoryMaterialSchema.partial().omit({ categoryId: true });
+
+export const studioV2AdminCategoryMaterialsReplaceSchema = z.object({
+  materials: z.array(studioV2AdminCategoryMaterialSchema.omit({ categoryId: true })).max(200),
+});
 
 // ---- Admin: base designs ----
 export const studioV2AdminBaseDesignSchema = z.object({
@@ -622,12 +618,17 @@ export const studioV2AdminStudioCategorySchema = z.object({
   isActive: z.boolean().optional(),
   isPublished: z.boolean().optional(),
   status: z.enum(["draft", "coming_soon", "published"]).optional().nullable(),
+  // Construction profile (was: construction method fields).
+  componentRoleId: z.string().uuid().optional().nullable(),
+  assemblyConfig: z.record(z.string(), z.any()).optional().nullable(),
+  baseMaterialType: z.string().max(50).optional().nullable(),
 });
 export const studioV2AdminStudioCategoryUpdateSchema = studioV2AdminStudioCategorySchema.partial();
 
 export const studioV2AdminBaseDesignComponentSchema = z.object({
   baseDesignId: z.string().uuid(),
-  constructionMethodId: z.string().uuid(),
+  categoryId: z.string().min(1).max(36).optional(),
+  constructionMethodId: z.string().uuid().optional(), // deprecated alias
   variantId: z.string().uuid(),
   requiredQuantity: z.number().positive(),
   unitId: z.string().uuid(),

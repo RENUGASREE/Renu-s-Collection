@@ -6,8 +6,10 @@ export interface IStudioAssemblyStructure {
   name: string;
   subcategory_id?: string | null;
   subcategoryId?: string | null;
+  /** @deprecated Construction methods were replaced by category profiles. */
   construction_method_id?: string;
-  constructionMethodId: string;
+  /** @deprecated Construction methods were replaced by category profiles. */
+  constructionMethodId?: string;
   canvasConfig: {
     width: number;
     height: number;

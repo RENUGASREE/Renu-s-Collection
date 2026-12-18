@@ -15,7 +15,6 @@
  */
 
 import { PostgresStudioBaseDesignsRepository } from "../repositories/postgres-studio-base-designs.repository.js";
-import { PostgresStudioConstructionRepository } from "../repositories/postgres-studio-construction.repository.js";
 import { PostgresStudioMaterialsRepository } from "../repositories/postgres-studio-materials.repository.js";
 import { PostgresStudioConfigRepository } from "../repositories/postgres-studio-config.repository.js";
 import { PostgresStudioMediaRepository } from "../repositories/postgres-studio-media.repository.js";
@@ -35,7 +34,6 @@ import type { IDbPool } from "../types/database.types.js";
 
 let activePool: IDbPool | null = null;
 let activeRepo: PostgresStudioBaseDesignsRepository | null = null;
-let activeConstructionRepo: PostgresStudioConstructionRepository | null = null;
 let activeMaterialsRepo: PostgresStudioMaterialsRepository | null = null;
 let activeConfigRepo: PostgresStudioConfigRepository | null = null;
 let activeMediaRepo: PostgresStudioMediaRepository | null = null;
@@ -48,11 +46,6 @@ function getPool(): IDbPool {
 function getRepo(): PostgresStudioBaseDesignsRepository {
   if (!activeRepo) activeRepo = new PostgresStudioBaseDesignsRepository(getPool());
   return activeRepo;
-}
-
-function getConstructionRepo(): PostgresStudioConstructionRepository {
-  if (!activeConstructionRepo) activeConstructionRepo = new PostgresStudioConstructionRepository(getPool());
-  return activeConstructionRepo;
 }
 
 function getMaterialsRepo(): PostgresStudioMaterialsRepository {
@@ -73,7 +66,6 @@ function getMediaRepo(): PostgresStudioMediaRepository {
 export function setStudioBaseDesignDatabasePool(pool: IDbPool): void {
   activePool = pool;
   activeRepo = new PostgresStudioBaseDesignsRepository(pool);
-  activeConstructionRepo = new PostgresStudioConstructionRepository(pool);
   activeMaterialsRepo = new PostgresStudioMaterialsRepository(pool);
   activeConfigRepo = new PostgresStudioConfigRepository(pool);
   activeMediaRepo = new PostgresStudioMediaRepository(pool);
@@ -88,7 +80,7 @@ export function setStudioBaseDesignsRepository(repo: PostgresStudioBaseDesignsRe
 // ---------------------------------------------------------------------------
 
 export async function listBaseDesigns(
-  filters: { constructionMethodId?: string; activeOnly?: boolean } = {},
+  filters: { categoryId?: string; constructionMethodId?: string; activeOnly?: boolean } = {},
   client?: IDbClient
 ): Promise<IStudioV2BaseDesignRecord[]> {
   return getRepo().findAllBaseDesigns(filters, client);
@@ -191,60 +183,72 @@ export async function getCustomerBaseDesign(id: string, client?: IDbClient) {
 
 /**
  * Returns the customer-permitted customization surface for a published base
- * design: for every construction method used by the fixed recipe, the
- * materials that method permits (studio_construction_materials) and each
- * material's active variants.
+ * design: for every studio category used by the fixed recipe, the materials
+ * that category's construction profile permits (studio_category_materials,
+ * resolved up the category ancestry) and each material's active variants.
  *
  * This mirrors the authoritative enforcement in studio-pricing.service —
- * customers can only pair a recipe construction method with a material the
- * method explicitly permits. Only active records are returned and no cost,
+ * customers can only pair a recipe category with a material the category
+ * explicitly permits. Only active records are returned and no cost,
  * labour or inventory fields are exposed.
  */
 export async function getCustomerCustomizationOptions(id: string, client?: IDbClient) {
   const { design, components } = await getBaseDesignWithRecipe(id, client);
   if (!design.isActive) throw new AppError("Base design not found", 404);
 
-  // Unique construction methods in recipe order (matches pricing enforcement).
-  const methodOrder: string[] = [];
-  const primaryByMethod = new Map<string, boolean>();
+  // Unique categories in recipe order (matches pricing enforcement).
+  const categoryOrder: string[] = [];
+  const primaryByCategory = new Map<string, boolean>();
   for (const comp of components) {
-    if (!methodOrder.includes(comp.constructionMethodId)) {
-      methodOrder.push(comp.constructionMethodId);
+    const catId = comp.categoryId || comp.constructionMethodId;
+    if (!catId) continue;
+    if (!categoryOrder.includes(catId)) {
+      categoryOrder.push(catId);
     }
-    if (comp.isPrimaryMethod) primaryByMethod.set(comp.constructionMethodId, true);
+    if (comp.isPrimaryMethod) primaryByCategory.set(catId, true);
   }
 
   const materialsRepo = getMaterialsRepo();
 
-  // Phase 1 — per-method metadata + permitted material links (few queries).
-  const methodSlots: Array<{
-    method: any;
+  // Phase 1 — resolve each category's construction profile (role + permitted
+  // materials) via the category ancestry, then batch-fetch role records.
+  const profiles = await categoryService.resolveConstructionProfiles(categoryOrder, client);
+  const roleIds = [...new Set(
+    [...profiles.values()]
+      .map((p) => p?.componentRoleId)
+      .filter((r): r is string => Boolean(r))
+  )];
+  const roles = new Map(
+    (await Promise.all(roleIds.map((rid) => getConfigRepo().findComponentRoleById(rid, client))))
+      .filter((r): r is NonNullable<typeof r> => Boolean(r))
+      .map((r) => [r.id, r])
+  );
+
+  const categorySlots: Array<{
+    profile: NonNullable<ReturnType<typeof profiles.get>>;
     role: any;
-    permitted: any[];
     isPrimary: boolean;
-  }> = (
-    await Promise.all(
-      methodOrder.map(async (methodId) => {
-        const method = await getConstructionRepo().findMethodById(methodId, client);
-        if (!method || !method.isActive) return null;
-        const [role, permitted] = await Promise.all([
-          getConfigRepo().findComponentRoleById(method.componentRoleId, client),
-          getConstructionRepo().findMaterialsByMethodId(method.id, client),
-        ]);
-        return { method, role, permitted, isPrimary: primaryByMethod.get(method.id) ?? false };
-      })
-    )
-  ).filter((s): s is NonNullable<typeof s> => s !== null);
+  }> = [];
+  for (const catId of categoryOrder) {
+    const profile = profiles.get(catId);
+    if (!profile || !profile.category.isActive) continue;
+    categorySlots.push({
+      profile,
+      role: profile.componentRoleId ? roles.get(profile.componentRoleId) ?? null : null,
+      isPrimary: primaryByCategory.get(catId) ?? false,
+    });
+  }
+
+  // Flatten permitted materials across slots for the batch variant fetch.
+  const permittedFlat = categorySlots.flatMap((s) => s.profile.materials);
 
   // Phase 2 — batch fetch every needed variant set in 2 queries total
   // instead of ~2 per material (~60 round-trips before).
   const variantFetchIds = [
     ...new Set(
-      methodSlots.flatMap((s) =>
-        s.permitted
-          .filter((p) => (p.selectionPolicy ?? "customer_selects") !== "seller_random")
-          .map((p) => String(p.materialId))
-      )
+      permittedFlat
+        .filter((p) => (p.selectionPolicy ?? "customer_selects") !== "seller_random")
+        .map((p) => String(p.materialId))
     ),
   ];
   const [allSafeMaterials, variantsByMaterial] = await Promise.all([
@@ -257,7 +261,8 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
 
   // Phase 3 — assemble slots using the prefetched maps.
   const slots = [];
-  for (const { method, role, permitted, isPrimary } of methodSlots) {
+  for (const { profile, role, isPrimary } of categorySlots) {
+    const permitted = profile.materials;
     const valid = [];
     for (const pm of permitted) {
       const material = safeById.get(String(pm.materialId));
@@ -331,15 +336,18 @@ export async function getCustomerCustomizationOptions(id: string, client?: IDbCl
     if (materials.length === 0) continue;
 
     slots.push({
-      constructionMethodId: method.id,
-      methodCode: method.methodCode,
-      methodName: method.methodName,
-      description: method.description,
-      componentRoleId: method.componentRoleId,
+      // categoryId is authoritative; constructionMethodId/methodCode/methodName
+      // are deprecated aliases kept for older clients.
+      categoryId: profile.category.id,
+      constructionMethodId: profile.category.id,
+      methodCode: profile.category.slug,
+      methodName: profile.category.name,
+      description: profile.category.description,
+      componentRoleId: profile.componentRoleId,
       componentRoleCode: role?.roleCode ?? null,
       componentRoleName: role?.roleName ?? null,
       isPrimaryMethod: isPrimary,
-      assemblyConfig: method.assemblyConfig ?? null,
+      assemblyConfig: profile.assemblyConfig ?? null,
       materials,
     });
   }
@@ -477,11 +485,14 @@ export async function validateBaseDesignRecipe(
       errors.push(`Component ${comp.id}: variant ${variant.variantSku ?? comp.variantId} is inactive`);
     }
 
-    const method = await getConstructionRepo().findMethodById(comp.constructionMethodId, client);
-    if (!method) {
-      errors.push(`Component ${comp.id}: construction method ${comp.constructionMethodId} not found`);
-    } else if (!method.isActive) {
-      errors.push(`Component ${comp.id}: construction method ${method.methodCode} is inactive`);
+    const categoryId = comp.categoryId || comp.constructionMethodId;
+    const profile = categoryId
+      ? (await categoryService.resolveConstructionProfiles([categoryId], client)).get(categoryId)
+      : null;
+    if (!profile) {
+      errors.push(`Component ${comp.id}: category ${categoryId ?? "(none)"} has no construction profile`);
+    } else if (!profile.category.isActive) {
+      errors.push(`Component ${comp.id}: category ${profile.category.name} is inactive`);
     }
 
     const unit = await getConfigRepo().findMeasurementUnitById(comp.unitId, client);
@@ -489,30 +500,34 @@ export async function validateBaseDesignRecipe(
       errors.push(`Component ${comp.id}: measurement unit ${comp.unitId} not found`);
     }
 
-    if (comp.isPrimaryMethod) {
-      seenMethods.add(comp.constructionMethodId);
+    if (comp.isPrimaryMethod && categoryId) {
+      seenMethods.add(categoryId);
     }
   }
 
-  // Every linked construction method must be validated against the recipe:
-  // each non-primary method's required materials must be covered by recipe
-  // components referencing explicit variants.
-  const methodIds = [...new Set(components.map((c) => c.constructionMethodId))];
-  for (const methodId of methodIds) {
-    const methodMaterials = await getConstructionRepo().findMaterialsByMethodId(methodId, client);
+  // Every linked category profile must be validated against the recipe:
+  // each profile's required materials must be covered by recipe components
+  // referencing explicit variants.
+  const categoryIds = [...new Set(
+    components.map((c) => c.categoryId || c.constructionMethodId || "").filter(Boolean)
+  )];
+  const profiles = await categoryService.resolveConstructionProfiles(categoryIds, client);
+  for (const categoryId of categoryIds) {
+    const profile = profiles.get(categoryId);
+    const methodMaterials = profile?.materials ?? [];
     const required = methodMaterials.filter((m) => !m.isOptional);
     for (const req of required) {
       const covered = components.some(
-        (c) => c.constructionMethodId === methodId && c.variantId
+        (c) => (c.categoryId || c.constructionMethodId) === categoryId && c.variantId
       );
       if (!covered) {
         errors.push(
-          `Construction method ${methodId} requires material ${req.materialId} but the base recipe has no component for it`
+          `Category ${categoryId} requires material ${req.materialId} but the base recipe has no component for it`
         );
       }
     }
 
-    // Seller assortment: every active material permitted by this method can
+    // Seller assortment: every active material permitted by this category can
     // be chosen with "any variant", so its eligible variants must carry
     // explicit assortmentWeight percentages totalling exactly 100.00%.
     for (const pm of methodMaterials) {
@@ -596,8 +611,19 @@ export async function createBaseDesignComponent(
   const variant = await getMaterialsRepo().findVariantById(data.variantId, client);
   if (!variant) throw new AppError("Variant not found", 404);
 
-  const method = await getConstructionRepo().findMethodById(data.constructionMethodId, client);
-  if (!method) throw new AppError("Construction method not found", 404);
+  // The component's category defaults to the design's own category link —
+  // callers may still pass an explicit categoryId (or legacy
+  // constructionMethodId, treated as a category id).
+  let categoryId = data.categoryId || data.constructionMethodId || null;
+  if (!categoryId) {
+    const design = await getRepo().findBaseDesignById(data.baseDesignId, client);
+    categoryId = design?.subcategoryId ?? design?.categoryId ?? null;
+  }
+  if (!categoryId) {
+    throw new AppError("Base design has no category — assign one before adding recipe components", 400);
+  }
+  const profile = (await categoryService.resolveConstructionProfiles([categoryId], client)).get(categoryId);
+  if (!profile) throw new AppError("Category not found or has no construction profile", 404);
 
   const unit = await getConfigRepo().findMeasurementUnitById(data.unitId, client);
   if (!unit) throw new AppError("Measurement unit not found", 404);
@@ -605,6 +631,7 @@ export async function createBaseDesignComponent(
   const created = await getRepo().createBaseDesignComponent(
     {
       ...data,
+      categoryId,
       isPrimaryMethod: data.isPrimaryMethod ?? false,
       positionOrder: data.positionOrder ?? 0,
     },

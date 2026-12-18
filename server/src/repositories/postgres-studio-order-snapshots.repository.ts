@@ -38,7 +38,7 @@ const SNAPSHOT_COLUMNS =
   "id, order_id, customer_design_id, design_name, design_description, calculated_price, design_payload, created_at";
 
 const SNAPSHOT_MATERIAL_COLUMNS =
-  "id, order_snapshot_id, construction_method_id, variant_id, variant_snapshot, quantity, unit_id, unit_price, position_order, created_at";
+  "id, order_snapshot_id, category_id, construction_method_id, variant_id, variant_snapshot, quantity, unit_id, unit_price, position_order, created_at";
 
 export function mapRowToOrderSnapshot(row: IStudioV2OrderSnapshotDbRow): IStudioV2OrderSnapshotRecord {
   const idStr = String(row.id);
@@ -61,7 +61,8 @@ export function mapRowToOrderSnapshotMaterial(row: IStudioV2OrderSnapshotMateria
     id: idStr,
     _id: idStr,
     orderSnapshotId: String(row.order_snapshot_id),
-    constructionMethodId: row.construction_method_id ?? null,
+    categoryId: row.category_id ?? row.construction_method_id ?? null,
+    constructionMethodId: row.category_id ?? row.construction_method_id ?? null,
     variantId: row.variant_id ?? null,
     variantSnapshot: row.variant_snapshot,
     quantity: Number(row.quantity ?? 1),
@@ -84,6 +85,8 @@ export interface ICreateOrderSnapshotData {
 
 export interface ICreateOrderSnapshotMaterialData {
   orderSnapshotId: string;
+  categoryId?: string | null;
+  /** @deprecated Use categoryId. */
   constructionMethodId?: string | null;
   variantId?: string | null;
   variantSnapshot: any;
@@ -179,13 +182,13 @@ export class PostgresStudioOrderSnapshotsRepository {
 
     const result = await executor.query<IStudioV2OrderSnapshotMaterialDbRow>(
       `INSERT INTO studio_order_snapshot_materials (
-         order_snapshot_id, construction_method_id, variant_id, variant_snapshot,
+         order_snapshot_id, category_id, variant_id, variant_snapshot,
          quantity, unit_id, unit_price, position_order, created_at
        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
        RETURNING ${SNAPSHOT_MATERIAL_COLUMNS};`,
       [
         data.orderSnapshotId,
-        data.constructionMethodId ?? null,
+        data.categoryId ?? data.constructionMethodId ?? null,
         data.variantId ?? null,
         JSON.stringify(data.variantSnapshot ?? {}),
         data.quantity,

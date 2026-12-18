@@ -23,7 +23,8 @@
  * Pricing-rule engine (data-driven; config tables may be empty):
  * - studio_pricing_rules (active, ordered by priority ASC)
  *   - scope_type.scope_type: 'global' | 'material' | 'variant' |
- *     'construction_method' | 'base_design'
+ *     'category' | 'base_design' (category = studio category, was
+ *     'construction_method' before migration 037)
  *   - conditions: condition_type 'always' | 'material' | 'min_quantity' |
  *     'variant_attribute'
  *   - linked charges via studio_pricing_rule_charges → studio_pricing_charges
@@ -32,10 +33,10 @@
  */
 
 import { PostgresStudioBaseDesignsRepository } from "../repositories/postgres-studio-base-designs.repository.js";
-import { PostgresStudioConstructionRepository } from "../repositories/postgres-studio-construction.repository.js";
 import { PostgresStudioMaterialsRepository } from "../repositories/postgres-studio-materials.repository.js";
 import { PostgresStudioPricingRepository } from "../repositories/postgres-studio-pricing.repository.js";
 import { PostgresStudioConfigRepository } from "../repositories/postgres-studio-config.repository.js";
+import * as categoryService from "./studio-category.service.js";
 import type {
   IStudioV2BaseDesignRecord,
   IStudioV2BaseDesignComponentRecord,
@@ -63,7 +64,6 @@ import type { IDbPool } from "../types/database.types.js";
 
 let activePool: IDbPool | null = null;
 let activeBaseDesignsRepo: PostgresStudioBaseDesignsRepository | null = null;
-let activeConstructionRepo: PostgresStudioConstructionRepository | null = null;
 let activeMaterialsRepo: PostgresStudioMaterialsRepository | null = null;
 let activePricingRepo: PostgresStudioPricingRepository | null = null;
 let activeConfigRepo: PostgresStudioConfigRepository | null = null;
@@ -76,11 +76,6 @@ function getPool(): IDbPool {
 function getBaseDesignsRepo(): PostgresStudioBaseDesignsRepository {
   if (!activeBaseDesignsRepo) activeBaseDesignsRepo = new PostgresStudioBaseDesignsRepository(getPool());
   return activeBaseDesignsRepo;
-}
-
-function getConstructionRepo(): PostgresStudioConstructionRepository {
-  if (!activeConstructionRepo) activeConstructionRepo = new PostgresStudioConstructionRepository(getPool());
-  return activeConstructionRepo;
 }
 
 function getMaterialsRepo(): PostgresStudioMaterialsRepository {
@@ -101,7 +96,6 @@ function getConfigRepo(): PostgresStudioConfigRepository {
 export function setStudioPricingDatabasePool(pool: IDbPool): void {
   activePool = pool;
   activeBaseDesignsRepo = new PostgresStudioBaseDesignsRepository(pool);
-  activeConstructionRepo = new PostgresStudioConstructionRepository(pool);
   activeMaterialsRepo = new PostgresStudioMaterialsRepository(pool);
   activePricingRepo = new PostgresStudioPricingRepository(pool);
   activeConfigRepo = new PostgresStudioConfigRepository(pool);
@@ -225,8 +219,11 @@ function scopeMatches(
     case "base_design":
       return rule.ruleCode.toLowerCase().includes(ctx.baseDesign.designCode.toLowerCase()) ||
         ctx.selections.some((s) => s.materialId === ctx.baseDesign.id);
-    case "construction_method":
-      return ctx.selections.some((s) => s.constructionMethodId === rule.ruleCode);
+    case "category":
+    case "construction_method": // legacy scope_type value (pre-037)
+      return ctx.selections.some(
+        (s) => (s.categoryId ?? s.constructionMethodId) === rule.ruleCode
+      );
     case "material":
     case "variant":
       // Material/variant-scoped rules are gated by their conditions.
@@ -390,13 +387,15 @@ export async function calculateDesignPrice(
   }
 
   // ---- 2. Resolve customer customization choices -------------------------
-  // Choices are restricted to construction methods used by the base design's
-  // recipe — a client cannot attach arbitrary methods/materials.
-  const allowedMethodIds = new Set(recipeComponents.map((c) => c.constructionMethodId));
+  // Choices are restricted to studio categories used by the base design's
+  // recipe — a client cannot attach arbitrary categories/materials.
+  const allowedCategoryIds = new Set(
+    recipeComponents.map((c) => c.categoryId ?? c.constructionMethodId ?? "").filter(Boolean)
+  );
   const choices = input.choices ?? [];
 
   const choiceResults = await Promise.all(
-    choices.map((choice, i) => resolveCustomerChoice(choice, i, client, allowedMethodIds))
+    choices.map((choice, i) => resolveCustomerChoice(choice, i, client, allowedCategoryIds))
   );
   for (const resolved of choiceResults) {
     components.push(resolved.selection);
@@ -452,7 +451,8 @@ export async function calculateDesignPrice(
         const lineTotal = round2(ring.rate * qty);
         ringSubtotal += lineTotal;
         components.push({
-          constructionMethodId: matching[0].selection.constructionMethodId,
+          categoryId: matching[0].selection.categoryId ?? matching[0].selection.constructionMethodId ?? "",
+          constructionMethodId: matching[0].selection.categoryId ?? matching[0].selection.constructionMethodId,
           componentRoleId: null,
           materialId: ring.materialId,
           variantId: ring.variantId,
@@ -620,17 +620,20 @@ async function resolveRecipeComponent(
   comp: IStudioV2BaseDesignComponentRecord,
   client?: IDbClient
 ): Promise<{ selection: IStudioV2ComponentSelection }> {
-  const [variant, method] = await Promise.all([
+  const categoryId = comp.categoryId ?? comp.constructionMethodId ?? "";
+  const [variant, profile] = await Promise.all([
     getMaterialsRepo().findVariantById(comp.variantId, client),
-    getConstructionRepo().findMethodById(comp.constructionMethodId, client),
+    categoryId
+      ? categoryService.resolveConstructionProfile(categoryId, client)
+      : Promise.resolve(null),
   ]);
   if (!variant || !variant.isActive) {
     throw new AppError(`Recipe variant ${comp.variantId} is missing or inactive`, 400);
   }
-  const [material, role] = await Promise.all([
-    getMaterialsRepo().findMaterialById(variant.materialId, client),
-    method ? getConfigRepo().findComponentRoleById(method.componentRoleId, client) : Promise.resolve(null),
-  ]);
+  const role = profile?.componentRoleId
+    ? await getConfigRepo().findComponentRoleById(profile.componentRoleId, client)
+    : null;
+  const material = await getMaterialsRepo().findMaterialById(variant.materialId, client);
   if (!material || !material.isActive) {
     throw new AppError(`Recipe material for variant ${comp.variantId} is missing or inactive`, 400);
   }
@@ -640,7 +643,8 @@ async function resolveRecipeComponent(
 
   return {
     selection: {
-      constructionMethodId: comp.constructionMethodId,
+      categoryId,
+      constructionMethodId: categoryId,
       componentRoleId: role?.id ?? null,
       materialId: material.id,
       variantId: variant.id,
@@ -661,43 +665,46 @@ async function resolveCustomerChoice(
   choice: IStudioV2CustomerChoice,
   index: number,
   client?: IDbClient,
-  allowedMethodIds?: Set<string>
+  allowedCategoryIds?: Set<string>
 ): Promise<{ selection: IStudioV2ComponentSelection }> {
-  if (!isValidEntityId(choice.constructionMethodId)) {
-    throw new AppError(`Choice ${index}: invalid construction method id`, 400);
+  // Accept the new categoryId field; legacy constructionMethodId payloads are
+  // treated as category ids (same identifier space after migration 037).
+  const categoryId = choice.categoryId ?? choice.constructionMethodId ?? "";
+  if (!isValidEntityId(categoryId)) {
+    throw new AppError(`Choice ${index}: invalid category id`, 400);
   }
   if (!isValidEntityId(choice.materialId)) {
     throw new AppError(`Choice ${index}: invalid material id`, 400);
   }
-  if (allowedMethodIds && !allowedMethodIds.has(choice.constructionMethodId)) {
+  if (allowedCategoryIds && !allowedCategoryIds.has(categoryId)) {
     throw new AppError(
-      `Choice ${index}: construction method is not part of this base design`,
+      `Choice ${index}: category is not part of this base design`,
       400
     );
   }
 
-  const [material, method] = await Promise.all([
+  const [material, profile] = await Promise.all([
     getMaterialsRepo().findMaterialById(choice.materialId, client),
-    getConstructionRepo().findMethodById(choice.constructionMethodId, client),
+    categoryService.resolveConstructionProfile(categoryId, client),
   ]);
   if (!material || !material.isActive) {
     throw new AppError(`Choice ${index}: material not found or inactive`, 400);
   }
-  if (!method || !method.isActive) {
-    throw new AppError(`Choice ${index}: construction method not found or inactive`, 400);
+  if (!profile || !profile.category.isActive) {
+    throw new AppError(`Choice ${index}: category not found or inactive`, 400);
   }
-  const [role, methodMaterials] = await Promise.all([
-    getConfigRepo().findComponentRoleById(method.componentRoleId, client),
-    getConstructionRepo().findMaterialsByMethodId(method.id, client),
-  ]);
+  const role = profile.componentRoleId
+    ? await getConfigRepo().findComponentRoleById(profile.componentRoleId, client)
+    : null;
+  const methodMaterials = profile.materials;
 
-  // If the construction method declares permitted materials, the selected
-  // material must be among them — prevents unauthorized material pairing.
+  // If the category declares permitted materials, the selected material must
+  // be among them — prevents unauthorized material pairing.
   if (methodMaterials.length > 0) {
     const permitted = new Set(methodMaterials.map((m) => m.materialId));
     if (!permitted.has(material.id)) {
       throw new AppError(
-        `Choice ${index}: material is not permitted for this construction method`,
+        `Choice ${index}: material is not permitted for this category`,
         400
       );
     }
@@ -728,7 +735,8 @@ async function resolveCustomerChoice(
     const unitRate = computeSellingRate(material, variant);
     return {
       selection: {
-        constructionMethodId: choice.constructionMethodId,
+        categoryId,
+        constructionMethodId: categoryId,
         componentRoleId: role?.id ?? null,
         materialId: material.id,
         variantId: variant.id,
@@ -768,7 +776,8 @@ async function resolveCustomerChoice(
   const avgRate = computeAssortmentRate(variants, material.baseSellingRate);
   return {
     selection: {
-      constructionMethodId: choice.constructionMethodId,
+      categoryId,
+      constructionMethodId: categoryId,
       componentRoleId: role?.id ?? null,
       materialId: material.id,
       variantId: null,
@@ -803,7 +812,8 @@ export async function repriceDesignPayload(
   payload: {
     baseDesignId: string;
     components?: Array<{
-      constructionMethodId: string;
+      categoryId?: string;
+      constructionMethodId?: string;
       materialId: string;
       variantId?: string | null;
       quantity: number;
@@ -826,7 +836,7 @@ export async function repriceDesignPayload(
   const choices: IStudioV2CustomerChoice[] = (payload.components ?? [])
     .filter((c) => (c.source ?? "customization") === "customization")
     .map((c) => ({
-      constructionMethodId: c.constructionMethodId,
+      categoryId: c.categoryId ?? c.constructionMethodId,
       materialId: c.materialId,
       variantId: c.variantId ?? undefined,
       quantity: c.quantity,

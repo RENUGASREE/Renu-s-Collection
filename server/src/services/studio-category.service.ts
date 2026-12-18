@@ -11,6 +11,7 @@
 import { PostgresStudioCategoryRepository } from "../repositories/postgres-studio-category.repository.js";
 import type {
   IStudioV2CategoryRecord,
+  IStudioV2CategoryMaterialRecord,
   StudioCategoryStatus,
   IDbClient,
 } from "../types/database.types.js";
@@ -92,6 +93,9 @@ export async function createCategory(
     isActive?: boolean;
     isPublished?: boolean;
     status?: string | null;
+    componentRoleId?: string | null;
+    assemblyConfig?: Record<string, any> | null;
+    baseMaterialType?: string | null;
   },
   client?: IDbClient
 ): Promise<IStudioV2CategoryRecord> {
@@ -122,6 +126,9 @@ export async function updateCategory(
     isActive: boolean;
     isPublished: boolean;
     status: string | null;
+    componentRoleId?: string | null;
+    assemblyConfig?: Record<string, any> | null;
+    baseMaterialType?: string | null;
   }>,
   client?: IDbClient
 ): Promise<IStudioV2CategoryRecord> {
@@ -219,4 +226,140 @@ export async function resolveDesignCategoryLink(
   const category = await repo.findById(cat!, client);
   if (!category) throw new AppError("Category not found", 404);
   return { categoryId: cat, subcategoryId: null };
+}
+
+// ---------------------------------------------------------------------------
+// Construction profile (was: construction methods — migration 037)
+// ---------------------------------------------------------------------------
+
+export interface ICategoryConstructionProfile {
+  /** The category node that actually defines the profile (may be an ancestor). */
+  category: IStudioV2CategoryRecord;
+  componentRoleId: string | null;
+  assemblyConfig: Record<string, any> | null;
+  baseMaterialType: string | null;
+  /** Permitted materials attached to the profile-defining node. */
+  materials: IStudioV2CategoryMaterialRecord[];
+}
+
+/**
+ * Resolves the effective construction profile for a category node by walking
+ * up its ancestor chain: the nearest node (self first) that defines a
+ * component_role_id supplies the profile; its permitted materials apply.
+ * Returns null when no ancestor defines a profile.
+ */
+export async function resolveConstructionProfile(
+  categoryId: string,
+  client?: IDbClient
+): Promise<ICategoryConstructionProfile | null> {
+  if (!isValidEntityId(categoryId)) return null;
+  const chain = await getRepo().findAncestryChain(categoryId, client);
+  if (chain.length === 0) return null;
+  const profileNode = chain.find((n) => n.componentRoleId) ?? null;
+  if (!profileNode) return null;
+  const materials = await getRepo().findMaterialsByCategoryId(profileNode.id, client);
+  return {
+    category: profileNode,
+    componentRoleId: profileNode.componentRoleId ?? null,
+    assemblyConfig: profileNode.assemblyConfig ?? null,
+    baseMaterialType: profileNode.baseMaterialType ?? null,
+    materials,
+  };
+}
+
+/** Batch variant of resolveConstructionProfile for list endpoints. */
+export async function resolveConstructionProfiles(
+  categoryIds: string[],
+  client?: IDbClient
+): Promise<Map<string, ICategoryConstructionProfile | null>> {
+  const result = new Map<string, ICategoryConstructionProfile | null>();
+  const unique = [...new Set(categoryIds.filter(Boolean))];
+  if (unique.length === 0) return result;
+
+  const repo = getRepo();
+  // Fetch each node's ancestry (chains are short — depth <= ~3 in practice).
+  const chains = await Promise.all(unique.map((id) => repo.findAncestryChain(id, client)));
+  const profileNodeIds = new Set<string>();
+  const nodeByRequested = new Map<string, IStudioV2CategoryRecord[]>();
+  unique.forEach((id, i) => {
+    const chain = chains[i];
+    nodeByRequested.set(id, chain);
+    const profileNode = chain.find((n) => n.componentRoleId);
+    if (profileNode) profileNodeIds.add(profileNode.id);
+  });
+  const materialsByCategory = await repo.findMaterialsByCategoryIds([...profileNodeIds], client);
+
+  unique.forEach((id) => {
+    const chain = nodeByRequested.get(id) ?? [];
+    const profileNode = chain.find((n) => n.componentRoleId) ?? null;
+    if (!profileNode) {
+      result.set(id, null);
+      return;
+    }
+    result.set(id, {
+      category: profileNode,
+      componentRoleId: profileNode.componentRoleId ?? null,
+      assemblyConfig: profileNode.assemblyConfig ?? null,
+      baseMaterialType: profileNode.baseMaterialType ?? null,
+      materials: materialsByCategory.get(profileNode.id) ?? [],
+    });
+  });
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Category materials CRUD (admin)
+// ---------------------------------------------------------------------------
+
+export async function listCategoryMaterials(
+  categoryId: string,
+  client?: IDbClient
+): Promise<IStudioV2CategoryMaterialRecord[]> {
+  assertValidId(categoryId);
+  return getRepo().findMaterialsByCategoryId(categoryId, client);
+}
+
+export async function createCategoryMaterial(
+  data: Omit<IStudioV2CategoryMaterialRecord, "id" | "_id" | "createdAt" | "updatedAt">,
+  client?: IDbClient
+): Promise<IStudioV2CategoryMaterialRecord> {
+  assertValidId(data.categoryId);
+  return getRepo().createCategoryMaterial(data, client);
+}
+
+export async function updateCategoryMaterial(
+  id: string,
+  data: Partial<Omit<IStudioV2CategoryMaterialRecord, "id" | "_id" | "createdAt" | "updatedAt">>,
+  client?: IDbClient
+): Promise<IStudioV2CategoryMaterialRecord | null> {
+  return getRepo().updateCategoryMaterial(id, data, client);
+}
+
+export async function deleteCategoryMaterial(id: string, client?: IDbClient): Promise<boolean> {
+  return getRepo().deleteCategoryMaterial(id, client);
+}
+
+/** Replace-all semantics for the admin materials editor. */
+export async function replaceCategoryMaterials(
+  categoryId: string,
+  materials: Array<Omit<IStudioV2CategoryMaterialRecord, "id" | "_id" | "createdAt" | "updatedAt" | "categoryId">>,
+  client?: IDbClient
+): Promise<IStudioV2CategoryMaterialRecord[]> {
+  assertValidId(categoryId);
+  const repo = getRepo();
+  if (client) {
+    await repo.deleteMaterialsByCategoryId(categoryId, client);
+    const out: IStudioV2CategoryMaterialRecord[] = [];
+    for (const m of materials) {
+      out.push(await repo.createCategoryMaterial({ ...m, categoryId }, client));
+    }
+    return out;
+  }
+  // No ambient transaction — sequential delete+inserts.
+  await repo.deleteMaterialsByCategoryId(categoryId);
+  const out: IStudioV2CategoryMaterialRecord[] = [];
+  for (const m of materials) {
+    out.push(await repo.createCategoryMaterial({ ...m, categoryId }));
+  }
+  return out;
 }

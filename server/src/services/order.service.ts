@@ -319,7 +319,7 @@ function studioComponentSignature(components: any[] | undefined): string {
     .map((c) =>
       [
         c.source ?? "customization",
-        c.constructionMethodId ?? "",
+        c.categoryId ?? c.constructionMethodId ?? "",
         c.materialId ?? "",
         c.variantId ??
           `assort:${[...(c.eligibleVariantIds ?? [])].sort().join("+")}`,

@@ -29,10 +29,9 @@ import {
   studioV2AdminVariantUpdateSchema,
   studioV2AdminInventoryAdjustSchema,
   studioV2AdminInventoryAdjustDeltaSchema,
-  studioV2AdminConstructionMethodSchema,
-  studioV2AdminConstructionMethodUpdateSchema,
-  studioV2AdminConstructionMaterialSchema,
-  studioV2AdminConstructionMaterialUpdateSchema,
+  studioV2AdminCategoryMaterialSchema,
+  studioV2AdminCategoryMaterialUpdateSchema,
+  studioV2AdminCategoryMaterialsReplaceSchema,
   studioV2AdminBaseDesignSchema,
   studioV2AdminBaseDesignUpdateSchema,
   studioV2AdminBaseDesignComponentSchema,
@@ -60,7 +59,6 @@ import {
 import * as materialService from "../services/studio-material.service.js";
 import * as inventoryService from "../services/studio-inventory.service.js";
 import * as productCustomizationInventory from "../services/product-customization-inventory.service.js";
-import * as constructionService from "../services/studio-construction.service.js";
 import * as baseDesignService from "../services/studio-base-design.service.js";
 import * as designLimitsService from "../services/studio-design-limits.service.js";
 import * as pricingService from "../services/studio-pricing.service.js";
@@ -369,90 +367,10 @@ router.post("/inventory/adjust", validateBody(studioV2AdminInventoryAdjustDeltaS
 });
 
 // ===========================================================================
-// Construction Methods
-// ===========================================================================
-
-router.get("/construction-methods", async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const methods = await constructionService.listConstructionMethods({
-      componentRoleId: typeof req.query.componentRoleId === "string" ? req.query.componentRoleId : undefined,
-      activeOnly: req.query.activeOnly === "true" ? true : req.query.activeOnly === "false" ? false : undefined,
-    });
-    res.json({ success: true, data: methods });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.get("/construction-methods/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const detail = await constructionService.getConstructionMethodWithMaterials(req.params.id);
-    res.json({ success: true, data: detail });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.post("/construction-methods", validateBody(studioV2AdminConstructionMethodSchema), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const method = await constructionService.createConstructionMethod(req.body);
-    res.status(201).json({ success: true, data: method });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.patch("/construction-methods/:id", validateParams(uuidParam), validateBody(studioV2AdminConstructionMethodUpdateSchema), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const method = await constructionService.updateConstructionMethod(req.params.id, req.body);
-    res.json({ success: true, data: method });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.delete("/construction-methods/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    await constructionService.deleteConstructionMethod(req.params.id);
-    res.json({ success: true });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.post("/construction-methods/:methodId/materials", validateParams(z.object({ methodId: z.string().uuid() })), validateBody(studioV2AdminConstructionMaterialSchema.omit({ constructionMethodId: true })), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const material = await constructionService.createConstructionMaterial({
-      ...req.body,
-      constructionMethodId: req.params.methodId,
-    });
-    res.status(201).json({ success: true, data: material });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.patch("/construction-materials/:id", validateParams(uuidParam), validateBody(studioV2AdminConstructionMaterialUpdateSchema), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const material = await constructionService.updateConstructionMaterial(req.params.id, req.body);
-    res.json({ success: true, data: material });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.delete("/construction-materials/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    await constructionService.deleteConstructionMaterial(req.params.id);
-    res.json({ success: true });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// ===========================================================================
 // Studio Categories (admin-managed hierarchy; designs link via category_id /
-// subcategory_id on studio_base_designs)
+// subcategory_id on studio_base_designs). Categories also carry the
+// construction profile formerly managed as "construction methods"
+// (component role, assembly config, permitted materials) — migration 037.
 // ===========================================================================
 
 router.get("/categories", async (req: Request, res: Response, next: NextFunction) => {
@@ -499,6 +417,69 @@ router.delete("/categories/:id", validateParams(uuidParam), async (req: Request,
   }
 });
 
+// Resolved construction profile for a category node (walks ancestry — a
+// subcategory inherits its root's role/materials/config).
+router.get("/categories/:id/profile", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const profile = await categoryService.resolveConstructionProfile(req.params.id);
+    res.json({ success: true, data: profile });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---- Category construction profile: permitted materials -------------------
+
+router.get("/categories/:id/materials", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const materials = await categoryService.listCategoryMaterials(req.params.id);
+    res.json({ success: true, data: materials });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/categories/:id/materials", validateParams(uuidParam), validateBody(studioV2AdminCategoryMaterialSchema.omit({ categoryId: true })), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const material = await categoryService.createCategoryMaterial({
+      ...req.body,
+      categoryId: req.params.id,
+    });
+    res.status(201).json({ success: true, data: material });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/categories/:id/materials", validateParams(uuidParam), validateBody(studioV2AdminCategoryMaterialsReplaceSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const materials = await categoryService.replaceCategoryMaterials(req.params.id, req.body.materials);
+    res.json({ success: true, data: materials });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch("/category-materials/:id", validateParams(uuidParam), validateBody(studioV2AdminCategoryMaterialUpdateSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const material = await categoryService.updateCategoryMaterial(req.params.id, req.body);
+    if (!material) throw new AppError("Category material not found", 404);
+    res.json({ success: true, data: material });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/category-materials/:id", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const deleted = await categoryService.deleteCategoryMaterial(req.params.id);
+    if (!deleted) throw new AppError("Category material not found", 404);
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // ===========================================================================
 // Base Designs
 // ===========================================================================
@@ -506,6 +487,7 @@ router.delete("/categories/:id", validateParams(uuidParam), async (req: Request,
 router.get("/base-designs", async (req: Request, res: Response, next: NextFunction) => {
   try {
     const designs = await baseDesignService.listBaseDesigns({
+      categoryId: typeof req.query.categoryId === "string" ? req.query.categoryId : undefined,
       constructionMethodId: typeof req.query.constructionMethodId === "string" ? req.query.constructionMethodId : undefined,
       activeOnly: req.query.activeOnly === "true" ? true : req.query.activeOnly === "false" ? false : undefined,
     });

@@ -42,7 +42,8 @@ const materialListQuerySchema = z.object({
 const compatibilityCheckSchema = z.object({
   selections: z.array(z.object({
     materialId: z.string().uuid(),
-    constructionMethodId: z.string().uuid().optional(),
+    categoryId: z.string().min(1).max(36).optional(),
+    constructionMethodId: z.string().uuid().optional(), // deprecated alias
   })).min(1).max(200),
 });
 

@@ -45,7 +45,6 @@ const AdminStudio = lazy(() => import("./pages/admin-studio"));
 const AdminStudioMaterials = lazy(() => import("./pages/admin-studio-materials"));
 const AdminStudioConfig = lazy(() => import("./pages/admin-studio-config"));
 const AdminStudioInventory = lazy(() => import("./pages/admin-studio-inventory"));
-const AdminStudioConstruction = lazy(() => import("./pages/admin-studio-construction"));
 const AdminStudioDesigns = lazy(() => import("./pages/admin-studio-designs"));
 const AdminStudioCategories = lazy(() => import("./pages/admin-studio-categories"));
 const AdminStudioLimits = lazy(() => import("./pages/admin-studio-limits"));
@@ -373,22 +372,6 @@ function App() {
                   element={
                     <ProtectedRoute adminOnly>
                       <AdminStudioInventory />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/admin/studio/construction"
-                  element={
-                    <ProtectedRoute adminOnly>
-                      <AdminStudioConstruction />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/admin/studio/construction/"
-                  element={
-                    <ProtectedRoute adminOnly>
-                      <AdminStudioConstruction />
                     </ProtectedRoute>
                   }
                 />

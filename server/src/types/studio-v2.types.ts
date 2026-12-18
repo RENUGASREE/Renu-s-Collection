@@ -19,8 +19,10 @@
 export type StudioV2SelectionSource = "base_recipe" | "customization";
 
 export interface IStudioV2ComponentSelection {
-  /** Construction method this component belongs to. */
-  constructionMethodId: string;
+  /** Studio category supplying the construction profile for this component. */
+  categoryId?: string;
+  /** @deprecated Use categoryId (pre-037 payloads). */
+  constructionMethodId?: string;
   /** Component role (e.g. "bead", "charm", "clasp") when known. */
   componentRoleId?: string | null;
   /** Material catalog entry. */
@@ -140,8 +142,10 @@ export interface IStudioV2DesignPayload {
 
 /** Customer-submitted customization choice. */
 export interface IStudioV2CustomerChoice {
-  /** construction_method_id the choice applies to. */
-  constructionMethodId: string;
+  /** studio_categories.id the choice applies to. */
+  categoryId?: string;
+  /** @deprecated Use categoryId; accepted for backward compatibility. */
+  constructionMethodId?: string;
   materialId: string;
   /** Explicit variant, or omit for seller assortment. */
   variantId?: string;

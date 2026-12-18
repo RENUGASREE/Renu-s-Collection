@@ -33,7 +33,7 @@ const DESIGN_COLUMNS =
   "id, user_id, base_design_id, design_name, description, calculated_price, created_at, updated_at";
 
 const DESIGN_MATERIAL_COLUMNS =
-  "id, customer_design_id, construction_method_id, variant_id, quantity, position_order, created_at, updated_at";
+  "id, customer_design_id, category_id, construction_method_id, variant_id, quantity, position_order, created_at, updated_at";
 
 export function mapRowToCustomerDesign(row: IStudioV2CustomerDesignDbRow): IStudioV2CustomerDesignRecord {
   const idStr = String(row.id);
@@ -56,7 +56,8 @@ export function mapRowToCustomerDesignMaterial(row: IStudioV2CustomerDesignMater
     id: idStr,
     _id: idStr,
     customerDesignId: String(row.customer_design_id),
-    constructionMethodId: String(row.construction_method_id),
+    categoryId: String(row.category_id ?? row.construction_method_id ?? ""),
+    constructionMethodId: String(row.category_id ?? row.construction_method_id ?? ""),
     variantId: String(row.variant_id),
     quantity: Number(row.quantity ?? 1),
     positionOrder: Number(row.position_order ?? 0),
@@ -150,12 +151,12 @@ export class PostgresStudioCustomerDesignsRepository {
 
     const result = await executor.query<IStudioV2CustomerDesignMaterialDbRow>(
       `INSERT INTO studio_customer_design_materials (
-         customer_design_id, construction_method_id, variant_id, quantity, position_order, created_at, updated_at
+         customer_design_id, category_id, variant_id, quantity, position_order, created_at, updated_at
        ) VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
        RETURNING ${DESIGN_MATERIAL_COLUMNS};`,
       [
         data.customerDesignId,
-        data.constructionMethodId,
+        data.categoryId ?? data.constructionMethodId ?? null,
         data.variantId,
         data.quantity,
         data.positionOrder,

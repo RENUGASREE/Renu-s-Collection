@@ -71,7 +71,7 @@ function buildBaseDesignAssemblyConfig(row: IStudioV2BaseDesignDbRow): Record<st
 }
 
 const BASE_COMPONENT_COLUMNS =
-  "id, base_design_id, construction_method_id, variant_id, required_quantity, unit_id, is_primary_method, position_order, created_at, updated_at";
+  "id, base_design_id, category_id, construction_method_id, variant_id, required_quantity, unit_id, is_primary_method, position_order, created_at, updated_at";
 
 // ============================================================================
 // Row Mapping Functions
@@ -107,7 +107,10 @@ export function mapRowToBaseDesignComponent(row: IStudioV2BaseDesignComponentDbR
     id: idStr,
     _id: idStr,
     baseDesignId: String(row.base_design_id),
-    constructionMethodId: String(row.construction_method_id),
+    // category_id is authoritative (migration 037); construction_method_id is
+    // the deprecated pre-037 column kept as a fallback for unmigrated rows.
+    categoryId: String(row.category_id ?? row.construction_method_id ?? ""),
+    constructionMethodId: String(row.category_id ?? row.construction_method_id ?? ""),
     variantId: String(row.variant_id),
     materialId: row.material_id ?? null,
     requiredQuantity: Number(row.required_quantity ?? 1),
@@ -171,11 +174,11 @@ export class PostgresStudioBaseDesignsRepository {
   }
 
   /**
-   * Lists base designs. `constructionMethodId` filters designs that have at
-   * least one recipe component linked to the given construction method.
+   * Lists base designs. `categoryId` filters designs that have at least one
+   * recipe component linked to the given studio category.
    */
   public async findAllBaseDesigns(
-    filters: { constructionMethodId?: string; activeOnly?: boolean } = {},
+    filters: { categoryId?: string; constructionMethodId?: string; activeOnly?: boolean } = {},
     client?: IDbClient
   ): Promise<IStudioV2BaseDesignRecord[]> {
     const executor = this.getExecutor(client);
@@ -183,11 +186,12 @@ export class PostgresStudioBaseDesignsRepository {
     const params: any[] = [];
     let paramIndex = 1;
 
-    if (filters.constructionMethodId) {
+    const categoryFilter = filters.categoryId ?? filters.constructionMethodId;
+    if (categoryFilter) {
       conditions.push(
-        `id IN (SELECT DISTINCT base_design_id FROM studio_base_design_components WHERE construction_method_id = $${paramIndex++})`
+        `id IN (SELECT DISTINCT base_design_id FROM studio_base_design_components WHERE COALESCE(category_id, construction_method_id) = $${paramIndex++})`
       );
-      params.push(filters.constructionMethodId);
+      params.push(categoryFilter);
     }
 
     if (filters.activeOnly !== undefined) {
@@ -324,7 +328,7 @@ export class PostgresStudioBaseDesignsRepository {
 
   public async findComponentsByBaseDesignId(
     baseDesignId: string,
-    constructionMethodId?: string,
+    categoryId?: string,
     client?: IDbClient
   ): Promise<IStudioV2BaseDesignComponentRecord[]> {
     if (!isValidEntityId(baseDesignId)) return [];
@@ -334,13 +338,13 @@ export class PostgresStudioBaseDesignsRepository {
     const params: any[] = [baseDesignId];
     let paramIndex = 2;
 
-    if (constructionMethodId) {
-      conditions.push(`c.construction_method_id = $${paramIndex++}`);
-      params.push(constructionMethodId);
+    if (categoryId) {
+      conditions.push(`COALESCE(c.category_id, c.construction_method_id) = $${paramIndex++}`);
+      params.push(categoryId);
     }
 
     const result = await executor.query<IStudioV2BaseDesignComponentDbRow>(
-      `SELECT c.id, c.base_design_id, c.construction_method_id, c.variant_id, c.required_quantity, c.unit_id, c.is_primary_method, c.position_order, c.created_at, c.updated_at, v.material_id
+      `SELECT c.id, c.base_design_id, c.category_id, c.construction_method_id, c.variant_id, c.required_quantity, c.unit_id, c.is_primary_method, c.position_order, c.created_at, c.updated_at, v.material_id
        FROM studio_base_design_components c
        LEFT JOIN studio_material_variants v ON v.id = c.variant_id
        WHERE ${conditions.join(" AND ")}
@@ -380,14 +384,14 @@ export class PostgresStudioBaseDesignsRepository {
 
     const result = await executor.query<IStudioV2BaseDesignComponentDbRow>(
       `INSERT INTO studio_base_design_components (
-         base_design_id, construction_method_id, variant_id, required_quantity, unit_id, is_primary_method, position_order, created_at, updated_at
+         base_design_id, category_id, variant_id, required_quantity, unit_id, is_primary_method, position_order, created_at, updated_at
        ) VALUES (
          $1, $2, $3, $4, $5, $6, $7, NOW(), NOW()
        )
        RETURNING ${BASE_COMPONENT_COLUMNS};`,
       [
         data.baseDesignId,
-        data.constructionMethodId,
+        data.categoryId ?? data.constructionMethodId ?? null,
         data.variantId,
         data.requiredQuantity,
         data.unitId,
@@ -413,7 +417,7 @@ export class PostgresStudioBaseDesignsRepository {
 
     const fieldMap: Record<string, string> = {
       baseDesignId: "base_design_id",
-      constructionMethodId: "construction_method_id",
+      categoryId: "category_id",
       variantId: "variant_id",
       requiredQuantity: "required_quantity",
       unitId: "unit_id",

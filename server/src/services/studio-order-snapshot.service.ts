@@ -82,7 +82,8 @@ async function buildVariantSnapshot(
     lineTotal: component.lineTotal,
     isIncluded: component.isIncluded ?? false,
     source: component.source,
-    constructionMethodId: component.constructionMethodId,
+    categoryId: component.categoryId ?? component.constructionMethodId ?? null,
+    constructionMethodId: component.categoryId ?? component.constructionMethodId ?? null,
     componentRoleId: component.componentRoleId ?? null,
     capturedAt: new Date().toISOString(),
   };
@@ -182,7 +183,7 @@ export async function createOrderSnapshotForDesign(
     const materialRow = await getRepo().addSnapshotMaterial(
       {
         orderSnapshotId: snapshot.id,
-        constructionMethodId: comp.constructionMethodId ?? null,
+        categoryId: comp.categoryId ?? comp.constructionMethodId ?? null,
         variantId: comp.variantId ?? null,
         variantSnapshot,
         quantity: compQty,

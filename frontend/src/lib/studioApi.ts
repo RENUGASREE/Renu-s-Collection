@@ -46,6 +46,12 @@ async function patch<T>(url: string, body?: unknown): Promise<T> {
   return json.data as T;
 }
 
+async function put<T>(url: string, body?: unknown): Promise<T> {
+  const res = await apiRequest("PUT", url, body);
+  const json = await res.json();
+  return json.data as T;
+}
+
 async function del<T = unknown>(url: string): Promise<T> {
   const res = await apiRequest("DELETE", url);
   const json = await res.json().catch(() => ({}));
@@ -79,8 +85,24 @@ export interface StudioCategory {
   isActive: boolean;
   isPublished: boolean;
   status: StudioCategoryStatus;
+  /** Construction profile (was: construction method) — root categories only. */
+  componentRoleId?: string | null;
+  assemblyConfig?: Record<string, any> | null;
+  baseMaterialType?: string | null;
   subcategories?: StudioCategory[];
   designCount?: number;
+}
+
+/** Permitted material requirement attached to a category's profile. */
+export interface StudioCategoryMaterial {
+  id: string;
+  categoryId: string;
+  materialId: string;
+  requiredQuantity: number;
+  unitId: string;
+  isOptional: boolean;
+  positionOrder: number;
+  selectionPolicy: "customer_selects" | "seller_random";
 }
 
 export interface StudioBaseDesign {
@@ -100,7 +122,10 @@ export interface StudioBaseDesign {
 export interface StudioBaseDesignComponent {
   id: string;
   baseDesignId: string;
-  constructionMethodId: string;
+  /** Studio category supplying the construction profile (migration 037). */
+  categoryId?: string;
+  /** @deprecated Use categoryId. */
+  constructionMethodId?: string;
   variantId: string;
   /** Parent material of variantId (joined server-side; may be absent on stale cache). */
   materialId?: string | null;
@@ -155,7 +180,10 @@ export interface StudioCustomizationMaterial {
 }
 
 export interface StudioCustomizationSlot {
-  constructionMethodId: string;
+  /** Studio category id (authoritative). */
+  categoryId?: string;
+  /** @deprecated Alias of categoryId kept for older payloads. */
+  constructionMethodId?: string;
   methodCode: string;
   methodName: string;
   description: string | null;
@@ -203,7 +231,9 @@ export interface StudioCustomizationOptions {
 }
 
 export interface StudioComponentSelection {
-  constructionMethodId: string;
+  categoryId?: string;
+  /** @deprecated Use categoryId. */
+  constructionMethodId?: string;
   componentRoleId?: string | null;
   materialId: string;
   variantId?: string | null;
@@ -298,29 +328,11 @@ export interface StudioVariantRecord {
   imageUrl?: string | null;
 }
 
-export interface StudioConstructionMethod {
-  id: string;
-  methodCode: string;
-  methodName: string;
-  componentRoleId?: string;
-  internalLabourCost?: number | null;
-  assemblyConfig?: Record<string, any> | null;
-  description: string | null;
-  isActive: boolean;
-  materials?: StudioConstructionMaterial[];
-}
-
-export interface StudioConstructionMaterial {
-  id: string;
-  constructionMethodId: string;
-  materialId: string;
-  componentRoleId?: string;
-  requiredQuantity: number;
-  unitId: string;
-  isOptional?: boolean;
-  positionOrder?: number;
-  selectionPolicy?: "customer_selects" | "seller_random";
-}
+/** @deprecated Construction methods were replaced by category profiles
+ *  (migration 037). Kept as a type alias for legacy references. */
+export type StudioConstructionMethod = StudioCategory;
+/** @deprecated Use StudioCategoryMaterial. */
+export type StudioConstructionMaterial = StudioCategoryMaterial;
 
 export interface StudioLookups {
   materialTypes: Array<{ id: string; typeCode?: string; typeName?: string; [k: string]: any }>;
@@ -355,7 +367,8 @@ export const studioApi = {
     baseDesignId: string;
     quantity?: number;
     choices?: Array<{
-      constructionMethodId: string;
+      categoryId?: string;
+      constructionMethodId?: string;
       materialId: string;
       variantId?: string;
       quantity?: number;
@@ -457,23 +470,16 @@ export const adminStudioApi = {
   adjustInventory: (body: { variantId: string; unitId: string; quantityDelta: number; notes?: string }) =>
     post<unknown>(`${ADMIN}/inventory/adjust`, body),
 
-  // Construction methods
-  listConstructionMethods: (filters?: { componentRoleId?: string; activeOnly?: boolean }) => {
-    const q = new URLSearchParams();
-    if (filters?.componentRoleId) q.set("componentRoleId", filters.componentRoleId);
-    if (filters?.activeOnly !== undefined) q.set("activeOnly", String(filters.activeOnly));
-    const qs = q.toString();
-    return get<any[]>(`${ADMIN}/construction-methods${qs ? `?${qs}` : ""}`);
-  },
-  getConstructionMethod: (id: string) => get<{ method: any; materials: any[] }>(`${ADMIN}/construction-methods/${id}`),
-  createConstructionMethod: (body: Record<string, unknown>) => post<any>(`${ADMIN}/construction-methods`, body),
-  updateConstructionMethod: (id: string, body: Record<string, unknown>) => patch<any>(`${ADMIN}/construction-methods/${id}`, body),
-  deleteConstructionMethod: (id: string) => del(`${ADMIN}/construction-methods/${id}`),
-  createConstructionMaterial: (methodId: string, body: Omit<Record<string, unknown>, "constructionMethodId">) =>
-    post<any>(`${ADMIN}/construction-methods/${methodId}/materials`, body),
-  updateConstructionMaterial: (id: string, body: Record<string, unknown>) =>
-    patch<any>(`${ADMIN}/construction-materials/${id}`, body),
-  deleteConstructionMaterial: (id: string) => del(`${ADMIN}/construction-materials/${id}`),
+  // Category construction profiles: permitted materials per category
+  listCategoryMaterials: (categoryId: string) =>
+    get<StudioCategoryMaterial[]>(`${ADMIN}/categories/${categoryId}/materials`),
+  createCategoryMaterial: (categoryId: string, body: Omit<Record<string, unknown>, "categoryId">) =>
+    post<StudioCategoryMaterial>(`${ADMIN}/categories/${categoryId}/materials`, body),
+  replaceCategoryMaterials: (categoryId: string, materials: Array<Omit<Record<string, unknown>, "categoryId">>) =>
+    put<StudioCategoryMaterial[]>(`${ADMIN}/categories/${categoryId}/materials`, { materials }),
+  updateCategoryMaterial: (id: string, body: Record<string, unknown>) =>
+    patch<StudioCategoryMaterial>(`${ADMIN}/category-materials/${id}`, body),
+  deleteCategoryMaterial: (id: string) => del(`${ADMIN}/category-materials/${id}`),
 
   // Base designs
   listBaseDesigns: (filters?: { activeOnly?: boolean }) => {
@@ -507,6 +513,12 @@ export const adminStudioApi = {
   createCategory: (body: Record<string, unknown>) => post<StudioCategory>(`${ADMIN}/categories`, body),
   updateCategory: (id: string, body: Record<string, unknown>) => patch<StudioCategory>(`${ADMIN}/categories/${id}`, body),
   deleteCategory: (id: string) => del(`${ADMIN}/categories/${id}`),
+  /** Resolved construction profile (role + permitted materials) for a
+   *  category node — inherits from ancestors when unset. */
+  getCategoryProfile: (id: string) =>
+    get<{ category: StudioCategory; componentRoleId: string | null; assemblyConfig: Record<string, any> | null; baseMaterialType: string | null; materials: StudioCategoryMaterial[] } | null>(
+      `${ADMIN}/categories/${id}/profile`
+    ),
 
   // Design limits (bead/charm caps per family/style/design scope)
   listDesignLimits: () => get<StudioDesignLimitRecord[]>(`${ADMIN}/design-limits`),

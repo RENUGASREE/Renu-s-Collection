@@ -164,7 +164,6 @@ export function AssemblyGraphEditor({
   const structure: IStudioAssemblyStructure = useMemo(() => ({
     id: `asm-${design.id}`,
     name: `${design.designName} Assembly`,
-    constructionMethodId: "",
     canvasConfig: {
       width: 500, height: 500, viewBox: "0 0 500 500",
       closureConfig, metalFinish, layoutType,

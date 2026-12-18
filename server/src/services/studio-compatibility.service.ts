@@ -73,6 +73,8 @@ export function setStudioCompatibilityRepository(repo: PostgresStudioCompatibili
 
 export interface ICompatibilitySelection {
   materialId: string;
+  categoryId?: string;
+  /** @deprecated Use categoryId. */
   constructionMethodId?: string;
 }
 

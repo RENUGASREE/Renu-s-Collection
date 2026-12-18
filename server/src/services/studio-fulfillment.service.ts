@@ -67,6 +67,8 @@ export function setStudioFulfillmentDatabasePool(pool: IDbPool): void {
 export interface IAssortmentAllocation {
   componentIndex: number;
   materialId: string;
+  categoryId: string | null;
+  /** @deprecated alias of categoryId. */
   constructionMethodId: string | null;
   unitId: string | null;
   variantId: string;
@@ -188,10 +190,12 @@ async function resolveAssortmentSelections(
       }
     }
 
+    const categoryId = comp.categoryId ?? comp.constructionMethodId ?? null;
     allocations.push({
       componentIndex: i,
       materialId: comp.materialId,
-      constructionMethodId: comp.constructionMethodId ?? null,
+      categoryId,
+      constructionMethodId: categoryId,
       unitId: comp.unitId ?? null,
       variantId: effective.id,
       variantName: effective.variantName ?? null,
@@ -224,8 +228,8 @@ async function recordAssortmentAllocationsOnSnapshots(
         const vs = (mat.variantSnapshot ?? {}) as any;
         if (vs.assortment !== true) continue;
         if (vs.materialId !== alloc.materialId) continue;
-        if (alloc.constructionMethodId && mat.constructionMethodId &&
-            mat.constructionMethodId !== alloc.constructionMethodId) continue;
+        const matCategoryId = mat.categoryId ?? mat.constructionMethodId;
+        if (alloc.categoryId && matCategoryId && matCategoryId !== alloc.categoryId) continue;
         // Skip lines that already recorded an allocation (idempotent re-runs).
         if (vs.allocatedVariantId) continue;
         await getSnapshotsRepo().recordSnapshotMaterialAllocation(mat.id, alloc.variantId, {

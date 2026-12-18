@@ -31,7 +31,7 @@ import {
   adminStudioApi,
   type StudioBaseDesign,
   type StudioBaseDesignComponent,
-  type StudioConstructionMethod,
+  type StudioCategoryMaterial,
   type StudioMaterial,
   type StudioLookups,
   type StudioMedia,
@@ -54,7 +54,7 @@ const EMPTY_DESIGN = {
 };
 
 const EMPTY_COMPONENT = {
-  constructionMethodId: "",
+  categoryId: "",
   variantId: "",
   requiredQuantity: 1,
   unitId: "",
@@ -99,7 +99,9 @@ export default function AdminStudioDesigns() {
   const [designs, setDesigns] = useState<StudioBaseDesign[]>([]);
   const [loading, setLoading] = useState(true);
   const [lookups, setLookups] = useState<StudioLookups | null>(null);
-  const [methods, setMethods] = useState<StudioConstructionMethod[]>([]);
+  // Resolved construction profile per category node (role + permitted
+  // materials) — categories replaced construction methods (migration 037).
+  const [profiles, setProfiles] = useState<Record<string, { materials: StudioCategoryMaterial[] } | null>>({});
   const [materials, setMaterials] = useState<StudioMaterial[]>([]);
   const [categories, setCategories] = useState<StudioCategory[]>([]);
 
@@ -128,32 +130,26 @@ export default function AdminStudioDesigns() {
   const load = async () => {
     try {
       setLoading(true);
-      const [d, l, m, mats, cats] = await Promise.all([
+      const [d, l, mats, cats] = await Promise.all([
         adminStudioApi.listBaseDesigns(),
         adminStudioApi.getLookups(),
-        adminStudioApi.listConstructionMethods(),
         adminStudioApi.listMaterials(),
         adminStudioApi.listCategories().catch(() => [] as StudioCategory[]),
       ]);
       setDesigns(Array.isArray(d) ? d : []);
       setLookups(l);
       setCategories(Array.isArray(cats) ? cats : []);
-      const methodList = Array.isArray(m) ? m : [];
       const materialList = Array.isArray(mats) ? mats : [];
+      const catList = Array.isArray(cats) ? cats : [];
 
-      // Enrich methods with their permitted-material requirements and
-      // materials with variants — the list endpoints omit both.
-      const [methodsWithReqs, materialsWithVariants] = await Promise.all([
-        Promise.all(
-          methodList.map(async (method: any) => {
-            try {
-              const detail = await adminStudioApi.getConstructionMethod(method.id);
-              return { ...method, materials: detail.materials ?? [] } as StudioConstructionMethod;
-            } catch {
-              return { ...method, materials: [] } as StudioConstructionMethod;
-            }
-          })
-        ),
+      // Flatten the category tree (roots + subs) and resolve each node's
+      // construction profile — permitted materials drive the variant picker.
+      const flatCats: StudioCategory[] = [];
+      for (const root of catList) {
+        flatCats.push(root);
+        for (const sub of root.subcategories ?? []) flatCats.push(sub);
+      }
+      const [materialsWithVariants, profileEntries] = await Promise.all([
         Promise.all(
           materialList.map(async (mat) => {
             try {
@@ -164,8 +160,18 @@ export default function AdminStudioDesigns() {
             }
           })
         ),
+        Promise.all(
+          flatCats.map(async (cat) => {
+            try {
+              const profile = await adminStudioApi.getCategoryProfile(cat.id);
+              return [cat.id, profile ? { materials: profile.materials ?? [] } : null] as const;
+            } catch {
+              return [cat.id, null] as const;
+            }
+          })
+        ),
       ]);
-      setMethods(methodsWithReqs);
+      setProfiles(Object.fromEntries(profileEntries));
       setMaterials(materialsWithVariants);
     } catch (err: any) {
       toast({ title: "Failed to load designs", description: formatApiErrorMessage(err), variant: "destructive" });
@@ -184,7 +190,21 @@ export default function AdminStudioDesigns() {
     lookups?.units.find((u: any) => u.id === id)?.unitCode ??
     "—";
 
-  const methodName = (id: string) => methods.find((m: any) => m.id === id)?.methodName ?? "—";
+  // Flat category list (roots + subcategories) for pickers and name lookup.
+  const flatCategories = (() => {
+    const out: StudioCategory[] = [];
+    for (const root of categories) {
+      out.push(root);
+      for (const sub of root.subcategories ?? []) out.push(sub);
+    }
+    return out;
+  })();
+
+  const categoryName = (id?: string | null) =>
+    flatCategories.find((c) => c.id === id)?.name ?? "—";
+
+  const categoryLabel = (c: StudioCategory) =>
+    c.parentId ? `${flatCategories.find((p) => p.id === c.parentId)?.name ?? ""} — ${c.name}` : c.name;
 
   // Resolve a recipe component's variant -> material -> name for display
   const variantLabel = (variantId: string) => {
@@ -195,15 +215,14 @@ export default function AdminStudioDesigns() {
     return variantId.slice(0, 8);
   };
 
-  // Variants available for a chosen construction method: materials permitted
-  // by that method's requirements (via construction materials join).
-  const variantsForMethod = (methodId: string) => {
-    const method = methods.find((m: any) => m.id === methodId);
-    if (!method) return [] as Array<{ material: StudioMaterial; variant: any }>;
-    // method.materials may be attached by the list endpoint; fall back to all active
+  // Variants available for a chosen category: materials permitted by that
+  // category's construction profile (resolved up the category ancestry).
+  const variantsForCategory = (categoryId: string) => {
+    const profile = profiles[categoryId];
+    // No resolved profile (or none configured) = unrestricted, matching the
+    // server rule that an empty permitted-materials list imposes no filter.
     const permittedMaterialIds = new Set<string>();
-    const reqs = (method as any).materials ?? [];
-    for (const r of reqs) if (r.materialId) permittedMaterialIds.add(r.materialId);
+    for (const r of profile?.materials ?? []) if (r.materialId) permittedMaterialIds.add(r.materialId);
     const out: Array<{ material: StudioMaterial; variant: any }> = [];
     for (const mat of materials) {
       if (!mat.isActive) continue;
@@ -303,7 +322,7 @@ export default function AdminStudioDesigns() {
   const openEditComp = (c: StudioBaseDesignComponent) => {
     setEditingComp(c);
     setCompForm({
-      constructionMethodId: c.constructionMethodId,
+      categoryId: c.categoryId ?? c.constructionMethodId ?? "",
       variantId: c.variantId,
       requiredQuantity: c.requiredQuantity,
       unitId: c.unitId,
@@ -319,7 +338,7 @@ export default function AdminStudioDesigns() {
     try {
       const body = {
         baseDesignId: expandedId,
-        constructionMethodId: compForm.constructionMethodId,
+        categoryId: compForm.categoryId || undefined,
         variantId: compForm.variantId,
         requiredQuantity: Number(compForm.requiredQuantity) || 1,
         unitId: compForm.unitId,
@@ -620,7 +639,7 @@ export default function AdminStudioDesigns() {
                                     <div className="min-w-0">
                                       <div className="flex items-center gap-2 flex-wrap">
                                         <span className="text-sm text-[#3E2F2A] dark:text-foreground">
-                                          {methodName(c.constructionMethodId)}
+                                          {categoryName(c.categoryId ?? c.constructionMethodId)}
                                         </span>
                                         {c.isPrimaryMethod && (
                                           <Badge className="text-[10px] bg-[#B66F72]/15 text-[#B66F72] border-0">Primary</Badge>
@@ -792,22 +811,25 @@ export default function AdminStudioDesigns() {
           </DialogHeader>
           <div className="space-y-3">
             <div>
-              <Label>Construction method *</Label>
-              <Select value={compForm.constructionMethodId} onValueChange={(v) => setCompForm({ ...compForm, constructionMethodId: v, variantId: "" })}>
-                <SelectTrigger><SelectValue placeholder="Select method" /></SelectTrigger>
+              <Label>Category *</Label>
+              <Select value={compForm.categoryId} onValueChange={(v) => setCompForm({ ...compForm, categoryId: v, variantId: "" })}>
+                <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
                 <SelectContent>
-                  {methods.filter((m: any) => m.isActive !== false).map((m: any) => (
-                    <SelectItem key={m.id} value={m.id}>{m.methodName}</SelectItem>
+                  {flatCategories.filter((c) => c.isActive !== false).map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{categoryLabel(c)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              <p className="text-[11px] text-[#756861] mt-1">
+                The category's construction profile defines which materials this component may use. Leave empty to use the design's own category.
+              </p>
             </div>
             <div>
               <Label>Fixed variant * <span className="text-xs text-[#756861] font-normal">(explicit selection required)</span></Label>
-              <Select value={compForm.variantId} onValueChange={(v) => setCompForm({ ...compForm, variantId: v })} disabled={!compForm.constructionMethodId}>
-                <SelectTrigger><SelectValue placeholder={compForm.constructionMethodId ? "Select variant" : "Choose a method first"} /></SelectTrigger>
+              <Select value={compForm.variantId} onValueChange={(v) => setCompForm({ ...compForm, variantId: v })} disabled={!compForm.categoryId}>
+                <SelectTrigger><SelectValue placeholder={compForm.categoryId ? "Select variant" : "Choose a category first"} /></SelectTrigger>
                 <SelectContent>
-                  {variantsForMethod(compForm.constructionMethodId).map(({ material, variant }) => (
+                  {variantsForCategory(compForm.categoryId).map(({ material, variant }) => (
                     <SelectItem key={variant.id} value={variant.id}>
                       {material.materialName} — {variant.variantName || variant.variantSku || variant.id.slice(0, 8)}
                     </SelectItem>
@@ -838,12 +860,12 @@ export default function AdminStudioDesigns() {
             </div>
             <div className="flex items-center gap-2">
               <Switch checked={compForm.isPrimaryMethod} onCheckedChange={(v) => setCompForm({ ...compForm, isPrimaryMethod: v })} />
-              <Label>Primary construction method (exactly one per design)</Label>
+              <Label>Primary category profile (exactly one per design)</Label>
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCompDialog(false)}>Cancel</Button>
-            <Button onClick={saveComp} disabled={savingComp || !compForm.constructionMethodId || !compForm.variantId || !compForm.unitId || Number(compForm.requiredQuantity) <= 0} className="bg-[#B66F72] hover:bg-[#A05A5D] text-white">
+            <Button onClick={saveComp} disabled={savingComp || !compForm.variantId || !compForm.unitId || Number(compForm.requiredQuantity) <= 0} className="bg-[#B66F72] hover:bg-[#A05A5D] text-white">
               {savingComp && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               {editingComp ? "Save changes" : "Add component"}
             </Button>
