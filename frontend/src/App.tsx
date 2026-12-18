@@ -416,6 +416,14 @@ function App() {
                   }
                 />
                 <Route
+                  path="/admin/studio/limits/"
+                  element={
+                    <ProtectedRoute adminOnly>
+                      <AdminStudioLimits />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
                   path="/admin/studio/pricing"
                   element={
                     <ProtectedRoute adminOnly>

@@ -11,6 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getAssetUrl } from "@/lib/queryClient";
 import ProductImage from "@/components/ProductImage";
+import StudioDesignSummary from "@/components/StudioDesignSummary";
 import { useNavigate, Link } from "react-router-dom";
 import { SEO } from "@/components/SEO";
 import AddressManager from "@/components/AddressManager";
@@ -48,16 +49,7 @@ interface CartItem {
   imageUrl?: string;
   unitPrice: number;
   quantity: number;
-  studioDesign?: {
-    savedDesignId?: string;
-    name?: string;
-    jewelleryType: string;
-    constructionType: string;
-    wristMm: number;
-    beadSequence?: any[];
-    charms?: any[];
-    breakdown?: any;
-  };
+  studioDesign?: any;
   customization?: {
     selections: Record<string, string | string[]>;
     previewImageUrl?: string;
@@ -716,8 +708,10 @@ export default function Checkout() {
                             {customizationPrice > 0 && ` + ₹${customizationPrice.toLocaleString('en-IN')} customization`}
                           </p>
 
-                          {/* Customization Details */}
-                          {item.customization?.breakdown && item.customization.breakdown.length > 0 ? (
+                          {/* Studio Design or Customization Details */}
+                          {item.studioDesign ? (
+                            <StudioDesignSummary studioDesign={item.studioDesign} />
+                          ) : item.customization?.breakdown && item.customization.breakdown.length > 0 ? (
                             <div className="mt-1 flex flex-wrap gap-1">
                               {item.customization.breakdown.map((b, idx) => (
                                 <span

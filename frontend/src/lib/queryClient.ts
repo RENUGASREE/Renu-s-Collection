@@ -326,7 +326,7 @@ export async function apiRequest(
       headers,
       body: data ? JSON.stringify(data) : undefined,
       credentials: "include",
-      cache: "no-store",
+      ...(method !== 'GET' ? { cache: "no-store" as RequestCache } : {}),
     });
   };
 

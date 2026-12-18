@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
@@ -13,17 +13,20 @@ import { Sparkles, Gem, Loader2 } from "lucide-react";
 // Finish toggle. Coming-soon categories render with a badge and disabled CTA.
 // ---------------------------------------------------------------------------
 
-const FINISHES = [
-  { key: "SILVER", label: "Silver" },
-  { key: "GOLD", label: "Gold" },
-];
+const KNOWN_FINISH_LABELS: Record<string, string> = {
+  SILVER: "Silver",
+  GOLD: "Gold",
+  ROSE_GOLD: "Rose Gold",
+  ANTIQUE: "Antique",
+};
 
-const DEFAULT_FINISH = "SILVER";
-
-/** Finish is encoded as the last design_code segment (…-SILVER / …-GOLD). */
-function finishOfDesign(d: StudioBaseDesign): string {
+/** Detects finish key from assemblyConfig.metalFinish or a known suffix (-SILVER / -GOLD). */
+function finishOfDesign(d: StudioBaseDesign): string | null {
+  const cfgFinish = String(d.assemblyConfig?.metalFinish ?? "").trim().toUpperCase();
+  if (cfgFinish && cfgFinish !== "NONE" && cfgFinish !== "OTHER") return cfgFinish;
   const parts = (d.designCode ?? "").split("-");
-  return (parts[parts.length - 1] ?? "").toUpperCase();
+  const tail = (parts[parts.length - 1] ?? "").toUpperCase();
+  return KNOWN_FINISH_LABELS[tail] ? tail : null;
 }
 
 function ToggleGroup({
@@ -91,7 +94,8 @@ function CategoryCard({
   );
 
   const [subId, setSubId] = useState("");
-  const [finish, setFinish] = useState(DEFAULT_FINISH);
+  const [finish, setFinish] = useState("");
+  const [selectedVariantId, setSelectedVariantId] = useState("");
   const [quote, setQuote] = useState<StudioPriceQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
 
@@ -105,15 +109,22 @@ function CategoryCard({
     ? activeDesigns.filter((d) => d.subcategoryId === effectiveSub)
     : rootDesigns;
 
-  const finishesPresent = FINISHES.filter((f) =>
-    designsInStyle.some((d) => finishOfDesign(d) === f.key)
+  const detectedFinishes = Array.from(
+    new Set(
+      designsInStyle
+        .map((d) => finishOfDesign(d))
+        .filter((f): f is string => Boolean(f))
+    )
   );
-  const effectiveFinish = finishesPresent.some((f) => f.key === finish)
-    ? finish
-    : finishesPresent[0]?.key ?? finish;
+  const effectiveFinish =
+    finish && detectedFinishes.includes(finish)
+      ? finish
+      : detectedFinishes[0] ?? "";
 
   const design =
-    designsInStyle.find((d) => finishOfDesign(d) === effectiveFinish) ?? null;
+    detectedFinishes.length > 0
+      ? designsInStyle.find((d) => finishOfDesign(d) === effectiveFinish) ?? designsInStyle[0] ?? null
+      : designsInStyle.find((d) => d.id === selectedVariantId) ?? designsInStyle[0] ?? null;
 
   useEffect(() => {
     if (!design) {
@@ -144,13 +155,21 @@ function CategoryCard({
   const subOptions = subsWithDesigns.map((s) => ({
     key: s.id,
     label: s.name,
-    disabled: !designsInStyle.length,
+    disabled: false,
   }));
-  const finishOptions = FINISHES.map((f) => ({
-    key: f.key,
-    label: f.label,
-    disabled: !finishesPresent.some((p) => p.key === f.key),
+  const finishOptions = detectedFinishes.map((key) => ({
+    key,
+    label: KNOWN_FINISH_LABELS[key] ?? key.charAt(0) + key.slice(1).toLowerCase(),
+    disabled: false,
   }));
+  const variantOptions =
+    detectedFinishes.length === 0 && designsInStyle.length > 1
+      ? designsInStyle.map((d) => ({
+          key: d.id,
+          label: d.designName || d.designCode,
+          disabled: false,
+        }))
+      : [];
 
   return (
     <div className="rounded-2xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-card overflow-hidden flex flex-col">
@@ -185,7 +204,7 @@ function CategoryCard({
           </p>
         )}
 
-        {(hasSubs || finishesPresent.length > 0) && (
+        {((hasSubs && subsWithDesigns.length > 0) || finishOptions.length > 0 || variantOptions.length > 0) && (
           <div className="mt-4 space-y-3">
             {hasSubs && subsWithDesigns.length > 0 && (
               <ToggleGroup
@@ -195,7 +214,17 @@ function CategoryCard({
                 onChange={setSubId}
               />
             )}
-            <ToggleGroup label="Finish" options={finishOptions} value={effectiveFinish} onChange={setFinish} />
+            {finishOptions.length > 0 && (
+              <ToggleGroup label="Finish" options={finishOptions} value={effectiveFinish} onChange={setFinish} />
+            )}
+            {variantOptions.length > 0 && (
+              <ToggleGroup
+                label="Design"
+                options={variantOptions}
+                value={design?.id ?? ""}
+                onChange={setSelectedVariantId}
+              />
+            )}
           </div>
         )}
 
@@ -252,14 +281,6 @@ export default function StudioGallery() {
     };
   }, []);
 
-  const designsByCode = useMemo(() => {
-    const map = new Map<string, StudioBaseDesign>();
-    for (const d of designs) {
-      if (d.isActive !== false && d.designCode) map.set(d.designCode, d);
-    }
-    return map;
-  }, [designs]);
-
   return (
     <div className="min-h-screen bg-[#FBF7F4] dark:bg-background">
       <SEO
@@ -277,7 +298,7 @@ export default function StudioGallery() {
           Design Your Own
         </h1>
         <p className="text-[#756861] dark:text-muted-foreground text-sm sm:text-base">
-          Choose your bracelet style, then make it uniquely yours with
+          Choose your piece and style, then make it uniquely yours with
           carefully curated materials and finishes.
         </p>
       </section>

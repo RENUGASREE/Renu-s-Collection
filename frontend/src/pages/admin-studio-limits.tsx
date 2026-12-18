@@ -7,7 +7,9 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import AdminNav from "@/components/AdminNav";
 import StudioAdminNav from "@/components/StudioAdminNav";
+import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
 import { Loader2, Pencil, Trash2, SlidersHorizontal } from "lucide-react";
 
@@ -81,9 +83,8 @@ export default function AdminStudioLimits() {
     const tree = new Map<string, Map<string, string[]>>();
     for (const code of designCodes) {
       const parts = code.split("-").filter(Boolean);
-      if (parts.length < 2) continue;
-      const family = parts[0];
-      const style = `${parts[0]}-${parts[1]}`;
+      const family = parts[0] || code;
+      const style = parts.length >= 2 ? `${parts[0]}-${parts[1]}` : code;
       if (!tree.has(family)) tree.set(family, new Map());
       const styles = tree.get(family)!;
       if (!styles.has(style)) styles.set(style, []);
@@ -169,8 +170,9 @@ export default function AdminStudioLimits() {
   return (
     <div className="min-h-screen bg-[#FBF7F3] dark:bg-background text-[#342824] dark:text-foreground">
       <SEO title="Design Limits — Studio Admin" noindex />
-      <main className="container mx-auto px-4 py-8 pt-20 max-w-5xl">
-        <StudioAdminNav className="mb-6" />
+      <main className="container mx-auto px-4 py-8 pt-24 sm:pt-28 max-w-6xl">
+        <AdminNav />
+        <StudioAdminNav className="mt-3 mb-6" />
 
         <div className="flex items-center gap-3 mb-6">
           <div className="p-2.5 rounded-xl bg-[#B66F72]/10 dark:bg-primary/10">
@@ -396,6 +398,7 @@ export default function AdminStudioLimits() {
           </Card>
         </div>
       </main>
+      <Footer />
     </div>
   );
 }

@@ -10,6 +10,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import {
   studioApi,
+  type StudioBaseDesign,
+  type StudioCategory,
   type StudioBaseDesignDetail,
   type StudioCustomizationOptions,
   type StudioCustomizationMaterial,
@@ -243,8 +245,9 @@ export default function StudioDesignCustomize() {
   // Which material cards are expanded to reveal their variant chips —
   // keyed `${constructionMethodId}|${materialId}`.
   const [expandedMats, setExpandedMats] = useState<Record<string, boolean>>({});
-  const [allDesigns, setAllDesigns] = useState<Array<{ id: string; designCode: string; isActive?: boolean }>>([]);
-  // Tracks the bracelet family (MW/EL/other) of the currently loaded design so
+  const [allDesigns, setAllDesigns] = useState<StudioBaseDesign[]>([]);
+  const [studioCategories, setStudioCategories] = useState<StudioCategory[]>([]);
+  // Tracks the studio category / family of the currently loaded design so
   // in-category switches preserve bead placements and material selections.
   const categoryRef = useRef<string | null>(null);
   const [quote, setQuote] = useState<StudioPriceQuote | null>(null);
@@ -264,18 +267,20 @@ export default function StudioDesignCustomize() {
       studioApi.getCustomizationOptions(designId),
       studioApi.listMaterialTypes().catch(() => [] as Array<{ id: string; typeCode?: string; typeName?: string }>),
       studioApi.listMaterials().catch(() => [] as any[]),
-      studioApi.listBaseDesigns().catch(() => [] as Array<{ id: string; designCode: string; isActive?: boolean }>),
+      studioApi.listBaseDesigns().catch(() => [] as StudioBaseDesign[]),
+      studioApi.listCategories().catch(() => [] as StudioCategory[]),
     ])
-      .then(([d, o, types, mats, designs]) => {
+      .then(([d, o, types, mats, designs, cats]) => {
         if (cancelled) return;
         setDetail(d);
         setOptions(o);
-        setAllDesigns(designs ?? []);
-        // Same bracelet family (MW↔MW, EL↔EL): keep the customer's bead
-        // placements and material selections — every design in a family
-        // shares the same construction method and permitted materials.
-        // Different family (or first load): start clean.
-        const newCategory = categoryOfDesignCode(o.designCode ?? d.design.designCode);
+        setAllDesigns(Array.isArray(designs) ? designs : []);
+        setStudioCategories(Array.isArray(cats) ? cats : []);
+        // Same product category (MW↔MW, EL↔EL, or any categoryId): keep the
+        // customer's bead placements and material selections. Different category
+        // (or first load): start clean.
+        const newCategory =
+          d.design.categoryId ?? categoryOfDesignCode(o.designCode ?? d.design.designCode);
         if (newCategory !== null && newCategory === categoryRef.current) {
           // Prevent the required-bead seeder from wiping preserved placements.
           seededRef.current = designId;
@@ -1819,9 +1824,8 @@ export default function StudioDesignCustomize() {
   const showCanvasCard = Boolean(beadCardVisual || charmCard || optCharmCard);
 
   // ---- In-category style/finish switching ----
-  // Resolves sibling base designs (same bracelet family) by design_code and
-  // navigates to them — bead placements and material selections are preserved
-  // because every design in a family shares the same construction method.
+  // Resolves sibling base designs via categoryId/subcategoryId first, with
+  // legacy designCode prefix matching (MW/EL) as fallback.
   const parsedCode = parseDesignCode(options.designCode ?? detail.design.designCode);
   const categoryCfg = parsedCode
     ? BRACELET_CATEGORIES.find((c) => c.prefix === parsedCode.prefix) ?? null
@@ -1830,6 +1834,32 @@ export default function StudioDesignCustomize() {
     const target = designsByCode.get(`${parsedCode!.prefix}-${sub}-${fin}`);
     if (target && target.isActive !== false) navigate(`/studio/${target.id}`);
   };
+
+  const activeCategoryNode = detail.design.categoryId
+    ? studioCategories.find((c) => c.id === detail.design.categoryId) ?? null
+    : null;
+  const dynamicSiblingDesigns = detail.design.categoryId
+    ? allDesigns.filter((d) => d.isActive !== false && d.categoryId === detail.design.categoryId)
+    : [];
+  const dynamicSubs = activeCategoryNode?.subcategories?.filter((s) =>
+    dynamicSiblingDesigns.some((d) => d.subcategoryId === s.id)
+  ) ?? [];
+  const designFinishKey = (d: StudioBaseDesign) => {
+    const cfg = String(d.assemblyConfig?.metalFinish ?? "").trim().toUpperCase();
+    if (cfg && cfg !== "NONE" && cfg !== "OTHER") return cfg;
+    const tail = (d.designCode ?? "").split("-").pop()?.toUpperCase() ?? "";
+    return tail === "SILVER" || tail === "GOLD" || tail === "ROSE_GOLD" || tail === "ANTIQUE" ? tail : "";
+  };
+  const currentSubId = detail.design.subcategoryId ?? "";
+  const dynamicDesignsInSub = dynamicSubs.length > 0
+    ? dynamicSiblingDesigns.filter((d) => (d.subcategoryId ?? "") === currentSubId)
+    : dynamicSiblingDesigns;
+  const dynamicFinishes = Array.from(
+    new Set(dynamicDesignsInSub.map(designFinishKey).filter(Boolean))
+  );
+  const currentFinishKey = designFinishKey(detail.design);
+  const showDynamicSwitcher =
+    Boolean(detail.design.categoryId) && (dynamicSubs.length > 1 || dynamicDesignsInSub.length > 1);
 
   return (
     <div className="min-h-screen bg-[#FBF7F4] dark:bg-background">
@@ -2164,7 +2194,90 @@ export default function StudioDesignCustomize() {
               )}
             </div>
 
-            {categoryCfg && parsedCode && (
+            {showDynamicSwitcher ? (
+              <div className="mt-3 space-y-2.5 rounded-xl border border-[#E6D8D0] dark:border-border bg-white/70 dark:bg-card/60 px-3 py-2.5">
+                {dynamicSubs.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-[#756861] dark:text-muted-foreground">
+                      Style
+                    </span>
+                    {dynamicSubs.map((s) => {
+                      const subDesigns = dynamicSiblingDesigns.filter((d) => d.subcategoryId === s.id);
+                      const target =
+                        subDesigns.find((d) => designFinishKey(d) === currentFinishKey) ??
+                        subDesigns[0] ??
+                        null;
+                      const active = currentSubId === s.id;
+                      const disabled = !target;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => target && navigate(`/studio/${target.id}`)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] border transition-all ${
+                            active
+                              ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72] font-medium"
+                              : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
+                          } ${disabled ? "opacity-40 cursor-not-allowed" : ""}`}
+                        >
+                          {s.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {dynamicFinishes.length > 1 ? (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-[#756861] dark:text-muted-foreground">
+                      Finish
+                    </span>
+                    {dynamicFinishes.map((finKey) => {
+                      const target = dynamicDesignsInSub.find((d) => designFinishKey(d) === finKey) ?? null;
+                      const active = currentFinishKey === finKey;
+                      return (
+                        <button
+                          key={finKey}
+                          type="button"
+                          disabled={!target}
+                          onClick={() => target && navigate(`/studio/${target.id}`)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] border transition-all capitalize ${
+                            active
+                              ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72] font-medium"
+                              : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
+                          }`}
+                        >
+                          {finKey.toLowerCase().replace(/_/g, " ")}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : dynamicDesignsInSub.length > 1 ? (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-[#756861] dark:text-muted-foreground">
+                      Design
+                    </span>
+                    {dynamicDesignsInSub.map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => navigate(`/studio/${d.id}`)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] border transition-all ${
+                          d.id === detail.design.id
+                            ? "border-[#B66F72] bg-[#B66F72]/10 text-[#B66F72] font-medium"
+                            : "border-[#E6D8D0] dark:border-border text-[#756861] dark:text-muted-foreground hover:border-[#D8C4BC]"
+                        }`}
+                      >
+                        {d.designName || d.designCode}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <p className="text-[10px] text-[#756861]/70">
+                  Switching style or finish keeps your bead and charm selections.
+                </p>
+              </div>
+            ) : categoryCfg && parsedCode && (
               <div className="mt-3 space-y-2.5 rounded-xl border border-[#E6D8D0] dark:border-border bg-white/70 dark:bg-card/60 px-3 py-2.5">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <span className="text-[11px] font-medium uppercase tracking-wider text-[#756861] dark:text-muted-foreground">

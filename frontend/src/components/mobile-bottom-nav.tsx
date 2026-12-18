@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Home, ShoppingBag, Heart, Package, User, Sparkles } from 'lucide-react';
+import { Home, ShoppingBag, ShoppingCart, Package, User, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -11,9 +11,9 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { label: 'Home', path: '/', icon: Home },
-  { label: 'Products', path: '/products', icon: ShoppingBag },
+  { label: 'Shop', path: '/products', icon: ShoppingBag },
   { label: 'Studio', path: '/studio', icon: Sparkles },
-  { label: 'Wishlist', path: '/wishlist', icon: Heart },
+  { label: 'Cart', path: '/cart', icon: ShoppingCart },
   { label: 'Orders', path: '/orders', icon: Package },
   { label: 'Account', path: '/account', icon: User },
 ];

@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { apiRequest, getAssetUrl } from '@/lib/queryClient';
 import ProductImage from '@/components/ProductImage';
+import StudioDesignSummary from '@/components/StudioDesignSummary';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { SEO } from '@/components/SEO';
@@ -22,13 +23,15 @@ import {
 } from 'lucide-react';
 
 interface OrderItem {
-  productId: string;
+  productId?: string | null;
+  itemType?: string;
   sku: string;
   name: string;
   imageUrl?: string;
   unitPrice: number;
   quantity: number;
   subtotal: number;
+  studioDesign?: any;
   customization?: {
     selections: Record<string, string | string[]>;
     previewImageUrl?: string;
@@ -290,7 +293,10 @@ export default function Orders() {
                                 Qty: {item.quantity} × ₹{item.unitPrice.toLocaleString('en-IN')}
                               </p>
 
-                              {/* Customization Details */}
+                              {/* Studio Design or Customization Details */}
+                              {item.studioDesign && (
+                                <StudioDesignSummary studioDesign={item.studioDesign} compact />
+                              )}
                               {item.customization && (
                                 <div className="mt-1 flex flex-wrap gap-1">
                                   {(item.customization as any).breakdown && (item.customization as any).breakdown.length > 0 ? (

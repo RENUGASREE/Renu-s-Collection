@@ -6,6 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import StudioDesignSummary from "@/components/StudioDesignSummary";
 import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
 import { useAuth } from "@/contexts/AuthContext";
@@ -105,6 +108,8 @@ export default function AdminOrders() {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [updating, setUpdating] = useState(false);
   const [allocationInput, setAllocationInput] = useState<{ [key: string]: string }>({});
+  const [shipModalOrderId, setShipModalOrderId] = useState<string | null>(null);
+  const [trackingInput, setTrackingInput] = useState("");
 
   const handleAllocateVariant = async (orderId: string, itemIndex: number, materialCode: string, variantSku: string) => {
     if (!variantSku.trim()) return;
@@ -142,7 +147,7 @@ export default function AdminOrders() {
   const fetchOrders = async () => {
     try {
       setLoading(true);
-      const response = await apiRequest('GET', '/api/v1/orders');
+      const response = await apiRequest('GET', '/api/v1/orders/admin/all?limit=100');
       const data = await response.json();
       setOrders(data.data || []);
     } catch (error) {
@@ -199,23 +204,9 @@ export default function AdminOrders() {
     return matchesSearch && matchesStatus;
   });
 
-  const handleUpdateStatus = async (orderId: string, newStatus: string) => {
+  const submitStatusUpdate = async (orderId: string, newStatus: string, trackingNumber?: string) => {
     setUpdating(true);
     try {
-      let trackingNumber = undefined;
-      if (newStatus === 'shipped') {
-        trackingNumber = prompt('Enter tracking number (e.g., FedEx: 123456789012, BlueDart: B123456789):') || undefined;
-        if (!trackingNumber) {
-          toast({
-            title: 'Cancelled',
-            description: 'Status update cancelled - tracking number required for shipped status',
-            variant: 'destructive',
-          });
-          setUpdating(false);
-          return;
-        }
-      }
-
       const response = await apiRequest('PATCH', `/api/v1/orders/admin/${orderId}/status`, {
         status: newStatus,
         trackingNumber,
@@ -245,6 +236,32 @@ export default function AdminOrders() {
     } finally {
       setUpdating(false);
     }
+  };
+
+  const handleUpdateStatus = async (orderId: string, newStatus: string) => {
+    if (newStatus === 'shipped') {
+      setTrackingInput('');
+      setShipModalOrderId(orderId);
+      return;
+    }
+    await submitStatusUpdate(orderId, newStatus);
+  };
+
+  const confirmShipment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shipModalOrderId) return;
+    const trimmed = trackingInput.trim();
+    if (!trimmed) {
+      toast({
+        title: 'Tracking Number Required',
+        description: 'Please enter a shipment tracking number before marking as shipped.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    const id = shipModalOrderId;
+    setShipModalOrderId(null);
+    await submitStatusUpdate(id, 'shipped', trimmed);
   };
 
   return (
@@ -378,6 +395,9 @@ export default function AdminOrders() {
                             </span>
                             <span className="shrink-0">₹{(i.subtotal || i.unitPrice * i.quantity).toLocaleString('en-IN')}</span>
                           </div>
+                          {(i as any).studioDesign && (
+                            <StudioDesignSummary studioDesign={(i as any).studioDesign} />
+                          )}
                           {i.customization && (
                             <div className="ml-2 pl-2 border-l-2 border-[#B99A72]/70 text-[11px] space-y-1 bg-[#FBF7F3]/40 dark:bg-muted/20 p-1.5 rounded">
                               {i.customization.unitConfigurations && i.customization.unitConfigurations.length > 0 ? (
@@ -498,6 +518,42 @@ export default function AdminOrders() {
           </div>
         )}
       </main>
+
+      {/* Tracking Number Dialog for Shipped Orders */}
+      <Dialog open={!!shipModalOrderId} onOpenChange={(open) => { if (!open) setShipModalOrderId(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-playfair flex items-center gap-2">
+              <Truck className="w-5 h-5 text-[#B66F72]" /> Mark Order as Shipped
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Enter the courier tracking ID to notify the customer and mark the order shipped.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={confirmShipment} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="tracking-number" className="text-xs">Tracking Number *</Label>
+              <Input
+                id="tracking-number"
+                value={trackingInput}
+                onChange={(e) => setTrackingInput(e.target.value)}
+                placeholder="e.g., BlueDart: B123456789 or DTDC: D987654"
+                autoFocus
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setShipModalOrderId(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={updating} className="bg-[#B66F72] hover:bg-[#95565A] text-white">
+                Confirm Shipment
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <Footer />
     </div>
   );

@@ -205,6 +205,8 @@ export default function Products() {
   const [filterLabel, setFilterLabel] = useState("All Categories");
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [wishlistIds, setWishlistIds] = useState<Set<string>>(new Set());
@@ -360,28 +362,44 @@ export default function Products() {
     fetchWishlist();
   }, [user]);
 
+  const isSlugCategoryFilter =
+    filterCategory !== "all" &&
+    filterCategory !== "signature_all" &&
+    !/^[0-9a-f-]{24,36}$/i.test(filterCategory);
+  const resolvedFilterCat =
+    filterCategory !== "all" && filterCategory !== "signature_all"
+      ? categories.find((c) => c._id === filterCategory || c.slug === filterCategory)
+      : undefined;
+
   useEffect(() => {
-    // Debounce search keystrokes and guard against out-of-order responses —
-    // every keystroke previously fired a products API call immediately.
+    setPage(1);
+  }, [filterCategory, searchTerm]);
+
+  useEffect(() => {
+    // Wait only if URL has a category slug that still needs category metadata to resolve its ID;
+    // prevents the initial double-fetch when opening /products directly.
+    if (isSlugCategoryFilter && categories.length === 0) return;
+
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
         setLoading(true);
         let url = "/api/v1/products";
         const params = new URLSearchParams();
+        params.append("limit", "48");
+        params.append("page", String(page));
 
-        if (filterCategory !== "all") {
-          if (filterCategory === "signature_all") {
-            params.append("isSignaturePiece", "true");
-          } else {
-            const cat = categories.find((c) => c._id === filterCategory || c.slug === filterCategory);
-            if (cat) {
-              if (cat.parentId) {
-                params.append("subcategoryId", cat._id);
-              } else {
-                params.append("categoryId", cat._id);
-              }
+        if (filterCategory === "signature_all") {
+          params.append("isSignaturePiece", "true");
+        } else if (filterCategory !== "all") {
+          if (resolvedFilterCat) {
+            if (resolvedFilterCat.parentId) {
+              params.append("subcategoryId", resolvedFilterCat._id);
+            } else {
+              params.append("categoryId", resolvedFilterCat._id);
             }
+          } else if (!isSlugCategoryFilter) {
+            params.append("categoryId", filterCategory);
           }
         }
 
@@ -397,6 +415,7 @@ export default function Products() {
         const data = await response.json();
         if (cancelled) return;
         setAllProducts(data.data || []);
+        setTotalPages(Math.max(1, Number(data.meta?.totalPages) || 1));
         setError(null);
       } catch (err) {
         if (cancelled) return;
@@ -410,7 +429,8 @@ export default function Products() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [filterCategory, searchTerm, categories]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterCategory, searchTerm, page, resolvedFilterCat?._id]);
 
   const getProductImage = (product: Product) => {
     if (Array.isArray(product.media) && product.media.length > 0) {
@@ -870,6 +890,30 @@ export default function Products() {
                 </CardContent>
               </Card>
             ))}
+          </div>
+        )}
+
+        {!loading && !error && totalPages > 1 && (
+          <div className="flex items-center justify-center gap-3 mt-10">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page <= 1}
+              onClick={() => { setPage((p) => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+            >
+              Previous
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              Page {page} of {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= totalPages}
+              onClick={() => { setPage((p) => Math.min(totalPages, p + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+            >
+              Next
+            </Button>
           </div>
         )}
 

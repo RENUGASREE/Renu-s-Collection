@@ -331,7 +331,29 @@ export async function resolveConstructionProfiles(
   if (unique.length === 0) return result;
 
   const repo = getRepo();
-  const chains = await Promise.all(unique.map((id) => repo.findAncestryChain(id, client)));
+  let chains: IStudioV2CategoryRecord[][] = [];
+
+  if (unique.length > 1 && typeof repo.findAll === "function") {
+    const allCats = await repo.findAll({}, client);
+    if (allCats.length > 0) {
+      const byId = new Map(allCats.map((c) => [c.id, c]));
+      chains = unique.map((id) => {
+        const chain: IStudioV2CategoryRecord[] = [];
+        const visited = new Set<string>();
+        let cur = byId.get(id);
+        while (cur && !visited.has(cur.id) && chain.length < 10) {
+          visited.add(cur.id);
+          chain.push(cur);
+          cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+        }
+        return chain;
+      });
+    }
+  }
+
+  if (chains.length === 0) {
+    chains = await Promise.all(unique.map((id) => repo.findAncestryChain(id, client)));
+  }
 
   // One materials query covering every node appearing in any chain.
   const allNodeIds = [...new Set(chains.flat().map((n) => n.id))];

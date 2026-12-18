@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -16,8 +16,15 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
   const { toast } = useToast();
+
+  const fromState = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
+  const redirectTarget =
+    fromState?.pathname && fromState.pathname !== "/login"
+      ? `${fromState.pathname}${fromState.search || ""}`
+      : "/";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,7 +44,7 @@ export default function Login() {
         data.data.refreshToken
       );
       toast({ title: "Login successful", description: "Welcome back!" });
-      navigate("/"); // Redirect to home page or dashboard
+      navigate(redirectTarget, { replace: true });
     } catch (error: any) {
       console.error("Login failed:", error);
       const message = error?.message || 'Login failed. Please check your credentials.';

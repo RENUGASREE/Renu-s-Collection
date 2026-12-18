@@ -20,8 +20,14 @@ async function get<T>(url: string): Promise<T> {
 // Short-lived cache for slow-changing catalog GETs (base designs, material
 // options, config). Stock quantities may be up to 60s stale in the picker —
 // the server still enforces real availability at cart/checkout reservation.
+// Any admin or catalog mutation clears getCache immediately so changes show
+// up without waiting for TTL expiry.
 const GET_CACHE_TTL_MS = 60_000;
 const getCache = new Map<string, { at: number; value: Promise<unknown> }>();
+
+export function clearStudioCache() {
+  getCache.clear();
+}
 
 function getCached<T>(url: string): Promise<T> {
   const hit = getCache.get(url);
@@ -37,24 +43,30 @@ function getCached<T>(url: string): Promise<T> {
 async function post<T>(url: string, body?: unknown): Promise<T> {
   const res = await apiRequest("POST", url, body);
   const json = await res.json();
+  if (!url.endsWith("/price-quote") && !url.endsWith("/validate-design")) {
+    clearStudioCache();
+  }
   return json.data as T;
 }
 
 async function patch<T>(url: string, body?: unknown): Promise<T> {
   const res = await apiRequest("PATCH", url, body);
   const json = await res.json();
+  clearStudioCache();
   return json.data as T;
 }
 
 async function put<T>(url: string, body?: unknown): Promise<T> {
   const res = await apiRequest("PUT", url, body);
   const json = await res.json();
+  clearStudioCache();
   return json.data as T;
 }
 
 async function del<T = unknown>(url: string): Promise<T> {
   const res = await apiRequest("DELETE", url);
   const json = await res.json().catch(() => ({}));
+  clearStudioCache();
   return json.data as T;
 }
 
@@ -116,6 +128,7 @@ export interface StudioBaseDesign {
   basePriceOverride: number | null;
   baseCharge?: number | null;
   isActive: boolean;
+  assemblyConfig?: Record<string, any> | null;
   previewMedia?: StudioMedia | null;
 }
 
@@ -519,6 +532,12 @@ export const adminStudioApi = {
     get<{ category: StudioCategory; componentRoleId: string | null; assemblyConfig: Record<string, any> | null; baseMaterialType: string | null; materials: StudioCategoryMaterial[] } | null>(
       `${ADMIN}/categories/${id}/profile`
     ),
+  getCategoryProfiles: (ids?: string[]) => {
+    const q = ids && ids.length > 0 ? `?ids=${encodeURIComponent(ids.join(","))}` : "";
+    return get<Record<string, { category: StudioCategory; componentRoleId: string | null; assemblyConfig: Record<string, any> | null; baseMaterialType: string | null; materials: StudioCategoryMaterial[] } | null>>(
+      `${ADMIN}/categories/profiles${q}`
+    );
+  },
 
   // Design limits (bead/charm caps per family/style/design scope)
   listDesignLimits: () => get<StudioDesignLimitRecord[]>(`${ADMIN}/design-limits`),
@@ -527,8 +546,13 @@ export const adminStudioApi = {
   deleteDesignLimit: (id: string) => del(`${ADMIN}/design-limits/${id}`),
 
   // Pricing
-  listPricingRules: (activeOnly?: boolean) =>
-    get<any[]>(`${ADMIN}/pricing/rules${activeOnly ? "?activeOnly=true" : ""}`),
+  listPricingRules: (activeOnly?: boolean, includeDetails?: boolean) => {
+    const q = new URLSearchParams();
+    if (activeOnly) q.set("activeOnly", "true");
+    if (includeDetails) q.set("includeDetails", "true");
+    const qs = q.toString();
+    return get<any[]>(`${ADMIN}/pricing/rules${qs ? `?${qs}` : ""}`);
+  },
   createPricingRule: (body: Record<string, unknown>) => post<any>(`${ADMIN}/pricing/rules`, body),
   updatePricingRule: (id: string, body: Record<string, unknown>) => patch<any>(`${ADMIN}/pricing/rules/${id}`, body),
   listPricingCharges: (activeOnly?: boolean) =>

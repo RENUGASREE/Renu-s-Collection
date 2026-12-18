@@ -46,8 +46,14 @@ const sections = [
   {
     href: "/admin/studio/designs",
     title: "Base Designs",
-    desc: "Fixed recipes, primary method, pricing overrides and publishing.",
+    desc: "Fixed recipes, visual assembly graphs, pricing overrides and publishing.",
     icon: Gem,
+  },
+  {
+    href: "/admin/studio/limits",
+    title: "Design Limits",
+    desc: "Configurable bead and charm minimums/maximums per category, style or design.",
+    icon: Palette,
   },
   {
     href: "/admin/studio/pricing",

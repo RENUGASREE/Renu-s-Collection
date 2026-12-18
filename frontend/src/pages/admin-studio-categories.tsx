@@ -39,6 +39,9 @@ const EMPTY_FORM = {
   displayOrder: 0,
   status: "published" as StudioCategoryStatus,
   isActive: true,
+  componentRoleId: "",
+  baseMaterialType: "",
+  layoutType: "",
 };
 
 interface MaterialDraft {
@@ -130,6 +133,9 @@ export default function AdminStudioCategories() {
       displayOrder: c.displayOrder ?? 0,
       status: c.status ?? "published",
       isActive: c.isActive,
+      componentRoleId: c.componentRoleId ?? "",
+      baseMaterialType: c.baseMaterialType ?? "",
+      layoutType: c.assemblyConfig?.layoutType ?? "",
     });
     setDialogOpen(true);
   };
@@ -194,7 +200,7 @@ export default function AdminStudioCategories() {
     }
     setSaving(true);
     try {
-      const body = {
+      const body: Record<string, unknown> = {
         name: form.name.trim(),
         slug: form.slug.trim().toLowerCase(),
         parentId: form.parentId || null,
@@ -203,6 +209,16 @@ export default function AdminStudioCategories() {
         displayOrder: Number(form.displayOrder) || 0,
         status: form.status,
         isActive: form.isActive,
+        componentRoleId: form.componentRoleId || null,
+        baseMaterialType: form.baseMaterialType?.trim() || null,
+        assemblyConfig: form.layoutType
+          ? { ...(editing?.assemblyConfig ?? {}), layoutType: form.layoutType }
+          : editing?.assemblyConfig
+            ? (() => {
+                const { layoutType: _ignored, ...rest } = editing.assemblyConfig;
+                return Object.keys(rest).length > 0 ? rest : null;
+              })()
+            : null,
       };
       if (editing) {
         await adminStudioApi.updateCategory(editing.id, body);
@@ -274,9 +290,11 @@ export default function AdminStudioCategories() {
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
-            <Button type="button" variant="ghost" size="sm" onClick={() => openCreate(node.id)} className="h-7 text-xs text-[#B66F72] hover:bg-[#B66F72]/10">
-              <Plus className="w-3.5 h-3.5 mr-1" /> Subcategory
-            </Button>
+            {depth === 0 && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => openCreate(node.id)} className="h-7 text-xs text-[#B66F72] hover:bg-[#B66F72]/10">
+                <Plus className="w-3.5 h-3.5 mr-1" /> Subcategory
+              </Button>
+            )}
             <Button type="button" variant="ghost" size="sm" onClick={() => openMaterials(node)} className="h-7 text-xs text-[#756861] hover:bg-[#F1E6DF]" title="Permitted materials">
               <Package className="w-3.5 h-3.5 mr-1" /> Materials
             </Button>
@@ -407,6 +425,55 @@ export default function AdminStudioCategories() {
               <div className="flex items-center gap-2 pb-1">
                 <Switch checked={form.isActive} onCheckedChange={(v) => setForm({ ...form, isActive: v })} />
                 <Label>Active</Label>
+              </div>
+            </div>
+
+            <div className="border-t border-[#E6D8D0] dark:border-border pt-3 space-y-3">
+              <div>
+                <p className="text-xs font-medium text-[#3E2F2A] dark:text-foreground">Construction Profile (Optional)</p>
+                <p className="text-[11px] text-muted-foreground">
+                  Subcategories automatically inherit unset profile settings from their parent category.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <Label className="text-xs">Component Role</Label>
+                  <Select
+                    value={form.componentRoleId || "__inherit__"}
+                    onValueChange={(v) => setForm({ ...form, componentRoleId: v === "__inherit__" ? "" : v })}
+                  >
+                    <SelectTrigger><SelectValue placeholder="Inherit / None" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__inherit__">Inherit / None</SelectItem>
+                      {(lookups?.componentRoles ?? []).map((r) => (
+                        <SelectItem key={r.id} value={r.id}>{r.roleName}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-xs">Base Material Type</Label>
+                  <Input
+                    value={form.baseMaterialType || ""}
+                    onChange={(e) => setForm({ ...form, baseMaterialType: e.target.value })}
+                    placeholder="e.g. memory_wire, elastic_cord, chain"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Canvas / Assembly Preset</Label>
+                  <Select
+                    value={form.layoutType || "__inherit__"}
+                    onValueChange={(v) => setForm({ ...form, layoutType: v === "__inherit__" ? "" : v })}
+                  >
+                    <SelectTrigger><SelectValue placeholder="Inherit / Default" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__inherit__">Inherit / Default</SelectItem>
+                      <SelectItem value="memory_wire">Memory Wire (Open Arc)</SelectItem>
+                      <SelectItem value="elastic_cord">Elastic Thread (Closed Loop)</SelectItem>
+                      <SelectItem value="custom">Custom / Free Assembly</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             </div>
 

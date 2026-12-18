@@ -133,46 +133,31 @@ export default function AdminStudioDesigns() {
       const [d, l, mats, cats] = await Promise.all([
         adminStudioApi.listBaseDesigns(),
         adminStudioApi.getLookups(),
-        adminStudioApi.listMaterials(),
+        adminStudioApi.listMaterials({ includeVariants: true }),
         adminStudioApi.listCategories().catch(() => [] as StudioCategory[]),
       ]);
       setDesigns(Array.isArray(d) ? d : []);
       setLookups(l);
-      setCategories(Array.isArray(cats) ? cats : []);
-      const materialList = Array.isArray(mats) ? mats : [];
       const catList = Array.isArray(cats) ? cats : [];
+      setCategories(catList);
+      setMaterials(Array.isArray(mats) ? mats : []);
 
-      // Flatten the category tree (roots + subs) and resolve each node's
-      // construction profile — permitted materials drive the variant picker.
-      const flatCats: StudioCategory[] = [];
-      for (const root of catList) {
-        flatCats.push(root);
-        for (const sub of root.subcategories ?? []) flatCats.push(sub);
+      // Batch-resolve construction profiles across all categories/subcategories.
+      const catIds = catList.map((c) => c.id).filter(Boolean);
+      if (catIds.length > 0) {
+        try {
+          const profMap = await adminStudioApi.getCategoryProfiles(catIds);
+          const simplified: Record<string, { materials: StudioCategoryMaterial[] } | null> = {};
+          for (const [k, p] of Object.entries(profMap ?? {})) {
+            simplified[k] = p ? { materials: p.materials ?? [] } : null;
+          }
+          setProfiles(simplified);
+        } catch {
+          setProfiles({});
+        }
+      } else {
+        setProfiles({});
       }
-      const [materialsWithVariants, profileEntries] = await Promise.all([
-        Promise.all(
-          materialList.map(async (mat) => {
-            try {
-              const detail = await adminStudioApi.getMaterial(mat.id);
-              return { ...mat, variants: detail.variants ?? [] } as StudioMaterial;
-            } catch {
-              return { ...mat, variants: [] } as StudioMaterial;
-            }
-          })
-        ),
-        Promise.all(
-          flatCats.map(async (cat) => {
-            try {
-              const profile = await adminStudioApi.getCategoryProfile(cat.id);
-              return [cat.id, profile ? { materials: profile.materials ?? [] } : null] as const;
-            } catch {
-              return [cat.id, null] as const;
-            }
-          })
-        ),
-      ]);
-      setProfiles(Object.fromEntries(profileEntries));
-      setMaterials(materialsWithVariants);
     } catch (err: any) {
       toast({ title: "Failed to load designs", description: formatApiErrorMessage(err), variant: "destructive" });
     } finally {
@@ -264,9 +249,10 @@ export default function AdminStudioDesigns() {
       setValidationResult(null);
       return;
     }
+    setDetail(null);
     setExpandedId(d.id);
     setValidationResult(null);
-    // detail fetch is now handled by the useEffect on expandedId
+    // detail fetch is handled by the useEffect on expandedId
   };
 
   const saveDesign = async () => {
@@ -462,7 +448,7 @@ export default function AdminStudioDesigns() {
           </Card>
         ) : (
           <div className="space-y-3">
-            {CATEGORY_ORDER.map((cat) => {
+            {byOrder([...designTree.keys()], CATEGORY_ORDER).map((cat) => {
               const subs = designTree.get(cat);
               if (!subs || subs.size === 0) return null;
               const catKey = `cat:${cat}`;

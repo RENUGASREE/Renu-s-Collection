@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import {
   createOrderFromCart,
   listUserOrders,
+  listAllOrders,
   getOrderById,
   cancelOrder,
   updateOrderStatus,
@@ -88,6 +89,22 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
 
     const orders = await listUserOrders(userId);
     return res.json({ success: true, data: orders });
+  } catch (error) {
+    next(error);
+    return;
+  }
+});
+
+// Admin: List all customer orders (must precede /:orderId)
+router.get("/admin/all", requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const status = typeof req.query.status === "string" && req.query.status !== "all" ? req.query.status : undefined;
+    const paymentStatus = typeof req.query.paymentStatus === "string" ? req.query.paymentStatus : undefined;
+    const search = typeof req.query.search === "string" ? req.query.search : undefined;
+    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
+    const offset = Math.max(0, Number(req.query.offset) || 0);
+    const { orders, total } = await listAllOrders({ status, paymentStatus, search }, { limit, offset });
+    return res.json({ success: true, data: orders, meta: { total, limit, offset } });
   } catch (error) {
     next(error);
     return;

@@ -1,8 +1,10 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { Instagram } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
 
 export default function Footer() {
+  const { user } = useAuth();
   return (
     <footer className="bg-secondary border-t border-border py-8">
       <motion.div
@@ -40,11 +42,18 @@ export default function Footer() {
           <Link to="/about" className="text-primary hover:underline">About</Link>
           <Link to="/products" className="text-primary hover:underline">Products</Link>
           <Link to="/contact" className="text-primary hover:underline">Contact</Link>
+          <Link to="/studio" className="text-primary hover:underline">Studio</Link>
           <Link to="/cart" className="text-primary hover:underline">Cart</Link>
           <Link to="/wishlist" className="text-primary hover:underline">Wishlist</Link>
-          <Link to="/login" className="text-primary hover:underline">Login</Link>
-          <Link to="/register" className="text-primary hover:underline">Register</Link>
-          <Link to="/admin" className="text-primary hover:underline">Admin</Link>
+          {!user && (
+            <>
+              <Link to="/login" className="text-primary hover:underline">Login</Link>
+              <Link to="/register" className="text-primary hover:underline">Register</Link>
+            </>
+          )}
+          {user?.role === "admin" && (
+            <Link to="/admin" className="text-primary hover:underline">Admin</Link>
+          )}
         </div>
         <p className="text-muted-foreground/80 text-sm" data-testid="footer-copyright">
           © 2026 Renu's Collections. All rights reserved.

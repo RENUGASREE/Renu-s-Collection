@@ -59,7 +59,7 @@ export default function AdminProducts() {
     const fetchData = async () => {
       try {
         const [productsRes, categoriesRes] = await Promise.all([
-          apiRequest('GET', '/api/v1/products?isActive=all'),
+          apiRequest('GET', '/api/v1/products?isActive=all&limit=100'),
           apiRequest('GET', '/api/v1/categories')
         ]);
         const productsData = await productsRes.json();

@@ -24,7 +24,7 @@ import {
 import AdminNav from "@/components/AdminNav";
 import StudioAdminNav from "@/components/StudioAdminNav";
 import { useToast } from "@/hooks/use-toast";
-import { formatApiErrorMessage } from "@/lib/queryClient";
+import { formatApiErrorMessage, getAssetUrl } from "@/lib/queryClient";
 import {
   adminStudioApi,
   uploadStudioMedia,
@@ -250,7 +250,7 @@ export default function AdminStudioMedia() {
                   <div className="w-full h-full flex items-center justify-center"><ImageIcon className="w-8 h-8 text-[#D8C4BC]" /></div>
                   {m.storageUrl && (
                     <img
-                      src={m.storageUrl}
+                      src={getAssetUrl(m.storageUrl)}
                       alt={m.altText ?? ""}
                       className="absolute inset-0 w-full h-full object-cover"
                       onError={(e) => {
@@ -317,12 +317,12 @@ export default function AdminStudioMedia() {
               <div>
                 <Label>Variant (optional — link to this specific variant only)</Label>
                 <Select
-                  value={linkForm.variantId}
-                  onValueChange={(v) => setLinkForm({ ...linkForm, variantId: v })}
+                  value={linkForm.variantId || "__all__"}
+                  onValueChange={(v) => setLinkForm({ ...linkForm, variantId: v === "__all__" ? "" : v })}
                 >
                   <SelectTrigger><SelectValue placeholder="Any variant (material-level link)" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">Material-level (all variants)</SelectItem>
+                    <SelectItem value="__all__">Material-level (all variants)</SelectItem>
                     {(materialVariants[linkForm.targetId] ?? []).map((v: any) => (
                       <SelectItem key={v.id} value={v.id}>{v.variantName || v.variantSku || "Variant"}</SelectItem>
                     ))}

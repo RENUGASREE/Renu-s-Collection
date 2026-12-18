@@ -46,7 +46,7 @@ export default function AdminInventory() {
   const fetchProducts = async () => {
     try {
       setLoading(true);
-      const response = await apiRequest('GET', '/api/v1/products');
+      const response = await apiRequest('GET', '/api/v1/products?isActive=all&limit=100');
       const data = await response.json();
       setProducts(data.data || []);
     } catch (error) {

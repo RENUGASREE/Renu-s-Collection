@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,8 +19,15 @@ export default function Register() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
   const { toast } = useToast();
+
+  const fromState = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
+  const redirectTarget =
+    fromState?.pathname && fromState.pathname !== "/register"
+      ? `${fromState.pathname}${fromState.search || ""}`
+      : "/";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,7 +63,7 @@ export default function Register() {
         },
         data.data.refreshToken
       );
-      navigate('/');
+      navigate(redirectTarget, { replace: true });
     } catch (err: any) {
       console.error('Registration failed:', err);
       const message = err?.message || 'Registration failed. Please try again.';

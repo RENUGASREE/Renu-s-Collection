@@ -328,9 +328,20 @@ const AccountPage: React.FC = () => {
               Welcome back, {profile?.firstName || profile?.username || 'Client'}.
             </p>
           </div>
-          <div className="text-xs text-[#756861] dark:text-muted-foreground flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-[#B99A72]" />
-            <span>Verified Customer Profile</span>
+          <div className="flex flex-wrap items-center gap-3">
+            {user?.role === 'admin' && (
+              <Button
+                asChild
+                size="sm"
+                className="bg-[#B66F72] hover:bg-[#95565A] text-white text-xs rounded-lg"
+              >
+                <Link to="/admin">Open Admin Dashboard</Link>
+              </Button>
+            )}
+            <div className="text-xs text-[#756861] dark:text-muted-foreground flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-[#B99A72]" />
+              <span>{user?.role === 'admin' ? 'Administrator Account' : 'Verified Customer Profile'}</span>
+            </div>
           </div>
         </div>
 

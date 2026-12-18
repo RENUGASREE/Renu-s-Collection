@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSessionState } from "@/hooks/useSessionState";
 import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
@@ -27,7 +27,7 @@ import AdminNav from "@/components/AdminNav";
 import StudioAdminNav from "@/components/StudioAdminNav";
 import { useToast } from "@/hooks/use-toast";
 import { formatApiErrorMessage } from "@/lib/queryClient";
-import { adminStudioApi, type StudioLookups, type StudioMaterial } from "@/lib/studioApi";
+import { adminStudioApi, type StudioCategory, type StudioLookups, type StudioMaterial } from "@/lib/studioApi";
 import { Plus, Pencil, Loader2, IndianRupee, Link2, Filter, Trash2, ChevronDown } from "lucide-react";
 
 const EMPTY_RULE = {
@@ -63,6 +63,7 @@ export default function AdminStudioPricing() {
   const [charges, setCharges] = useState<any[]>([]);
   const [lookups, setLookups] = useState<StudioLookups | null>(null);
   const [materials, setMaterials] = useState<StudioMaterial[]>([]);
+  const [categories, setCategories] = useState<StudioCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useSessionState<"rules" | "charges">("studio-pricing:tab", "rules");
 
@@ -100,32 +101,26 @@ export default function AdminStudioPricing() {
   const load = async () => {
     try {
       setLoading(true);
-      const [r, c, l, mats] = await Promise.all([
-        adminStudioApi.listPricingRules(),
+      const [r, c, l, mats, cats] = await Promise.all([
+        adminStudioApi.listPricingRules(undefined, true),
         adminStudioApi.listPricingCharges(),
         adminStudioApi.getLookups(),
         adminStudioApi.listMaterials(),
+        adminStudioApi.listCategories().catch(() => [] as StudioCategory[]),
       ]);
-      setRules(Array.isArray(r) ? r : []);
+      const ruleList = Array.isArray(r) ? r : [];
+      setRules(ruleList);
       setCharges(Array.isArray(c) ? c : []);
       setLookups(l);
       setMaterials(Array.isArray(mats) ? mats : []);
-      const ruleList = Array.isArray(r) ? r : [];
+      setCategories(Array.isArray(cats) ? cats : []);
       const details: Record<string, { conditions: any[]; charges: any[] }> = {};
-      await Promise.all(ruleList.map(async (rule: any) => {
-        try {
-          const [conds, chs] = await Promise.all([
-            adminStudioApi.getPricingRuleConditions(rule.id),
-            adminStudioApi.getPricingRuleCharges(rule.id),
-          ]);
-          details[rule.id] = {
-            conditions: Array.isArray(conds) ? conds : [],
-            charges: Array.isArray(chs) ? chs : [],
-          };
-        } catch {
-          details[rule.id] = { conditions: [], charges: [] };
-        }
-      }));
+      for (const rule of ruleList) {
+        details[rule.id] = {
+          conditions: Array.isArray(rule.conditions) ? rule.conditions : [],
+          charges: Array.isArray(rule.charges) ? rule.charges : [],
+        };
+      }
       setRuleDetails(details);
     } catch (err: any) {
       toast({ title: "Failed to load pricing", description: formatApiErrorMessage(err), variant: "destructive" });
@@ -284,22 +279,47 @@ export default function AdminStudioPricing() {
   const scopeName = (id: string) => nameOf(lookups?.scopeTypes ?? [], id, ["scopeName", "scopeType", "scopeCode"]);
 
   // ---- Making-charge helpers ------------------------------------------------
-  // Design codes are FAMILY-STYLE-FINISH (MW-NOHANG-SILVER, EL-SINGLE-GOLD):
-  // segment 0 = category, segment 1 = subcategory. The applies-to picker maps
-  // to design_category / design_subcategory rule conditions.
-  const APPLIES_OPTIONS = [
-    { value: "all", label: "All designs" },
-    { value: "cat-MW", label: "Memory Wire bracelets" },
-    { value: "cat-EL", label: "Elastic Thread bracelets" },
-    { value: "sub-MW-NOHANG", label: "Memory Wire · No Hanging" },
-    { value: "sub-MW-SINGLE", label: "Memory Wire · Single Hanging" },
-    { value: "sub-MW-DOUBLE", label: "Memory Wire · Double Hanging" },
-    { value: "sub-EL-NOHANG", label: "Elastic Thread · No Hanging" },
-    { value: "sub-EL-SINGLE", label: "Elastic Thread · Single Hanging" },
-  ];
+  // Supports both studio category/subcategory UUIDs AND legacy design-code
+  // tokens (MW, EL, NOHANG, SINGLE, DOUBLE) so existing rules keep working
+  // while newly added product categories are immediately selectable.
+  const categoryById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories]
+  );
+
+  const APPLIES_OPTIONS = useMemo(() => {
+    const opts: Array<{ value: string; label: string }> = [{ value: "all", label: "All designs" }];
+    const roots = categories.filter((c) => !c.parentId);
+    for (const root of roots) {
+      opts.push({ value: `catid:${root.id}`, label: root.name });
+      for (const sub of categories.filter((c) => c.parentId === root.id)) {
+        opts.push({ value: `subid:${root.id}:${sub.id}`, label: `${root.name} · ${sub.name}` });
+      }
+    }
+    const legacy = [
+      { value: "cat-MW", label: "Code: MW (Memory Wire)" },
+      { value: "cat-EL", label: "Code: EL (Elastic Thread)" },
+      { value: "sub-MW-NOHANG", label: "Code: MW · No Hanging" },
+      { value: "sub-MW-SINGLE", label: "Code: MW · Single Hanging" },
+      { value: "sub-MW-DOUBLE", label: "Code: MW · Double Hanging" },
+      { value: "sub-EL-NOHANG", label: "Code: EL · No Hanging" },
+      { value: "sub-EL-SINGLE", label: "Code: EL · Single Hanging" },
+    ];
+    return [...opts, ...legacy];
+  }, [categories]);
 
   const appliesToConditions = (appliesTo: string) => {
     if (appliesTo === "all") return [];
+    if (appliesTo.startsWith("catid:")) {
+      return [{ conditionType: "design_category", conditionValue: appliesTo.slice(6) }];
+    }
+    if (appliesTo.startsWith("subid:")) {
+      const [, catId, subId] = appliesTo.split(":");
+      return [
+        { conditionType: "design_category", conditionValue: catId },
+        { conditionType: "design_subcategory", conditionValue: subId },
+      ];
+    }
     if (appliesTo.startsWith("cat-")) return [{ conditionType: "design_category", conditionValue: appliesTo.slice(4) }];
     const [, cat, sub] = appliesTo.split("-"); // sub-MW-NOHANG -> cat=MW sub=NOHANG
     return [
@@ -336,10 +356,14 @@ export default function AdminStudioPricing() {
     const parts = sig.split("|");
     const cat = parts.find((p) => p.startsWith("design_category:"))?.split(":")[1];
     const sub = parts.find((p) => p.startsWith("design_subcategory:"))?.split(":")[1];
-    const catLabel = cat === "MW" ? "Memory Wire" : cat === "EL" ? "Elastic Thread" : cat;
-    const subLabel = sub ? ({ NOHANG: "No Hanging", SINGLE: "Single Hanging", DOUBLE: "Double Hanging" } as any)[sub] ?? sub : null;
+    const catLabel =
+      (cat && categoryById.get(cat)?.name) ||
+      (cat === "MW" ? "Memory Wire" : cat === "EL" ? "Elastic Thread" : cat);
+    const subLabel =
+      (sub && categoryById.get(sub)?.name) ||
+      (sub ? ({ NOHANG: "No Hanging", SINGLE: "Single Hanging", DOUBLE: "Double Hanging" } as any)[sub] ?? sub : null);
     if (cat && sub) return `${catLabel} · ${subLabel}`;
-    if (cat) return `${catLabel} bracelets`;
+    if (cat) return catLabel ?? "Category rule";
     if (sub) return `Subcategory: ${subLabel ?? sub}`;
     return parts.join(", ");
   };
@@ -352,6 +376,8 @@ export default function AdminStudioPricing() {
     if (!sig) return "all";
     const cat = sig.split("|").find((p) => p.startsWith("design_category:"))?.split(":")[1];
     const sub = sig.split("|").find((p) => p.startsWith("design_subcategory:"))?.split(":")[1];
+    if (cat && sub && categoryById.has(sub)) return `subid:${cat}:${sub}`;
+    if (cat && categoryById.has(cat)) return `catid:${cat}`;
     if (cat && sub) return `sub-${cat}-${sub}`;
     if (cat) return `cat-${cat}`;
     return "all";

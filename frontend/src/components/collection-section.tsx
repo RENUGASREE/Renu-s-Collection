@@ -2,8 +2,7 @@ import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Gem, Heart, Star, Leaf, Moon, Sparkles, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import axios from "axios";
-import { API_BASE_URL, getAssetUrl } from "@/lib/queryClient";
+import { apiRequest, getAssetUrl } from "@/lib/queryClient";
 import { useNavigate } from "react-router-dom";
 import ProductImage from "./ProductImage";
 
@@ -57,12 +56,11 @@ export default function CollectionSection() {
       setError(null);
 
       // Fetch signature pieces only
-      const response = await axios.get<any>(`${API_BASE_URL}/api/v1/products`, {
-        params: { isSignaturePiece: "true", isActive: "true", limit: 50 },
-      });
+      const response = await apiRequest("GET", "/api/v1/products?isSignaturePiece=true&isActive=true&limit=50");
+      const json = await response.json();
 
       // Map the data - only include verified signature pieces
-      const rawItems = response.data?.data?.items || response.data?.data || [];
+      const rawItems = json?.data?.items || json?.data || [];
       const products =
         rawItems
           .map((item: any) => ({

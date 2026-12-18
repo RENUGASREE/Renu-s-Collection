@@ -417,6 +417,27 @@ router.delete("/categories/:id", validateParams(uuidParam), async (req: Request,
   }
 });
 
+// Batch resolved construction profiles for all or selected categories.
+router.get("/categories/profiles", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    let ids: string[] = [];
+    if (typeof req.query.ids === "string" && req.query.ids.trim()) {
+      ids = req.query.ids.split(",").map((s) => s.trim()).filter(Boolean);
+    } else {
+      const all = await categoryService.listCategories({});
+      ids = all.map((c) => c.id);
+    }
+    const profileMap = await categoryService.resolveConstructionProfiles(ids);
+    const profilesObj: Record<string, any> = {};
+    for (const [k, v] of profileMap.entries()) {
+      profilesObj[k] = v;
+    }
+    res.json({ success: true, data: profilesObj });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Resolved construction profile for a category node (walks ancestry — a
 // subcategory inherits its root's role/materials/config).
 router.get("/categories/:id/profile", validateParams(uuidParam), async (req: Request, res: Response, next: NextFunction) => {
@@ -628,9 +649,12 @@ router.delete("/design-limits/:id", validateParams(uuidParam), async (req: Reque
 
 router.get("/pricing/rules", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const rules = await pricingService.listPricingRules(
-      req.query.activeOnly === "true" ? true : req.query.activeOnly === "false" ? false : undefined
-    );
+    const activeOnly =
+      req.query.activeOnly === "true" ? true : req.query.activeOnly === "false" ? false : undefined;
+    const includeDetails = req.query.includeDetails === "true";
+    const rules = includeDetails
+      ? await pricingService.listPricingRulesWithDetails(activeOnly)
+      : await pricingService.listPricingRules(activeOnly);
     res.json({ success: true, data: rules });
   } catch (error) {
     next(error);

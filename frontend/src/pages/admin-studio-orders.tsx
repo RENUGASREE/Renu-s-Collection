@@ -20,7 +20,7 @@ import {
 import AdminNav from "@/components/AdminNav";
 import StudioAdminNav from "@/components/StudioAdminNav";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest, formatApiErrorMessage } from "@/lib/queryClient";
+import { apiRequest, formatApiErrorMessage, getAssetUrl } from "@/lib/queryClient";
 import { adminStudioApi, studioApi, type StudioDesignPayload } from "@/lib/studioApi";
 import { Loader2, ShoppingBag, PackageCheck, Eye } from "lucide-react";
 
@@ -41,7 +41,7 @@ export default function AdminStudioOrders() {
   const fetchOrders = async () => {
     try {
       setLoading(true);
-      const res = await apiRequest("GET", "/api/v1/orders");
+      const res = await apiRequest("GET", "/api/v1/orders/admin/all?limit=100");
       const json = await res.json();
       const all = Array.isArray(json.data) ? json.data : [];
       const studioOrders: StudioOrderItem[] = [];
@@ -86,16 +86,39 @@ export default function AdminStudioOrders() {
   const [variantNames, setVariantNames] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!selected) return;
+    let cancelled = false;
     const needed = new Set<string>();
     for (const { payload } of selected.studioItems) {
       for (const comp of payload.components ?? []) {
         for (const vid of comp.eligibleVariantIds ?? []) needed.add(vid);
       }
     }
-    // Best-effort: variant names aren't enumerable via a list endpoint; rely on
-    // snapshot/order data where available. Keep map empty if not resolvable.
-    setVariantNames({});
-    void needed;
+    if (needed.size === 0) {
+      setVariantNames({});
+      return;
+    }
+    adminStudioApi
+      .listMaterials({ includeVariants: true })
+      .then((mats) => {
+        if (cancelled) return;
+        const map: Record<string, string> = {};
+        for (const m of mats ?? []) {
+          for (const v of m.variants ?? []) {
+            if (needed.has(v.id)) {
+              map[v.id] = v.variantName
+                ? `${v.variantName}${v.variantSku ? ` (${v.variantSku})` : ""}`
+                : v.variantSku || v.id.slice(0, 8);
+            }
+          }
+        }
+        setVariantNames(map);
+      })
+      .catch(() => {
+        if (!cancelled) setVariantNames({});
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [selected]);
 
   const fulfill = async () => {
@@ -222,7 +245,7 @@ export default function AdminStudioOrders() {
                         <p className="text-xs text-[#756861]">Qty {quantity} · ₹{Number(payload.unitPrice).toLocaleString("en-IN")} each</p>
                       </div>
                       {payload.previewImageUrl && (
-                        <img src={payload.previewImageUrl} alt="" className="w-14 h-14 rounded-lg object-cover border border-[#E6D8D0]" />
+                        <img src={getAssetUrl(payload.previewImageUrl)} alt="" className="w-14 h-14 rounded-lg object-cover border border-[#E6D8D0]" />
                       )}
                     </div>
 

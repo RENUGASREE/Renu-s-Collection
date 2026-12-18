@@ -20,12 +20,14 @@ import { SEO } from "@/components/SEO";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
 import { getEstimatedDeliveryWindow } from "@/lib/deliveryEstimate";
+import StudioDesignSummary from "@/components/StudioDesignSummary";
 
 interface OrderItem {
   name: string;
   quantity: number;
   unitPrice: number;
   subtotal: number;
+  studioDesign?: any;
   customization?: {
     selections?: Record<string, string | string[]>;
     breakdown?: { field: string; option: string; modifier?: number }[];
@@ -192,8 +194,10 @@ export default function OrderSuccess() {
                           <p className="text-xs text-[#756861] dark:text-muted-foreground mt-0.5">
                             Qty: {item.quantity} × ₹{item.unitPrice.toLocaleString('en-IN')}
                           </p>
-                          {/* Customization Details */}
-                          {item.customization?.breakdown && item.customization.breakdown.length > 0 ? (
+                          {/* Studio Design or Customization Details */}
+                          {item.studioDesign ? (
+                            <StudioDesignSummary studioDesign={item.studioDesign} />
+                          ) : item.customization?.breakdown && item.customization.breakdown.length > 0 ? (
                             <div className="mt-1 flex flex-wrap gap-1">
                               {item.customization.breakdown.map((b, bIdx) => (
                                 <span 

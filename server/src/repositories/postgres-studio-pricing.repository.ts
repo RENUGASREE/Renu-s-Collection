@@ -338,6 +338,32 @@ export class PostgresStudioPricingRepository {
     return result.rows.map(mapRowToPricingRuleCondition);
   }
 
+  /** Batch fetch conditions for multiple pricing rule IDs in a single query. */
+  public async findConditionsByRuleIds(
+    pricingRuleIds: string[],
+    client?: IDbClient
+  ): Promise<Map<string, IStudioV2PricingRuleConditionRecord[]>> {
+    const map = new Map<string, IStudioV2PricingRuleConditionRecord[]>();
+    const validIds = pricingRuleIds.filter((id) => isValidEntityId(id));
+    if (validIds.length === 0) return map;
+
+    const executor = this.getExecutor(client);
+    const result = await executor.query<IStudioV2PricingRuleConditionDbRow>(
+      `SELECT id, pricing_rule_id, material_id, condition_type, ${PRICING_CONDITION_EXTRA_COLUMNS}, created_at, updated_at
+       FROM studio_pricing_rule_conditions
+       WHERE pricing_rule_id = ANY($1)
+       ORDER BY created_at ASC;`,
+      [validIds]
+    );
+    for (const row of result.rows) {
+      const rec = mapRowToPricingRuleCondition(row);
+      const list = map.get(rec.pricingRuleId) ?? [];
+      list.push(rec);
+      map.set(rec.pricingRuleId, list);
+    }
+    return map;
+  }
+
   public async createPricingRuleCondition(
     data: Omit<IStudioV2PricingRuleConditionRecord, "id" | "_id" | "createdAt" | "updatedAt">,
     client?: IDbClient
@@ -541,6 +567,32 @@ export class PostgresStudioPricingRepository {
     );
 
     return result.rows.map(mapRowToPricingRuleCharge);
+  }
+
+  /** Batch fetch charge links for multiple pricing rule IDs in a single query. */
+  public async findChargesByRuleIds(
+    pricingRuleIds: string[],
+    client?: IDbClient
+  ): Promise<Map<string, IStudioV2PricingRuleChargeRecord[]>> {
+    const map = new Map<string, IStudioV2PricingRuleChargeRecord[]>();
+    const validIds = pricingRuleIds.filter((id) => isValidEntityId(id));
+    if (validIds.length === 0) return map;
+
+    const executor = this.getExecutor(client);
+    const result = await executor.query<IStudioV2PricingRuleChargeDbRow>(
+      `SELECT id, pricing_rule_id, charge_id, created_at, updated_at
+       FROM studio_pricing_rule_charges
+       WHERE pricing_rule_id = ANY($1)
+       ORDER BY created_at ASC;`,
+      [validIds]
+    );
+    for (const row of result.rows) {
+      const rec = mapRowToPricingRuleCharge(row);
+      const list = map.get(rec.pricingRuleId) ?? [];
+      list.push(rec);
+      map.set(rec.pricingRuleId, list);
+    }
+    return map;
   }
 
   public async createPricingRuleCharge(
