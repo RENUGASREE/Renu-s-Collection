@@ -18,7 +18,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import Footer from "@/components/footer";
-import { apiRequest, getAssetUrl } from "@/lib/queryClient";
+import { apiRequest, getAssetUrl, formatApiErrorMessage } from "@/lib/queryClient";
 import ProductImage from "@/components/ProductImage";
 import {
   AlertDialog,
@@ -84,56 +84,54 @@ export default function Cart() {
   const navigate = useNavigate();
   const { toast } = useToast();
 
+  const normalizeCartItems = (items: any[]): CartItem[] =>
+    items.map((item: any) => {
+      const qty = Math.max(1, Number(item.quantity ?? 1));
+      const basePrice = Number(item.unitPrice ?? item.price ?? 0);
+      const priceModifier = Number(item.customization?.priceModifier ?? 0);
+      // Server semantics: priceModifier is the PER-UNIT average modifier
+      // (totalModifier / quantity); totalPriceModifier is the exact grand
+      // total. Fall back to priceModifier × qty for older cart items.
+      const totalModifier = item.customization?.totalPriceModifier != null
+        ? Number(item.customization.totalPriceModifier)
+        : priceModifier * qty;
+      const lineTotal = basePrice * qty + totalModifier;
+      const unitPrices = (Array.isArray(item.customization?.unitConfigurations)
+        ? item.customization.unitConfigurations.slice(0, qty)
+        : []
+      ).map((u: any) => basePrice + Number(u.priceModifier || 0));
+      const useUnitPrices = unitPrices.length === qty && qty > 0;
+      const piecePrices = useUnitPrices ? unitPrices : [basePrice + priceModifier];
+      const minPiece = Math.min(...piecePrices);
+      const maxPiece = Math.max(...piecePrices);
+      const unitPriceLabel =
+        minPiece === maxPiece
+          ? `₹${minPiece.toLocaleString('en-IN')} each`
+          : `₹${minPiece.toLocaleString('en-IN')} – ₹${maxPiece.toLocaleString('en-IN')} each`;
+      return {
+        id: String(item._id ?? item.productId ?? ''),
+        name: item.name ?? '',
+        basePrice,
+        priceModifier,
+        unitPriceLabel,
+        totalModifier,
+        price: basePrice + priceModifier,
+        lineTotal,
+        quantity: qty,
+        image: item.imageUrl || item.image_url || item.image || '',
+        itemType: item.itemType || (item.studioDesign ? "custom_design" : "product"),
+        studioDesign: item.studioDesign,
+        customization: item.customization,
+      };
+    });
+
   const fetchCartItems = async (silent = false) => {
     try {
       if (!silent) setLoading(true);
       setError(null);
       const response = await apiRequest('GET', '/api/v1/cart');
       const data = await response.json();
-      // Backend returns { success: true, data: items } where data is the items array
-      const items = data.data || [];
-      const normalized: CartItem[] = items.map((item: any) => {
-        const qty = Math.max(1, Number(item.quantity ?? 1));
-        const basePrice = Number(item.unitPrice ?? item.price ?? 0);
-        const priceModifier = Number(item.customization?.priceModifier ?? 0);
-        // Server semantics: priceModifier is the PER-UNIT average modifier
-        // (totalModifier / quantity); totalPriceModifier is the exact grand
-        // total. Fall back to priceModifier × qty for older cart items.
-        const totalModifier = item.customization?.totalPriceModifier != null
-          ? Number(item.customization.totalPriceModifier)
-          : priceModifier * qty;
-        const lineTotal = basePrice * qty + totalModifier;
-        // Real per-piece prices from each unit's own modifier (units can
-        // differ), falling back to the per-unit average modifier.
-        const unitPrices = (Array.isArray(item.customization?.unitConfigurations)
-          ? item.customization.unitConfigurations.slice(0, qty)
-          : []
-        ).map((u: any) => basePrice + Number(u.priceModifier || 0));
-        const useUnitPrices = unitPrices.length === qty && qty > 0;
-        const piecePrices = useUnitPrices ? unitPrices : [basePrice + priceModifier];
-        const minPiece = Math.min(...piecePrices);
-        const maxPiece = Math.max(...piecePrices);
-        const unitPriceLabel =
-          minPiece === maxPiece
-            ? `₹${minPiece.toLocaleString('en-IN')} each`
-            : `₹${minPiece.toLocaleString('en-IN')} – ₹${maxPiece.toLocaleString('en-IN')} each`;
-        return {
-          id: String(item._id ?? item.productId ?? ''),
-          name: item.name ?? '',
-          basePrice,
-          priceModifier,
-          unitPriceLabel,
-          totalModifier,
-          price: basePrice + priceModifier,
-          lineTotal,
-          quantity: qty,
-          image: item.imageUrl || item.image_url || item.image || '',
-          itemType: item.itemType || (item.studioDesign ? "custom_design" : "product"),
-          studioDesign: item.studioDesign,
-          customization: item.customization,
-        };
-      });
-      setCartItems(normalized);
+      setCartItems(normalizeCartItems(data.data || []));
     } catch (err) {
       if (!silent) setError("Failed to fetch cart items.");
       console.error("Error fetching cart items:", err);
@@ -153,32 +151,55 @@ export default function Cart() {
 
   const updateQuantity = async (id: string, newQuantity: number) => {
     if (newQuantity < 1) return;
+    const prevSnapshot = cartItems;
+    // Optimistically update quantity & line total for instant feedback.
+    setCartItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const nextTotalModifier =
+          item.quantity > 0 ? (item.totalModifier / item.quantity) * newQuantity : item.priceModifier * newQuantity;
+        return {
+          ...item,
+          quantity: newQuantity,
+          totalModifier: nextTotalModifier,
+          lineTotal: item.basePrice * newQuantity + nextTotalModifier,
+        };
+      })
+    );
     try {
       const response = await apiRequest('PATCH', `/api/v1/cart/${id}`, { quantity: newQuantity });
-      if (response.ok) {
-        // Silent refetch — the server may recompute prices/stock, so don't
-        // just patch the quantity locally.
-        await fetchCartItems(true);
+      const data = await response.json();
+      if (Array.isArray(data?.data)) {
+        setCartItems(normalizeCartItems(data.data));
       } else {
-        toast({ title: "Could Not Update", description: "Failed to update quantity. Please try again.", variant: "destructive" });
+        await fetchCartItems(true);
       }
-    } catch (error) {
-      console.error('Error updating quantity:', error);
-      toast({ title: "Could Not Update", description: "Failed to update quantity. Please try again.", variant: "destructive" });
+    } catch (error: any) {
+      setCartItems(prevSnapshot);
+      toast({
+        title: "Could Not Update",
+        description: formatApiErrorMessage(error) || "Failed to update quantity. Please try again.",
+        variant: "destructive",
+      });
     }
   };
 
   const removeItem = async (id: string) => {
+    const prevSnapshot = cartItems;
+    setCartItems((prev) => prev.filter((item) => item.id !== id));
     try {
       const response = await apiRequest('DELETE', `/api/v1/cart/${id}`);
-      if (response.ok) {
-        setCartItems((prevItems) => prevItems.filter((item) => item.id !== id));
-      } else {
-        toast({ title: "Could Not Remove", description: "Failed to remove item. Please try again.", variant: "destructive" });
+      const data = await response.json().catch(() => null);
+      if (Array.isArray(data?.data)) {
+        setCartItems(normalizeCartItems(data.data));
       }
-    } catch (error) {
-      console.error('Error removing item:', error);
-      toast({ title: "Could Not Remove", description: "Failed to remove item. Please try again.", variant: "destructive" });
+    } catch (error: any) {
+      setCartItems(prevSnapshot);
+      toast({
+        title: "Could Not Remove",
+        description: formatApiErrorMessage(error) || "Failed to remove item. Please try again.",
+        variant: "destructive",
+      });
     }
   };
 
@@ -207,14 +228,18 @@ export default function Cart() {
           unitConfigurations: reindexedUnits,
         },
       });
-      if (response.ok) {
-        await fetchCartItems(true);
+      const data = await response.json();
+      if (Array.isArray(data?.data)) {
+        setCartItems(normalizeCartItems(data.data));
       } else {
-        toast({ title: "Could Not Update", description: "Failed to update bracelet. Please try again.", variant: "destructive" });
+        await fetchCartItems(true);
       }
-    } catch (error) {
-      console.error('Error removing bracelet unit:', error);
-      toast({ title: "Could Not Update", description: "Failed to update bracelet. Please try again.", variant: "destructive" });
+    } catch (error: any) {
+      toast({
+        title: "Could Not Update",
+        description: formatApiErrorMessage(error) || "Failed to update bracelet. Please try again.",
+        variant: "destructive",
+      });
     }
   };
 

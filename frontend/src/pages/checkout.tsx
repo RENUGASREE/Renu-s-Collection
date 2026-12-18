@@ -139,18 +139,20 @@ export default function Checkout() {
   };
 
   const handleRemoveItem = async (itemId: string) => {
+    const prevSnapshot = cartItems;
+    setCartItems((prev) => prev.filter((i) => String(i._id) !== String(itemId)));
     try {
       const response = await apiRequest('DELETE', `/api/v1/cart/${itemId}`);
-      if (response.ok) {
-        toast({
-          title: 'Item Removed',
-          description: 'Item has been removed from your cart',
-        });
-        await fetchCartItems();
-      } else {
-        throw new Error('Failed to remove item');
+      const data = await response.json().catch(() => null);
+      if (Array.isArray(data?.data)) {
+        setCartItems(data.data);
       }
+      toast({
+        title: 'Item Removed',
+        description: 'Item has been removed from your cart',
+      });
     } catch (error) {
+      setCartItems(prevSnapshot);
       console.error('Error removing cart item:', error);
       toast({
         title: 'Error',

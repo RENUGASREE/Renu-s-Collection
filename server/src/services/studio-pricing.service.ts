@@ -101,6 +101,37 @@ export function setStudioPricingDatabasePool(pool: IDbPool): void {
   activeMaterialsRepo = new PostgresStudioMaterialsRepository(pool);
   activePricingRepo = new PostgresStudioPricingRepository(pool);
   activeConfigRepo = new PostgresStudioConfigRepository(pool);
+  invalidateStudioPricingCache();
+}
+
+// ---------------------------------------------------------------------------
+// Short-lived non-transactional cache (bypassed whenever `client` is passed)
+// ---------------------------------------------------------------------------
+
+const QUOTE_CACHE_TTL_MS = 30_000;
+const quoteMetadataCache = new Map<string, { at: number; promise: Promise<any> }>();
+
+export function invalidateStudioPricingCache(): void {
+  quoteMetadataCache.clear();
+}
+
+function cachedRead<T>(
+  key: string,
+  client: IDbClient | undefined,
+  loader: () => Promise<T>
+): Promise<T> {
+  // Never serve cached data inside a DB transaction (e.g. SERIALIZABLE checkout).
+  if (client) return loader();
+  const hit = quoteMetadataCache.get(key);
+  if (hit && Date.now() - hit.at < QUOTE_CACHE_TTL_MS) {
+    return hit.promise as Promise<T>;
+  }
+  const promise = loader().catch((err) => {
+    quoteMetadataCache.delete(key);
+    throw err;
+  });
+  quoteMetadataCache.set(key, { at: Date.now(), promise });
+  return promise;
 }
 
 // ---------------------------------------------------------------------------
@@ -150,7 +181,7 @@ interface IRuleContext {
   quantity: number;
 }
 
-async function loadApplicableRules(ctx: IRuleContext, client?: IDbClient) {
+async function loadRulesCatalog(client?: IDbClient) {
   const pricingRepo = getPricingRepo();
   const configRepo = getConfigRepo();
 
@@ -165,43 +196,64 @@ async function loadApplicableRules(ctx: IRuleContext, client?: IDbClient) {
   ]);
 
   const sorted = [...rules].sort((a, b) => a.priority - b.priority);
-  const scopeById = new Map(scopeTypes.map((s) => [s.id, s.scopeType]));
-  const behaviorById = new Map(behaviors.map((b) => [b.id, b.behaviorCode]));
-  const chargeBehaviorById = new Map(chargeBehaviors.map((b) => [b.id, b.behaviorCode]));
-  const chargeById = new Map(allCharges.map((c) => [c.id, c]));
+  const ruleIds = sorted.map((r) => r.id);
+  let allConditionsByRule: Map<string, IStudioV2PricingRuleConditionRecord[]>;
+  let allRuleChargesByRule: Map<string, IStudioV2PricingRuleChargeRecord[]>;
+
+  if (
+    ruleIds.length > 0 &&
+    typeof pricingRepo.findConditionsByRuleIds === "function" &&
+    typeof pricingRepo.findChargesByRuleIds === "function"
+  ) {
+    [allConditionsByRule, allRuleChargesByRule] = await Promise.all([
+      pricingRepo.findConditionsByRuleIds(ruleIds, client),
+      pricingRepo.findChargesByRuleIds(ruleIds, client),
+    ]);
+  } else {
+    allConditionsByRule = new Map();
+    allRuleChargesByRule = new Map();
+    await Promise.all(
+      sorted.map(async (rule) => {
+        const [conds, links] = await Promise.all([
+          pricingRepo.findConditionsByRuleId(rule.id, client),
+          pricingRepo.findChargesByRuleId(rule.id, client),
+        ]);
+        allConditionsByRule.set(rule.id, conds);
+        allRuleChargesByRule.set(rule.id, links);
+      })
+    );
+  }
+
+  return {
+    sorted,
+    scopeById: new Map(scopeTypes.map((s) => [s.id, s.scopeType])),
+    behaviorById: new Map(behaviors.map((b) => [b.id, b.behaviorCode])),
+    chargeBehaviorById: new Map(chargeBehaviors.map((b) => [b.id, b.behaviorCode])),
+    chargeById: new Map(allCharges.map((c) => [c.id, c])),
+    allChargesCount: allCharges.length,
+    allConditionsByRule,
+    allRuleChargesByRule,
+  };
+}
+
+async function loadApplicableRules(ctx: IRuleContext, client?: IDbClient) {
+  const pricingRepo = getPricingRepo();
+  const catalog = await cachedRead("rules_catalog", client, () => loadRulesCatalog(client));
+  const {
+    sorted,
+    scopeById,
+    behaviorById,
+    chargeBehaviorById,
+    chargeById,
+    allChargesCount,
+    allConditionsByRule,
+    allRuleChargesByRule,
+  } = catalog;
 
   const candidateRules = sorted.filter((rule) => {
     const scopeType = scopeById.get(rule.scopeTypeId) ?? "global";
     return scopeMatches(scopeType, rule, ctx);
   });
-
-  const candidateIds = candidateRules.map((r) => r.id);
-  let conditionsByRule: Map<string, IStudioV2PricingRuleConditionRecord[]>;
-  let ruleChargesByRule: Map<string, IStudioV2PricingRuleChargeRecord[]>;
-
-  if (
-    candidateIds.length > 0 &&
-    typeof pricingRepo.findConditionsByRuleIds === "function" &&
-    typeof pricingRepo.findChargesByRuleIds === "function"
-  ) {
-    [conditionsByRule, ruleChargesByRule] = await Promise.all([
-      pricingRepo.findConditionsByRuleIds(candidateIds, client),
-      pricingRepo.findChargesByRuleIds(candidateIds, client),
-    ]);
-  } else {
-    conditionsByRule = new Map();
-    ruleChargesByRule = new Map();
-    await Promise.all(
-      candidateRules.map(async (rule) => {
-        const [conds, links] = await Promise.all([
-          pricingRepo.findConditionsByRuleId(rule.id, client),
-          pricingRepo.findChargesByRuleId(rule.id, client),
-        ]);
-        conditionsByRule.set(rule.id, conds);
-        ruleChargesByRule.set(rule.id, links);
-      })
-    );
-  }
 
   const applicable: Array<{
     rule: IStudioV2PricingRuleRecord;
@@ -214,16 +266,16 @@ async function loadApplicableRules(ctx: IRuleContext, client?: IDbClient) {
 
   for (const rule of candidateRules) {
     const scopeType = scopeById.get(rule.scopeTypeId) ?? "global";
-    const conditions = conditionsByRule.get(rule.id) ?? [];
+    const conditions = allConditionsByRule.get(rule.id) ?? [];
     if (!conditions.every((c) => conditionMatches(c.conditionType, c.conditionValue, c.materialId, ctx))) {
       continue;
     }
 
-    const ruleCharges = ruleChargesByRule.get(rule.id) ?? [];
+    const ruleCharges = allRuleChargesByRule.get(rule.id) ?? [];
     const charges: Array<{ charge: IStudioV2PricingChargeRecord; behaviorCode: string }> = [];
     for (const rc of ruleCharges) {
       let charge: IStudioV2PricingChargeRecord | null | undefined = chargeById.get(rc.chargeId);
-      if (charge === undefined && allCharges.length === 0) {
+      if (charge === undefined && allChargesCount === 0) {
         charge = await pricingRepo.findPricingChargeById(rc.chargeId, client);
       }
       if (!charge || !charge.isActive) continue;
@@ -406,17 +458,19 @@ export async function calculateDesignPrice(
     throw new AppError("Invalid base design id", 400);
   }
 
-  const baseDesign = await getBaseDesignsRepo().findBaseDesignById(input.baseDesignId, client);
+  const [baseDesign, recipeComponents] = await Promise.all([
+    cachedRead(`bd:${input.baseDesignId}`, client, () =>
+      getBaseDesignsRepo().findBaseDesignById(input.baseDesignId, client)
+    ),
+    cachedRead(`bd_comp:${input.baseDesignId}`, client, () =>
+      getBaseDesignsRepo().findComponentsByBaseDesignId(input.baseDesignId, undefined, client)
+    ),
+  ]);
   if (!baseDesign || !baseDesign.isActive) {
     throw new AppError("Base design not found or inactive", 404);
   }
 
   // ---- 1. Resolve fixed recipe components -------------------------------
-  const recipeComponents = await getBaseDesignsRepo().findComponentsByBaseDesignId(
-    baseDesign.id,
-    undefined,
-    client
-  );
   if (recipeComponents.length === 0) {
     throw new AppError("Base design has no construction recipe", 400);
   }
@@ -709,28 +763,33 @@ export async function calculateDesignPrice(
 // Component resolvers
 // ---------------------------------------------------------------------------
 
+function createQuoteAccessors(client: IDbClient | undefined, cache?: QuoteResolveCache) {
+  const wrap = <T>(map: Map<string, Promise<T>> | undefined, prefix: string, id: string, loader: () => Promise<T>) =>
+    map
+      ? cachedLookup(map, id, () => cachedRead(`${prefix}:${id}`, client, loader))
+      : cachedRead(`${prefix}:${id}`, client, loader);
+
+  return {
+    getMaterial: (id: string) =>
+      wrap(cache?.materials, "mat", id, () => getMaterialsRepo().findMaterialById(id, client)),
+    getProfile: (id: string) =>
+      wrap(cache?.profiles, "prof", id, () => categoryService.resolveConstructionProfile(id, client)),
+    getRole: (id: string) =>
+      wrap(cache?.roles, "role", id, () => getConfigRepo().findComponentRoleById(id, client)),
+    getVariant: (id: string) =>
+      wrap(cache?.variants, "var", id, () => getMaterialsRepo().findVariantById(id, client)),
+    getVariantsByMaterial: (id: string) =>
+      wrap(cache?.variantsByMaterial, "vbm", id, () => getMaterialsRepo().findVariantsByMaterialId(id, true, client)),
+  };
+}
+
 async function resolveRecipeComponent(
   comp: IStudioV2BaseDesignComponentRecord,
   client?: IDbClient,
   cache?: QuoteResolveCache
 ): Promise<{ selection: IStudioV2ComponentSelection }> {
   const categoryId = comp.categoryId ?? comp.constructionMethodId ?? "";
-  const getVariant = (id: string) =>
-    cache
-      ? cachedLookup(cache.variants, id, () => getMaterialsRepo().findVariantById(id, client))
-      : getMaterialsRepo().findVariantById(id, client);
-  const getProfile = (id: string) =>
-    cache
-      ? cachedLookup(cache.profiles, id, () => categoryService.resolveConstructionProfile(id, client))
-      : categoryService.resolveConstructionProfile(id, client);
-  const getRole = (id: string) =>
-    cache
-      ? cachedLookup(cache.roles, id, () => getConfigRepo().findComponentRoleById(id, client))
-      : getConfigRepo().findComponentRoleById(id, client);
-  const getMaterial = (id: string) =>
-    cache
-      ? cachedLookup(cache.materials, id, () => getMaterialsRepo().findMaterialById(id, client))
-      : getMaterialsRepo().findMaterialById(id, client);
+  const { getVariant, getProfile, getRole, getMaterial } = createQuoteAccessors(client, cache);
 
   const [variant, profile] = await Promise.all([
     getVariant(comp.variantId),
@@ -793,26 +852,7 @@ async function resolveCustomerChoice(
     );
   }
 
-  const getMaterial = (id: string) =>
-    cache
-      ? cachedLookup(cache.materials, id, () => getMaterialsRepo().findMaterialById(id, client))
-      : getMaterialsRepo().findMaterialById(id, client);
-  const getProfile = (id: string) =>
-    cache
-      ? cachedLookup(cache.profiles, id, () => categoryService.resolveConstructionProfile(id, client))
-      : categoryService.resolveConstructionProfile(id, client);
-  const getRole = (id: string) =>
-    cache
-      ? cachedLookup(cache.roles, id, () => getConfigRepo().findComponentRoleById(id, client))
-      : getConfigRepo().findComponentRoleById(id, client);
-  const getVariant = (id: string) =>
-    cache
-      ? cachedLookup(cache.variants, id, () => getMaterialsRepo().findVariantById(id, client))
-      : getMaterialsRepo().findVariantById(id, client);
-  const getVariantsByMaterial = (id: string) =>
-    cache
-      ? cachedLookup(cache.variantsByMaterial, id, () => getMaterialsRepo().findVariantsByMaterialId(id, true, client))
-      : getMaterialsRepo().findVariantsByMaterialId(id, true, client);
+  const { getMaterial, getProfile, getRole, getVariant, getVariantsByMaterial } = createQuoteAccessors(client, cache);
 
   const [material, profile] = await Promise.all([
     getMaterial(choice.materialId),

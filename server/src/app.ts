@@ -90,7 +90,7 @@ export function createApp() {
 
   // Public catalog GETs change rarely — allow a short shared cache so repeat
   // page loads don't hit the DB every time. Everything else stays no-store.
-  const PUBLIC_CACHEABLE_GET = /^\/api\/v1\/(categories|products|studio\/(materials|base-designs|config)|customization\/products\/[^/]+\/customization)(\/|$)/;
+  const PUBLIC_CACHEABLE_GET = /^\/api\/v1\/(categories|products|studio\/(materials|base-designs|categories|config)|customization\/products\/[^/]+\/customization)(\/|$)/;
   app.use((req, res, next) => {
     if (req.path.startsWith("/api/") && !req.path.includes("/products/images/")) {
       if (req.method === "GET" && PUBLIC_CACHEABLE_GET.test(req.path)) {

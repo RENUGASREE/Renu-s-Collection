@@ -23,10 +23,13 @@ async function get<T>(url: string): Promise<T> {
 // Any admin or catalog mutation clears getCache immediately so changes show
 // up without waiting for TTL expiry.
 const GET_CACHE_TTL_MS = 60_000;
+const QUOTE_CACHE_TTL_MS = 15_000;
 const getCache = new Map<string, { at: number; value: Promise<unknown> }>();
+const quoteCache = new Map<string, { at: number; value: Promise<StudioPriceQuote> }>();
 
 export function clearStudioCache() {
   getCache.clear();
+  quoteCache.clear();
 }
 
 function getCached<T>(url: string): Promise<T> {
@@ -388,7 +391,17 @@ export const studioApi = {
       unitId?: string;
       included?: boolean;
     }>;
-  }) => post<StudioPriceQuote>(`${CUSTOMER}/price-quote`, body),
+  }) => {
+    const key = JSON.stringify(body);
+    const hit = quoteCache.get(key);
+    if (hit && Date.now() - hit.at < QUOTE_CACHE_TTL_MS) {
+      return hit.value;
+    }
+    const value = post<StudioPriceQuote>(`${CUSTOMER}/price-quote`, body);
+    quoteCache.set(key, { at: Date.now(), value });
+    value.catch(() => quoteCache.delete(key));
+    return value;
+  },
 
   validateDesign: (payload: StudioDesignPayload) =>
     post<{ valid: boolean; serverUnitPrice: number; suppliedUnitPrice: number }>(

@@ -241,6 +241,19 @@ export async function getCartItems(
   return cart.items.filter((item) => !item.savedForLater);
 }
 
+async function loadActiveCartItems(
+  userId: string,
+  cartId: string,
+  client?: IDbClient
+): Promise<ICartItemRecord[]> {
+  const repo = getCartRepo() as any;
+  if (typeof repo.getItemsByCartId === "function") {
+    const items: ICartItemRecord[] = await repo.getItemsByCartId(cartId, client);
+    return items.filter((item) => !item.savedForLater);
+  }
+  return getCartItems(userId, client);
+}
+
 /**
  * Adds an item to the user's cart.
  * Validates product availability and stock, computes authoritative pricing,
@@ -547,8 +560,7 @@ export async function addCartItem(
       );
     }
 
-    const updatedItems = await getCartRepo().getItemsByCartId(cart.id, client);
-    return updatedItems.filter((item) => !item.savedForLater);
+    return loadActiveCartItems(userId, cart.id, client);
   };
 
   // If a client was directly provided, run within that client; otherwise run in transaction
@@ -698,8 +710,7 @@ export async function updateCartItemQuantity(
       await getCartRepo().updateItem(itemId, { quantity, customization: updatedCustomization }, client);
     }
 
-    const updatedItems = await getCartRepo().getItemsByCartId(cart.id, client);
-    return updatedItems.filter((item) => !item.savedForLater);
+    return loadActiveCartItems(userId, cart.id, client);
   };
 
   if (isTransactionClient(clientOrPool)) {
@@ -805,8 +816,7 @@ export async function addStudioDesignToCart(
     client
   );
 
-  const items = await getCartRepo().getItemsByCartId(cart.id, client);
-  return items.filter((item) => !item.savedForLater);
+  return loadActiveCartItems(userId, cart.id, client);
 }
 
 /**
@@ -937,8 +947,7 @@ export async function mergeGuestCart(
 
     // Delete guest cart
     await getCartRepo().deleteById(guestCart.id, client);
-    const updatedItems = await getCartRepo().getItemsByCartId(userCart.id, client);
-    return updatedItems.filter((item) => !item.savedForLater);
+    return loadActiveCartItems(userId, userCart.id, client);
   };
 
   if (isTransactionClient(clientOrPool)) {

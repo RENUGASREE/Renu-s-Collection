@@ -155,7 +155,9 @@ function mergeStockLines(lines: IStudioV2StockLine[]): Map<string, { variantId: 
       merged.set(key, { variantId: line.variantId, unitId: line.unitId, quantity: line.quantity });
     }
   }
-  return merged;
+  // Canonical ascending order by (variantId:unitId) guarantees every concurrent
+  // checkout locks inventory rows in the exact same sequence, preventing deadlocks.
+  return new Map([...merged.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 // ---------------------------------------------------------------------------
@@ -285,7 +287,13 @@ export async function reserveStockForDesign(
     // Aggregate per (variant, unit) for balance + movement writes, but keep
     // reservation_item_id linkage per item.
     const perItem = new Map<string, { item: IStudioV2ReservationItemRecord; quantity: number }>();
-    for (const item of items) {
+    const sortedItems = [...items].sort((a, b) => {
+      const ka = `${a.variantId}:${a.unitId}`;
+      const kb = `${b.variantId}:${b.unitId}`;
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+
+    for (const item of sortedItems) {
       const key = `${item.variantId}:${item.unitId}`;
       const existing = perItem.get(key);
       if (existing) {
@@ -295,7 +303,9 @@ export async function reserveStockForDesign(
       }
     }
 
-    for (const { item, quantity } of perItem.values()) {
+    for (const { item, quantity } of [...perItem.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([, v]) => v)) {
       const balances = await getInventoryRepo().applyDeltas(
         item.variantId,
         item.unitId,
@@ -345,9 +355,15 @@ async function releaseReservedQuantities(
   const operationId = crypto.randomUUID();
   let sequence = 0;
 
+  const sortedItems = [...items].sort((a, b) => {
+    const ka = `${a.variantId}:${a.unitId}`;
+    const kb = `${b.variantId}:${b.unitId}`;
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+
   // Aggregate quantities per (variant, unit, item) — items are already unique
   // per (reservation, variant, unit) so each item maps 1:1.
-  for (const item of items) {
+  for (const item of sortedItems) {
     if (item.itemStatus !== "reserved" && item.itemStatus !== "allocated") continue;
     const balances = await getInventoryRepo().applyDeltas(
       item.variantId,
@@ -587,7 +603,13 @@ export async function consumeReservationStock(
     // treat every allocated item as a line to consume.
     const assortmentSelections = options.assortmentSelections ?? {};
 
-    for (const item of items) {
+    const sortedItems = [...items].sort((a, b) => {
+      const ka = `${a.variantId}:${a.unitId}`;
+      const kb = `${b.variantId}:${b.unitId}`;
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+
+    for (const item of sortedItems) {
       if (item.itemStatus !== "allocated") continue;
 
       // If this item is an unchosen assortment alternative, release it.

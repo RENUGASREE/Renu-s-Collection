@@ -536,6 +536,7 @@ export default function StudioDesignCustomize() {
     const seq = ++quoteSeq.current;
     setQuoteLoading(true);
     setQuoteError(null);
+    const delayMs = quote && quote.baseDesignId === designId ? 180 : 0;
     const t = setTimeout(() => {
       studioApi
         .priceQuote({ baseDesignId: designId, quantity: 1, choices })
@@ -551,7 +552,7 @@ export default function StudioDesignCustomize() {
         .finally(() => {
           if (quoteSeq.current === seq) setQuoteLoading(false);
         });
-    }, 400);
+    }, delayMs);
     return () => clearTimeout(t);
   }, [designId, options, choices]);
 

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { apiRequest, getAssetUrl } from "@/lib/queryClient";
+import { apiRequest, getAssetUrl, formatApiErrorMessage } from "@/lib/queryClient";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -268,18 +268,11 @@ export default function Products() {
           title: "Added to Bag",
           description: `"${productName}" has been added to your shopping bag.`,
         });
-      } else {
-        toast({
-          title: "Could Not Add Item",
-          description: "Failed to add to cart. Please try again.",
-          variant: "destructive",
-        });
       }
-    } catch (error) {
-      console.error("Failed to add to cart:", error);
+    } catch (error: any) {
       toast({
         title: "Could Not Add Item",
-        description: "Failed to add to cart. Please try again.",
+        description: formatApiErrorMessage(error) || "Failed to add to cart. Please try again.",
         variant: "destructive",
       });
     } finally {
@@ -296,35 +289,33 @@ export default function Products() {
       navigate("/login");
       return;
     }
+    const wasInWishlist = wishlistIds.has(productId);
+    // Optimistically update the heart state immediately.
+    setWishlistIds((prev) => {
+      const next = new Set(prev);
+      if (wasInWishlist) next.delete(productId);
+      else next.add(productId);
+      return next;
+    });
     try {
-      if (wishlistIds.has(productId)) {
-        const response = await apiRequest("POST", "/api/v1/users/wishlist/remove", { productId });
-        if (response.ok) {
-          setWishlistIds((prev) => {
-            const newSet = new Set(prev);
-            newSet.delete(productId);
-            return newSet;
-          });
-          toast({
-            title: "Removed from Wishlist",
-            description: "Piece removed from your saved collection.",
-          });
-        }
-      } else {
-        const response = await apiRequest("POST", "/api/v1/users/wishlist", { productId });
-        if (response.ok) {
-          setWishlistIds((prev) => new Set(prev).add(productId));
-          toast({
-            title: "Saved to Wishlist",
-            description: "Piece saved to your personal collection.",
-          });
-        }
-      }
-    } catch (error) {
-      console.error("Failed to toggle wishlist:", error);
+      const endpoint = wasInWishlist ? "/api/v1/users/wishlist/remove" : "/api/v1/users/wishlist";
+      await apiRequest("POST", endpoint, { productId });
+      toast({
+        title: wasInWishlist ? "Removed from Wishlist" : "Saved to Wishlist",
+        description: wasInWishlist
+          ? "Piece removed from your saved collection."
+          : "Piece saved to your personal collection.",
+      });
+    } catch (error: any) {
+      setWishlistIds((prev) => {
+        const next = new Set(prev);
+        if (wasInWishlist) next.add(productId);
+        else next.delete(productId);
+        return next;
+      });
       toast({
         title: "Wishlist Error",
-        description: "Could not update your wishlist. Please try again.",
+        description: formatApiErrorMessage(error) || "Could not update your wishlist. Please try again.",
         variant: "destructive",
       });
     }

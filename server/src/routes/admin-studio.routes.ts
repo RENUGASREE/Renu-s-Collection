@@ -75,6 +75,16 @@ import { AppError } from "../middleware/errorHandler.js";
 const router = Router();
 
 router.use(requireAuth, requireAdmin);
+router.use((req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res.on("finish", () => {
+      if (res.statusCode < 400) {
+        pricingService.invalidateStudioPricingCache();
+      }
+    });
+  }
+  next();
+});
 
 const uuidParam = z.object({ id: z.string().uuid() });
 

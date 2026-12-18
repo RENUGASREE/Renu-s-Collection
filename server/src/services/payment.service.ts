@@ -585,6 +585,11 @@ export async function recordPaymentFailure(userId: string, orderId: string, reas
   const order = await orderRepo.findById(orderId);
   if (!order || order.userId !== userId) throw new AppError("Order not found", 404);
 
+  // Never clobber an already-paid order (e.g. slow modal failure callback racing webhook capture).
+  if (order.paymentStatus === "paid") {
+    return { success: true };
+  }
+
   const notes = reason
     ? `${order.notes ?? ""}\nPayment failed: ${reason}`.trim()
     : order.notes;
@@ -603,7 +608,62 @@ export async function recordPaymentFailure(userId: string, orderId: string, reas
     }
   }
 
+  // Release unpaid product-customization variant reservations as well.
+  try {
+    await productCustomizationInventory.releaseForOrder(order.id, {
+      fromStatuses: ["reserved"],
+      reason: reason || "payment_failed",
+    });
+  } catch (custErr: any) {
+    console.warn(`[recordPaymentFailure] failed to release customization reservations for ${order.id}:`, custErr?.message);
+  }
+
   return { success: true };
+}
+
+async function releaseAndRestockOnRefund(order: IOrderRecord) {
+  try {
+    await studioReservationService.releaseStudioReservationsForOrder(order);
+  } catch (studioErr: any) {
+    console.error(`[processRefund] Studio reservation release failed for order ${order.id}:`, studioErr?.message);
+  }
+  try {
+    await productCustomizationInventory.releaseForOrder(order.id, {
+      fromStatuses: ["reserved", "allocated"],
+      reason: "order_refunded",
+    });
+  } catch (custErr: any) {
+    console.error(`[processRefund] Customization reservation release failed for order ${order.id}:`, custErr?.message);
+  }
+  if (order.couponCode && order.couponProcessed) {
+    try {
+      await redeemOrRollbackCouponOnRefund(order.couponCode);
+    } catch (couponErr: any) {
+      console.error(`[processRefund] Failed to rollback coupon usage for ${order.couponCode}:`, couponErr?.message);
+    }
+  }
+  if (order.deductedItemIds && order.deductedItemIds.length > 0) {
+    for (const item of order.items || []) {
+      if (!item.productId || item.itemType === "custom_design") continue;
+      if (item.id && !order.deductedItemIds.map(String).includes(String(item.id))) continue;
+      try {
+        await adjustStock({
+          productId: item.productId.toString(),
+          quantityChange: item.quantity,
+          action: "release",
+          reason: "Order refunded - stock returned",
+          orderId: order.id,
+        });
+      } catch (restockErr: any) {
+        console.error(`[processRefund] Product restock error for ${item.productId}:`, restockErr?.message);
+      }
+    }
+  }
+}
+
+async function redeemOrRollbackCouponOnRefund(code: string) {
+  const { rollbackCouponUsage } = await import("./coupon.service.js");
+  await rollbackCouponUsage(code);
 }
 
 // ---------------------------------------------------------------------------
@@ -621,9 +681,12 @@ export async function processRefund(orderId: string, amount?: number, reason?: s
 
   const client = getClient();
   if (!client) {
+    await releaseAndRestockOnRefund(order);
     await orderRepo.updateById(order.id, {
       paymentStatus: "refunded",
       status: "refunded",
+      deductedItemIds: [],
+      couponProcessed: false,
     });
     await orderRepo.appendStatusHistory(order.id, {
       status: "refunded",
@@ -652,9 +715,12 @@ export async function processRefund(orderId: string, amount?: number, reason?: s
 
     const refundId = (refund as any).id || `refund_${Date.now()}`;
 
+    await releaseAndRestockOnRefund(order);
     await orderRepo.updateById(order.id, {
       paymentStatus: "refunded",
       status: "refunded",
+      deductedItemIds: [],
+      couponProcessed: false,
     });
     await orderRepo.appendStatusHistory(order.id, {
       status: "refunded",
