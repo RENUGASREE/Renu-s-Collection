@@ -371,11 +371,15 @@ export class PostgresStudioCategoryRepository {
    */
   public async findAncestryChain(id: string, client?: IDbClient): Promise<IStudioV2CategoryRecord[]> {
     const executor = this.getExecutor(client);
+    // Recursive term must qualify columns with `c.` — the chain CTE carries
+    // the same column names, so bare references are ambiguous and Postgres
+    // rejects the query (this was the 500 on customization-options/price-quote).
+    const qualified = CATEGORY_COLUMNS.split(", ").map((c) => `c.${c}`).join(", ");
     const result = await executor.query<IStudioV2CategoryDbRow>(
       `WITH RECURSIVE chain AS (
          SELECT ${CATEGORY_COLUMNS}, 0 AS depth FROM studio_categories WHERE id = $1
          UNION ALL
-         SELECT ${CATEGORY_COLUMNS}, chain.depth + 1
+         SELECT ${qualified}, chain.depth + 1
          FROM studio_categories c
          INNER JOIN chain ON c.id = chain.parent_id
          WHERE chain.depth < 10

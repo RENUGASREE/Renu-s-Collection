@@ -105,6 +105,9 @@ export async function createCategory(
     assertValidId(data.parentId);
     const parent = await getRepo().findById(data.parentId, client);
     if (!parent) throw new AppError("Parent category not found", 404);
+    if (parent.parentId) {
+      throw new AppError("Subcategories cannot have their own subcategories — pick a root category", 400);
+    }
   }
   try {
     return await getRepo().create({ ...data, status: normalizeStatus(data.status) }, client);
@@ -137,6 +140,9 @@ export async function updateCategory(
     assertValidId(data.parentId);
     const parent = await getRepo().findById(data.parentId, client);
     if (!parent) throw new AppError("Parent category not found", 404);
+    if (parent.parentId) {
+      throw new AppError("Subcategories cannot have their own subcategories — pick a root category", 400);
+    }
   }
   try {
     const updated = await getRepo().update(

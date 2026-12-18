@@ -279,8 +279,9 @@ export default function AdminStudioCategories() {
     }
   };
 
-  // Candidates for the parent picker: everything except the node being edited
-  // and its descendants (server also rejects cycles).
+  // Candidates for the parent picker: root categories only — the hierarchy is
+  // exactly two levels (category -> subcategory), so a subcategory can never
+  // be a parent. Everything except the node being edited is eligible.
   const descendantIds = (root: StudioCategory): Set<string> => {
     const ids = new Set<string>([root.id]);
     const walk = (n: StudioCategory) => {
@@ -293,11 +294,8 @@ export default function AdminStudioCategories() {
     return ids;
   };
   const excludedParentIds = editing ? descendantIds(editing) : new Set<string>();
-  const parentOptions = flat.filter((c) => !excludedParentIds.has(c.id));
-  const parentLabel = (c: StudioCategory) => {
-    const root = c.parentId ? flat.find((p) => p.id === c.parentId) : null;
-    return root ? `${root.name} → ${c.name}` : c.name;
-  };
+  const parentOptions = flat.filter((c) => !c.parentId && !excludedParentIds.has(c.id));
+  const parentLabel = (c: StudioCategory) => c.name;
 
   const renderNode = (node: StudioCategory, depth = 0) => {
     const status = STATUS_META[node.status] ?? STATUS_META.published;
@@ -389,7 +387,7 @@ export default function AdminStudioCategories() {
       <Footer />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Category" : "New Category"}</DialogTitle>
           </DialogHeader>
