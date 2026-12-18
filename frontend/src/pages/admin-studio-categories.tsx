@@ -26,7 +26,7 @@ import AdminNav from "@/components/AdminNav";
 import StudioAdminNav from "@/components/StudioAdminNav";
 import ImageUploadField from "@/components/ImageUploadField";
 import { useToast } from "@/hooks/use-toast";
-import { formatApiErrorMessage } from "@/lib/queryClient";
+import { formatApiErrorMessage, getAssetUrl } from "@/lib/queryClient";
 import { adminStudioApi, type StudioCategory, type StudioCategoryStatus, type StudioCategoryMaterial, type StudioMaterial, type StudioLookups } from "@/lib/studioApi";
 import { Plus, Pencil, Trash2, Loader2, FolderTree, ChevronRight, Layers, Settings2, Package } from "lucide-react";
 
@@ -306,7 +306,7 @@ export default function AdminStudioCategories() {
         <div className={`flex items-center justify-between gap-2 p-3 rounded-xl border border-[#E6D8D0] dark:border-border ${depth === 0 ? "bg-white dark:bg-card" : "bg-[#FBF7F3] dark:bg-card/60 ml-6"}`}>
           <div className="flex items-center gap-2.5 min-w-0">
             {node.coverImageUrl ? (
-              <img src={node.coverImageUrl} alt="" className="w-12 h-12 rounded-lg object-cover border border-[#E6D8D0] shrink-0" />
+              <img src={getAssetUrl(node.coverImageUrl)} alt="" className="w-12 h-12 rounded-lg object-cover border border-[#E6D8D0] shrink-0" />
             ) : (
               <div className="w-12 h-12 rounded-lg bg-muted flex items-center justify-center shrink-0">
                 {depth === 0 ? <Layers className="w-5 h-5 text-muted-foreground" /> : <ChevronRight className="w-5 h-5 text-muted-foreground" />}
@@ -389,7 +389,7 @@ export default function AdminStudioCategories() {
       <Footer />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Category" : "New Category"}</DialogTitle>
           </DialogHeader>
@@ -476,8 +476,8 @@ export default function AdminStudioCategories() {
                     Replaces the old Construction Method — defines how designs in this category are built. Subcategories inherit this profile.
                   </p>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="min-w-0">
                     <Label>Component role</Label>
                     <Select value={form.componentRoleId || "__none__"} onValueChange={(v) => setForm({ ...form, componentRoleId: v === "__none__" ? "" : v })}>
                       <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
@@ -489,7 +489,7 @@ export default function AdminStudioCategories() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <Label>Base material type</Label>
                     <Select value={form.baseMaterialType || "__none__"} onValueChange={(v) => setForm({ ...form, baseMaterialType: v === "__none__" ? "" : v })}>
                       <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
@@ -502,22 +502,22 @@ export default function AdminStudioCategories() {
                     </Select>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="min-w-0">
                     <Label>Layout type</Label>
                     <Input value={form.layoutType} onChange={(e) => setForm({ ...form, layoutType: e.target.value })} placeholder="e.g. bracelet" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <Label>Closure config</Label>
                     <Input value={form.closureConfig} onChange={(e) => setForm({ ...form, closureConfig: e.target.value })} placeholder="e.g. clasp" />
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="min-w-0">
                     <Label>Default metal finish</Label>
                     <Input value={form.defaultMetalFinish} onChange={(e) => setForm({ ...form, defaultMetalFinish: e.target.value })} placeholder="e.g. SILVER" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <Label>Allowed finishes (comma-separated)</Label>
                     <Input value={form.allowedMetalFinishes} onChange={(e) => setForm({ ...form, allowedMetalFinishes: e.target.value })} placeholder="SILVER, GOLD" />
                   </div>
@@ -526,19 +526,19 @@ export default function AdminStudioCategories() {
                   <Switch checked={form.endLoopsInsideCoil} onCheckedChange={(v) => setForm({ ...form, endLoopsInsideCoil: v })} />
                   <Label>End loops inside coil</Label>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="flex items-center gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
                     <Switch checked={form.leftExtensionEnabled} onCheckedChange={(v) => setForm({ ...form, leftExtensionEnabled: v })} />
-                    <Label>Left extension</Label>
+                    <Label className="shrink-0">Left extension</Label>
                     {form.leftExtensionEnabled && (
-                      <Input type="number" className="w-20" value={form.leftExtensionLengthMm} onChange={(e) => setForm({ ...form, leftExtensionLengthMm: e.target.value })} />
+                      <Input type="number" className="w-20 shrink-0" value={form.leftExtensionLengthMm} onChange={(e) => setForm({ ...form, leftExtensionLengthMm: e.target.value })} />
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <Switch checked={form.rightExtensionEnabled} onCheckedChange={(v) => setForm({ ...form, rightExtensionEnabled: v })} />
-                    <Label>Right extension</Label>
+                    <Label className="shrink-0">Right extension</Label>
                     {form.rightExtensionEnabled && (
-                      <Input type="number" className="w-20" value={form.rightExtensionLengthMm} onChange={(e) => setForm({ ...form, rightExtensionLengthMm: e.target.value })} />
+                      <Input type="number" className="w-20 shrink-0" value={form.rightExtensionLengthMm} onChange={(e) => setForm({ ...form, rightExtensionLengthMm: e.target.value })} />
                     )}
                   </div>
                 </div>
@@ -579,7 +579,7 @@ export default function AdminStudioCategories() {
               {matDrafts.map((d, i) => (
                 <div key={i} className="rounded-lg border border-[#E6D8D0] dark:border-border p-3 space-y-2">
                   <div className="grid grid-cols-12 gap-2 items-end">
-                    <div className="col-span-5">
+                    <div className="col-span-5 min-w-0">
                       <Label className="text-xs">Material</Label>
                       <Select value={d.materialId} onValueChange={(v) => setMatDrafts(matDrafts.map((x, j) => j === i ? { ...x, materialId: v } : x))}>
                         <SelectTrigger><SelectValue placeholder="Select material" /></SelectTrigger>
@@ -590,11 +590,11 @@ export default function AdminStudioCategories() {
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="col-span-2">
+                    <div className="col-span-2 min-w-0">
                       <Label className="text-xs">Qty</Label>
                       <Input type="number" min={0} step="any" value={d.requiredQuantity} onChange={(e) => setMatDrafts(matDrafts.map((x, j) => j === i ? { ...x, requiredQuantity: Number(e.target.value) } : x))} />
                     </div>
-                    <div className="col-span-2">
+                    <div className="col-span-2 min-w-0">
                       <Label className="text-xs">Unit</Label>
                       <Select value={d.unitId} onValueChange={(v) => setMatDrafts(matDrafts.map((x, j) => j === i ? { ...x, unitId: v } : x))}>
                         <SelectTrigger><SelectValue placeholder="Unit" /></SelectTrigger>
@@ -605,7 +605,7 @@ export default function AdminStudioCategories() {
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="col-span-2">
+                    <div className="col-span-2 min-w-0">
                       <Label className="text-xs">Policy</Label>
                       <Select value={d.selectionPolicy} onValueChange={(v) => setMatDrafts(matDrafts.map((x, j) => j === i ? { ...x, selectionPolicy: v as MaterialDraft["selectionPolicy"] } : x))}>
                         <SelectTrigger><SelectValue /></SelectTrigger>
@@ -615,7 +615,7 @@ export default function AdminStudioCategories() {
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="col-span-1 flex justify-end">
+                    <div className="col-span-1 min-w-0 flex justify-end">
                       <Button type="button" variant="ghost" size="sm" className="h-8 w-8 p-0 text-rose-600" onClick={() => setMatDrafts(matDrafts.filter((_, j) => j !== i))}>
                         <Trash2 className="w-4 h-4" />
                       </Button>

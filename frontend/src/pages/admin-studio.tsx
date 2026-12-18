@@ -8,7 +8,6 @@ import {
   Gem,
   Layers,
   Boxes,
-  Wrench,
   Palette,
   IndianRupee,
   GitMerge,
@@ -16,6 +15,7 @@ import {
   ShoppingBag,
   ArrowRight,
   Settings2,
+  FolderTree,
 } from "lucide-react";
 
 const sections = [
@@ -38,10 +38,10 @@ const sections = [
     icon: Boxes,
   },
   {
-    href: "/admin/studio/construction",
-    title: "Construction Methods",
-    desc: "Build methods, component roles and permitted material requirements.",
-    icon: Wrench,
+    href: "/admin/studio/categories",
+    title: "Categories",
+    desc: "Category tree, construction profiles, permitted materials and publish status.",
+    icon: FolderTree,
   },
   {
     href: "/admin/studio/designs",
