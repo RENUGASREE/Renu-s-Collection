@@ -239,36 +239,84 @@ export async function resolveDesignCategoryLink(
 // ---------------------------------------------------------------------------
 
 export interface ICategoryConstructionProfile {
-  /** The category node that actually defines the profile (may be an ancestor). */
+  /** The requested category node (identity/display — may be a subcategory). */
   category: IStudioV2CategoryRecord;
   componentRoleId: string | null;
   assemblyConfig: Record<string, any> | null;
   baseMaterialType: string | null;
-  /** Permitted materials attached to the profile-defining node. */
+  /**
+   * Permitted materials from the nearest ancestor (self first) that defines
+   * any — subcategories inherit their root's list unless they define their
+   * own. An empty list means "unrestricted" at pricing time.
+   */
   materials: IStudioV2CategoryMaterialRecord[];
 }
 
 /**
- * Resolves the effective construction profile for a category node by walking
- * up its ancestor chain: the nearest node (self first) that defines a
- * component_role_id supplies the profile; its permitted materials apply.
- * Returns null when no ancestor defines a profile.
+ * Merges assembly_config JSONB up the ancestry chain, nearest node first:
+ * for every key, the closest ancestor that defines a non-null value wins.
+ * Blank fields on a subcategory therefore inherit the root's value.
+ */
+function mergeAssemblyConfig(chain: IStudioV2CategoryRecord[]): Record<string, any> | null {
+  const merged: Record<string, any> = {};
+  for (const node of chain) {
+    const cfg = node.assemblyConfig;
+    if (!cfg || typeof cfg !== "object") continue;
+    for (const [key, value] of Object.entries(cfg)) {
+      if (value === null || value === undefined) continue;
+      if (!(key in merged)) merged[key] = value;
+    }
+  }
+  return Object.keys(merged).length > 0 ? merged : null;
+}
+
+/** Nearest non-null scalar up the chain (self first). */
+function nearestDefined<T>(chain: IStudioV2CategoryRecord[], pick: (n: IStudioV2CategoryRecord) => T | null | undefined): T | null {
+  for (const node of chain) {
+    const v = pick(node);
+    if (v !== null && v !== undefined) return v;
+  }
+  return null;
+}
+
+/**
+ * Resolves the effective construction profile for a category node.
+ *
+ * Inheritance model (nearest ancestor wins, per field):
+ *  - componentRoleId / baseMaterialType: first node up the chain that sets them.
+ *  - assemblyConfig: per-key merge — a subcategory overrides only the keys it
+ *    defines (e.g. closureConfig for "Double Hanging") and inherits the rest.
+ *  - materials: the nearest node's permitted-material rows (roots and
+ *    subcategories may each define their own list).
+ *
+ * Returns null only when the category does not exist. `category` is always
+ * the REQUESTED node so slot/choice ids match recipe component category_ids.
  */
 export async function resolveConstructionProfile(
   categoryId: string,
   client?: IDbClient
 ): Promise<ICategoryConstructionProfile | null> {
   if (!isValidEntityId(categoryId)) return null;
-  const chain = await getRepo().findAncestryChain(categoryId, client);
+  const repo = getRepo();
+  const chain = await repo.findAncestryChain(categoryId, client);
   if (chain.length === 0) return null;
-  const profileNode = chain.find((n) => n.componentRoleId) ?? null;
-  if (!profileNode) return null;
-  const materials = await getRepo().findMaterialsByCategoryId(profileNode.id, client);
+
+  const chainIds = chain.map((n) => n.id);
+  const materialsByCategory = await repo.findMaterialsByCategoryIds(chainIds, client);
+  let materials: IStudioV2CategoryMaterialRecord[] = [];
+  for (const node of chain) {
+    const rows = materialsByCategory.get(node.id) ?? [];
+    if (rows.length > 0) {
+      materials = rows;
+      break;
+    }
+  }
+
   return {
-    category: profileNode,
-    componentRoleId: profileNode.componentRoleId ?? null,
-    assemblyConfig: profileNode.assemblyConfig ?? null,
-    baseMaterialType: profileNode.baseMaterialType ?? null,
+    category: chain[0],
+    componentRoleId: nearestDefined(chain, (n) => n.componentRoleId),
+    assemblyConfig: mergeAssemblyConfig(chain),
+    baseMaterialType: nearestDefined(chain, (n) => n.baseMaterialType),
     materials,
   };
 }
@@ -283,31 +331,32 @@ export async function resolveConstructionProfiles(
   if (unique.length === 0) return result;
 
   const repo = getRepo();
-  // Fetch each node's ancestry (chains are short — depth <= ~3 in practice).
   const chains = await Promise.all(unique.map((id) => repo.findAncestryChain(id, client)));
-  const profileNodeIds = new Set<string>();
-  const nodeByRequested = new Map<string, IStudioV2CategoryRecord[]>();
+
+  // One materials query covering every node appearing in any chain.
+  const allNodeIds = [...new Set(chains.flat().map((n) => n.id))];
+  const materialsByCategory = await repo.findMaterialsByCategoryIds(allNodeIds, client);
+
   unique.forEach((id, i) => {
     const chain = chains[i];
-    nodeByRequested.set(id, chain);
-    const profileNode = chain.find((n) => n.componentRoleId);
-    if (profileNode) profileNodeIds.add(profileNode.id);
-  });
-  const materialsByCategory = await repo.findMaterialsByCategoryIds([...profileNodeIds], client);
-
-  unique.forEach((id) => {
-    const chain = nodeByRequested.get(id) ?? [];
-    const profileNode = chain.find((n) => n.componentRoleId) ?? null;
-    if (!profileNode) {
+    if (chain.length === 0) {
       result.set(id, null);
       return;
     }
+    let materials: IStudioV2CategoryMaterialRecord[] = [];
+    for (const node of chain) {
+      const rows = materialsByCategory.get(node.id) ?? [];
+      if (rows.length > 0) {
+        materials = rows;
+        break;
+      }
+    }
     result.set(id, {
-      category: profileNode,
-      componentRoleId: profileNode.componentRoleId ?? null,
-      assemblyConfig: profileNode.assemblyConfig ?? null,
-      baseMaterialType: profileNode.baseMaterialType ?? null,
-      materials: materialsByCategory.get(profileNode.id) ?? [],
+      category: chain[0],
+      componentRoleId: nearestDefined(chain, (n) => n.componentRoleId),
+      assemblyConfig: mergeAssemblyConfig(chain),
+      baseMaterialType: nearestDefined(chain, (n) => n.baseMaterialType),
+      materials,
     });
   });
   return result;

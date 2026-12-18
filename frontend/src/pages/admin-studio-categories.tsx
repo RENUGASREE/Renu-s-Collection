@@ -39,18 +39,15 @@ const EMPTY_FORM = {
   displayOrder: 0,
   status: "published" as StudioCategoryStatus,
   isActive: true,
-  // Construction profile (root categories only — subcategories inherit).
+};
+
+const EMPTY_PROFILE = {
   componentRoleId: "",
   baseMaterialType: "",
   layoutType: "",
   closureConfig: "",
   defaultMetalFinish: "",
   allowedMetalFinishes: "",
-  endLoopsInsideCoil: false,
-  leftExtensionEnabled: false,
-  leftExtensionLengthMm: 30,
-  rightExtensionEnabled: false,
-  rightExtensionLengthMm: 30,
 };
 
 interface MaterialDraft {
@@ -91,7 +88,12 @@ export default function AdminStudioCategories() {
   const [form, setForm] = useSessionState<any>("studio-categories:form", EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
-  // Construction profile lookups + permitted-materials editor state.
+  // Construction profile editor (per-node; subcategories inherit blanks).
+  const [profileCat, setProfileCat] = useState<StudioCategory | null>(null);
+  const [profileForm, setProfileForm] = useState<any>(EMPTY_PROFILE);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Permitted-materials editor state.
   const [lookups, setLookups] = useState<StudioLookups | null>(null);
   const [allMaterials, setAllMaterials] = useState<StudioMaterial[]>([]);
   const [matDialogCat, setMatDialogCat] = useState<StudioCategory | null>(null);
@@ -133,9 +135,6 @@ export default function AdminStudioCategories() {
 
   const openEdit = (c: StudioCategory) => {
     setEditing(c);
-    const cfg = (c.assemblyConfig ?? {}) as Record<string, any>;
-    const left = (cfg.leftExtension ?? {}) as Record<string, any>;
-    const right = (cfg.rightExtension ?? {}) as Record<string, any>;
     setForm({
       name: c.name,
       slug: c.slug,
@@ -145,19 +144,49 @@ export default function AdminStudioCategories() {
       displayOrder: c.displayOrder ?? 0,
       status: c.status ?? "published",
       isActive: c.isActive,
+    });
+    setDialogOpen(true);
+  };
+
+  const openProfile = (c: StudioCategory) => {
+    const cfg = (c.assemblyConfig ?? {}) as Record<string, any>;
+    setProfileCat(c);
+    setProfileForm({
       componentRoleId: c.componentRoleId ?? "",
       baseMaterialType: c.baseMaterialType ?? "",
       layoutType: cfg.layoutType ?? "",
       closureConfig: cfg.closureConfig ?? "",
       defaultMetalFinish: cfg.defaultMetalFinish ?? "",
       allowedMetalFinishes: Array.isArray(cfg.allowedMetalFinishes) ? cfg.allowedMetalFinishes.join(", ") : "",
-      endLoopsInsideCoil: Boolean(cfg.endLoopsInsideCoil),
-      leftExtensionEnabled: Boolean(left.enabled),
-      leftExtensionLengthMm: left.lengthMm ?? 30,
-      rightExtensionEnabled: Boolean(right.enabled),
-      rightExtensionLengthMm: right.lengthMm ?? 30,
     });
-    setDialogOpen(true);
+  };
+
+  const saveProfile = async () => {
+    if (!profileCat) return;
+    setSavingProfile(true);
+    try {
+      const allowedFinishes = profileForm.allowedMetalFinishes
+        .split(",")
+        .map((s: string) => s.trim().toUpperCase())
+        .filter(Boolean);
+      await adminStudioApi.updateCategory(profileCat.id, {
+        componentRoleId: profileForm.componentRoleId || null,
+        baseMaterialType: profileForm.baseMaterialType || null,
+        assemblyConfig: {
+          layoutType: profileForm.layoutType || null,
+          closureConfig: profileForm.closureConfig || null,
+          defaultMetalFinish: profileForm.defaultMetalFinish || null,
+          allowedMetalFinishes: allowedFinishes.length ? allowedFinishes : null,
+        },
+      });
+      toast({ title: "Build profile saved" });
+      setProfileCat(null);
+      load();
+    } catch (err: any) {
+      toast({ title: "Save failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const openMaterials = async (c: StudioCategory) => {
@@ -220,8 +249,7 @@ export default function AdminStudioCategories() {
     }
     setSaving(true);
     try {
-      const isRoot = !form.parentId;
-      const body: Record<string, any> = {
+      const body = {
         name: form.name.trim(),
         slug: form.slug.trim().toLowerCase(),
         parentId: form.parentId || null,
@@ -231,27 +259,6 @@ export default function AdminStudioCategories() {
         status: form.status,
         isActive: form.isActive,
       };
-      if (isRoot) {
-        const allowedFinishes = form.allowedMetalFinishes
-          .split(",")
-          .map((s: string) => s.trim().toUpperCase())
-          .filter(Boolean);
-        body.componentRoleId = form.componentRoleId || null;
-        body.baseMaterialType = form.baseMaterialType.trim() || null;
-        body.assemblyConfig = {
-          layoutType: form.layoutType || null,
-          closureConfig: form.closureConfig || null,
-          defaultMetalFinish: form.defaultMetalFinish || null,
-          allowedMetalFinishes: allowedFinishes.length ? allowedFinishes : null,
-          endLoopsInsideCoil: form.endLoopsInsideCoil,
-          leftExtension: form.leftExtensionEnabled
-            ? { enabled: true, lengthMm: Number(form.leftExtensionLengthMm) || 30 }
-            : { enabled: false },
-          rightExtension: form.rightExtensionEnabled
-            ? { enabled: true, lengthMm: Number(form.rightExtensionLengthMm) || 30 }
-            : { enabled: false },
-        };
-      }
       if (editing) {
         await adminStudioApi.updateCategory(editing.id, body);
         toast({ title: "Category updated" });
@@ -318,7 +325,7 @@ export default function AdminStudioCategories() {
               </div>
               <div className="text-[11px] text-muted-foreground font-mono">
                 /{node.slug}{(node.designCount ?? 0) > 0 ? ` · ${node.designCount} design${node.designCount === 1 ? "" : "s"}` : ""}
-                {depth === 0 && node.componentRoleId ? " · profile set" : ""}
+                {node.componentRoleId || node.assemblyConfig ? " · profile" : ""}
               </div>
             </div>
           </div>
@@ -326,16 +333,12 @@ export default function AdminStudioCategories() {
             <Button type="button" variant="ghost" size="sm" onClick={() => openCreate(node.id)} className="h-7 text-xs text-[#B66F72] hover:bg-[#B66F72]/10">
               <Plus className="w-3.5 h-3.5 mr-1" /> Subcategory
             </Button>
-            {depth === 0 && (
-              <>
-                <Button type="button" variant="ghost" size="sm" onClick={() => openMaterials(node)} className="h-7 text-xs text-[#B66F72] hover:bg-[#B66F72]/10" title="Permitted materials">
-                  <Package className="w-3.5 h-3.5 mr-1" /> Materials
-                </Button>
-                <Button type="button" variant="ghost" size="sm" onClick={() => openEdit(node)} className="h-7 w-7 p-0" title="Edit profile">
-                  <Settings2 className="w-3.5 h-3.5" />
-                </Button>
-              </>
-            )}
+            <Button type="button" variant="ghost" size="sm" onClick={() => openProfile(node)} className="h-7 text-xs text-[#756861] hover:bg-[#F1E6DF]" title="Build profile (role, layout, finishes)">
+              <Settings2 className="w-3.5 h-3.5 mr-1" /> Profile
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => openMaterials(node)} className="h-7 text-xs text-[#756861] hover:bg-[#F1E6DF]" title="Permitted materials">
+              <Package className="w-3.5 h-3.5 mr-1" /> Materials
+            </Button>
             <Button type="button" variant="ghost" size="sm" onClick={() => openEdit(node)} className="h-7 w-7 p-0" title="Edit">
               <Pencil className="w-3.5 h-3.5" />
             </Button>
@@ -387,7 +390,7 @@ export default function AdminStudioCategories() {
       <Footer />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Category" : "New Category"}</DialogTitle>
           </DialogHeader>
@@ -466,91 +469,84 @@ export default function AdminStudioCategories() {
               </div>
             </div>
 
-            {!form.parentId && (
-              <div className="rounded-xl border border-[#E6D8D0] dark:border-border p-3 space-y-3">
-                <div>
-                  <p className="text-xs font-semibold text-[#3E2F2A] dark:text-foreground uppercase tracking-wide">Construction Profile</p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    Replaces the old Construction Method — defines how designs in this category are built. Subcategories inherit this profile.
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="min-w-0">
-                    <Label>Component role</Label>
-                    <Select value={form.componentRoleId || "__none__"} onValueChange={(v) => setForm({ ...form, componentRoleId: v === "__none__" ? "" : v })}>
-                      <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">None</SelectItem>
-                        {(lookups?.componentRoles ?? []).map((r) => (
-                          <SelectItem key={r.id} value={r.id}>{r.roleName || r.roleCode}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="min-w-0">
-                    <Label>Base material type</Label>
-                    <Select value={form.baseMaterialType || "__none__"} onValueChange={(v) => setForm({ ...form, baseMaterialType: v === "__none__" ? "" : v })}>
-                      <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">None</SelectItem>
-                        {(lookups?.materialTypes ?? []).map((t) => (
-                          <SelectItem key={t.id} value={t.typeCode ?? t.id}>{t.typeName ?? t.typeCode}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="min-w-0">
-                    <Label>Layout type</Label>
-                    <Input value={form.layoutType} onChange={(e) => setForm({ ...form, layoutType: e.target.value })} placeholder="e.g. bracelet" />
-                  </div>
-                  <div className="min-w-0">
-                    <Label>Closure config</Label>
-                    <Input value={form.closureConfig} onChange={(e) => setForm({ ...form, closureConfig: e.target.value })} placeholder="e.g. clasp" />
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="min-w-0">
-                    <Label>Default metal finish</Label>
-                    <Input value={form.defaultMetalFinish} onChange={(e) => setForm({ ...form, defaultMetalFinish: e.target.value })} placeholder="e.g. SILVER" />
-                  </div>
-                  <div className="min-w-0">
-                    <Label>Allowed finishes (comma-separated)</Label>
-                    <Input value={form.allowedMetalFinishes} onChange={(e) => setForm({ ...form, allowedMetalFinishes: e.target.value })} placeholder="SILVER, GOLD" />
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Switch checked={form.endLoopsInsideCoil} onCheckedChange={(v) => setForm({ ...form, endLoopsInsideCoil: v })} />
-                  <Label>End loops inside coil</Label>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Switch checked={form.leftExtensionEnabled} onCheckedChange={(v) => setForm({ ...form, leftExtensionEnabled: v })} />
-                    <Label className="shrink-0">Left extension</Label>
-                    {form.leftExtensionEnabled && (
-                      <Input type="number" className="w-20 shrink-0" value={form.leftExtensionLengthMm} onChange={(e) => setForm({ ...form, leftExtensionLengthMm: e.target.value })} />
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Switch checked={form.rightExtensionEnabled} onCheckedChange={(v) => setForm({ ...form, rightExtensionEnabled: v })} />
-                    <Label className="shrink-0">Right extension</Label>
-                    {form.rightExtensionEnabled && (
-                      <Input type="number" className="w-20 shrink-0" value={form.rightExtensionLengthMm} onChange={(e) => setForm({ ...form, rightExtensionLengthMm: e.target.value })} />
-                    )}
-                  </div>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Permitted materials are managed via the <Package className="w-3 h-3 inline" /> Materials button on the category row.
-                </p>
-              </div>
-            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
             <Button onClick={save} disabled={saving} className="bg-[#B66F72] hover:bg-[#A05A5D] text-white">
               {saving && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               {editing ? "Save changes" : "Create category"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Build profile dialog — construction profile per category node.
+          Subcategories inherit every field they leave blank from ancestors. */}
+      <Dialog open={!!profileCat} onOpenChange={(o) => { if (!o) setProfileCat(null); }}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Build Profile — {profileCat?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">
+              Defines how designs under this {profileCat?.parentId ? "subcategory" : "category"} are built.
+              {profileCat?.parentId && " Leave a field blank to inherit it from the parent category."}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="min-w-0">
+                <Label>Component role</Label>
+                <Select value={profileForm.componentRoleId || "__none__"} onValueChange={(v) => setProfileForm({ ...profileForm, componentRoleId: v === "__none__" ? "" : v })}>
+                  <SelectTrigger><SelectValue placeholder="Inherit / none" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">{profileCat?.parentId ? "Inherit" : "None"}</SelectItem>
+                    {(lookups?.componentRoles ?? []).map((r) => (
+                      <SelectItem key={r.id} value={r.id}>{r.roleName || r.roleCode}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="min-w-0">
+                <Label>Base material type</Label>
+                <Select value={profileForm.baseMaterialType || "__none__"} onValueChange={(v) => setProfileForm({ ...profileForm, baseMaterialType: v === "__none__" ? "" : v })}>
+                  <SelectTrigger><SelectValue placeholder="Inherit / none" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">{profileCat?.parentId ? "Inherit" : "None"}</SelectItem>
+                    {(lookups?.materialTypes ?? []).map((t) => (
+                      <SelectItem key={t.id} value={t.typeCode ?? t.id}>{t.typeName ?? t.typeCode}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="min-w-0">
+                <Label>Layout type</Label>
+                <Input value={profileForm.layoutType} onChange={(e) => setProfileForm({ ...profileForm, layoutType: e.target.value })} placeholder="e.g. memory_wire" />
+              </div>
+              <div className="min-w-0">
+                <Label>Closure config</Label>
+                <Input value={profileForm.closureConfig} onChange={(e) => setProfileForm({ ...profileForm, closureConfig: e.target.value })} placeholder="e.g. no_hanging" />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="min-w-0">
+                <Label>Default metal finish</Label>
+                <Input value={profileForm.defaultMetalFinish} onChange={(e) => setProfileForm({ ...profileForm, defaultMetalFinish: e.target.value })} placeholder="e.g. SILVER" />
+              </div>
+              <div className="min-w-0">
+                <Label>Allowed finishes (comma-separated)</Label>
+                <Input value={profileForm.allowedMetalFinishes} onChange={(e) => setProfileForm({ ...profileForm, allowedMetalFinishes: e.target.value })} placeholder="SILVER, GOLD" />
+              </div>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Permitted materials are managed via the Materials button on the category row.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setProfileCat(null)}>Cancel</Button>
+            <Button onClick={saveProfile} disabled={savingProfile} className="bg-[#B66F72] hover:bg-[#A05A5D] text-white">
+              {savingProfile && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              Save profile
             </Button>
           </DialogFooter>
         </DialogContent>
