@@ -462,11 +462,30 @@ export async function calculateDesignPrice(
 
   // ---- 2. Resolve customer customization choices -------------------------
   // Choices are restricted to studio categories used by the base design's
-  // recipe — a client cannot attach arbitrary categories/materials.
+  // recipe, the design's own category/subcategory, or sibling subcategories
+  // sharing the same parent category (e.g. switching bracelet styles from an
+  // existing draft) — a client cannot attach unrelated categories/materials.
   const allowedCategoryIds = new Set(
-    recipeComponents.map((c) => c.categoryId ?? c.constructionMethodId ?? "").filter(Boolean)
+    [
+      ...recipeComponents.map((c) => c.categoryId ?? c.constructionMethodId ?? ""),
+      baseDesign.categoryId ?? "",
+      baseDesign.subcategoryId ?? "",
+    ].filter(Boolean)
   );
   const choices = input.choices ?? [];
+  const hasUnknownChoiceCat = choices.some((ch) => {
+    const cid = ch.categoryId ?? ch.constructionMethodId ?? "";
+    return isValidEntityId(cid) && !allowedCategoryIds.has(cid);
+  });
+  if (hasUnknownChoiceCat && baseDesign.categoryId) {
+    const siblingCats = await categoryService.listCategories(
+      { parentId: baseDesign.categoryId, activeOnly: true },
+      client
+    );
+    for (const cat of siblingCats) {
+      allowedCategoryIds.add(cat.id);
+    }
+  }
 
   const choiceResults = await Promise.all(
     choices.map((choice, i) => resolveCustomerChoice(choice, i, client, allowedCategoryIds, resolveCache))

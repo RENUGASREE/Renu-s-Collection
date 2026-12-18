@@ -264,8 +264,8 @@ export default function AdminStudioDesigns() {
         description: designForm.description || null,
         categoryId: designForm.categoryId || null,
         subcategoryId: designForm.subcategoryId || null,
-        additionalBaseCharge: Number(designForm.additionalBaseCharge) || 0,
-        basePriceOverride: designForm.basePriceOverride === "" ? null : Number(designForm.basePriceOverride),
+        additionalBaseCharge: 0,
+        basePriceOverride: null,
         baseCharge: designForm.baseCharge === "" ? null : Number(designForm.baseCharge),
         isActive: designForm.isActive,
       };
@@ -534,7 +534,7 @@ export default function AdminStudioDesigns() {
                         </div>
                         <p className="text-xs text-[#756861] mt-0.5">
                           {d.description ? `${d.description.slice(0, 80)}${d.description.length > 80 ? "…" : ""}` : "No description"}
-                          {d.basePriceOverride != null && ` · override ₹${d.basePriceOverride}`}
+                          {d.baseCharge != null && ` · Base ₹${d.baseCharge}`}
                         </p>
                       </div>
                     </button>
@@ -754,20 +754,10 @@ export default function AdminStudioDesigns() {
                 <p className="text-xs text-muted-foreground mt-1">Links this design to the customer-facing Studio gallery card.</p>
               </div>
             )}
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <Label>Base charge (₹)</Label>
-                <Input type="number" min={0} step="0.01" value={designForm.baseCharge} onChange={(e) => setDesignForm({ ...designForm, baseCharge: e.target.value })} placeholder="Optional" />
-                <p className="text-xs text-muted-foreground mt-1">Collapses recipe material lines into one line. Blank = itemized.</p>
-              </div>
-              <div>
-                <Label>Additional base charge (₹)</Label>
-                <Input type="number" min={0} value={designForm.additionalBaseCharge} onChange={(e) => setDesignForm({ ...designForm, additionalBaseCharge: e.target.value })} />
-              </div>
-              <div>
-                <Label>Base price override (₹)</Label>
-                <Input type="number" min={0} value={designForm.basePriceOverride} onChange={(e) => setDesignForm({ ...designForm, basePriceOverride: e.target.value })} placeholder="Optional" />
-              </div>
+            <div>
+              <Label>Base charge (₹)</Label>
+              <Input type="number" min={0} step="0.01" value={designForm.baseCharge} onChange={(e) => setDesignForm({ ...designForm, baseCharge: e.target.value })} placeholder="Auto-summed from recipe components when blank" />
+              <p className="text-xs text-muted-foreground mt-1">Sum of base raw material costs. Leave blank to auto-itemize from recipe components.</p>
             </div>
             <div className="flex items-center gap-2">
               <Switch checked={designForm.isActive} onCheckedChange={(v) => setDesignForm({ ...designForm, isActive: v })} />

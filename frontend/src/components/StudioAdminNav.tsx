@@ -11,7 +11,6 @@ import {
   GitMerge,
   SlidersHorizontal,
   Image as ImageIcon,
-  ShoppingBag,
 } from "lucide-react";
 
 const links = [
@@ -25,7 +24,6 @@ const links = [
   { href: "/admin/studio/pricing", label: "Pricing", icon: IndianRupee },
   { href: "/admin/studio/compatibility", label: "Compatibility", icon: GitMerge },
   { href: "/admin/studio/media", label: "Media", icon: ImageIcon },
-  { href: "/admin/studio/orders", label: "Orders", icon: ShoppingBag },
 ];
 
 /**

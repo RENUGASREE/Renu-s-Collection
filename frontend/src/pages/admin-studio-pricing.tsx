@@ -279,16 +279,15 @@ export default function AdminStudioPricing() {
   const scopeName = (id: string) => nameOf(lookups?.scopeTypes ?? [], id, ["scopeName", "scopeType", "scopeCode"]);
 
   // ---- Making-charge helpers ------------------------------------------------
-  // Supports both studio category/subcategory UUIDs AND legacy design-code
-  // tokens (MW, EL, NOHANG, SINGLE, DOUBLE) so existing rules keep working
-  // while newly added product categories are immediately selectable.
+  // Applies to Studio categories/subcategories by UUID (with fallback display
+  // support if an older rule still stores legacy MW/EL design-code tokens).
   const categoryById = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
     [categories]
   );
 
   const APPLIES_OPTIONS = useMemo(() => {
-    const opts: Array<{ value: string; label: string }> = [{ value: "all", label: "All designs" }];
+    const opts: Array<{ value: string; label: string }> = [{ value: "all", label: "All Studio Designs" }];
     const roots = categories.filter((c) => !c.parentId);
     for (const root of roots) {
       opts.push({ value: `catid:${root.id}`, label: root.name });
@@ -296,16 +295,7 @@ export default function AdminStudioPricing() {
         opts.push({ value: `subid:${root.id}:${sub.id}`, label: `${root.name} · ${sub.name}` });
       }
     }
-    const legacy = [
-      { value: "cat-MW", label: "Code: MW (Memory Wire)" },
-      { value: "cat-EL", label: "Code: EL (Elastic Thread)" },
-      { value: "sub-MW-NOHANG", label: "Code: MW · No Hanging" },
-      { value: "sub-MW-SINGLE", label: "Code: MW · Single Hanging" },
-      { value: "sub-MW-DOUBLE", label: "Code: MW · Double Hanging" },
-      { value: "sub-EL-NOHANG", label: "Code: EL · No Hanging" },
-      { value: "sub-EL-SINGLE", label: "Code: EL · Single Hanging" },
-    ];
-    return [...opts, ...legacy];
+    return opts;
   }, [categories]);
 
   const appliesToConditions = (appliesTo: string) => {
@@ -321,17 +311,29 @@ export default function AdminStudioPricing() {
       ];
     }
     if (appliesTo.startsWith("cat-")) return [{ conditionType: "design_category", conditionValue: appliesTo.slice(4) }];
-    const [, cat, sub] = appliesTo.split("-"); // sub-MW-NOHANG -> cat=MW sub=NOHANG
+    const [, cat, sub] = appliesTo.split("-");
     return [
       { conditionType: "design_category", conditionValue: cat },
       { conditionType: "design_subcategory", conditionValue: sub },
     ];
   };
 
+  const extractCondValue = (cv: any): string => {
+    if (cv === null || cv === undefined) return "";
+    if (typeof cv === "string" || typeof cv === "number") return String(cv);
+    if (typeof cv === "object") {
+      if (cv.value !== undefined && cv.value !== null) return String(cv.value);
+      if (cv.prefix !== undefined && cv.prefix !== null) return String(cv.prefix);
+      if (cv.key !== undefined && cv.key !== null) return String(cv.key);
+      return JSON.stringify(cv);
+    }
+    return "";
+  };
+
   const condSig = (conds: any[]) =>
     conds
       .filter((c) => c.conditionType && c.conditionType !== "always")
-      .map((c) => `${c.conditionType}:${typeof c.conditionValue === "string" ? c.conditionValue : JSON.stringify(c.conditionValue)}`)
+      .map((c) => `${c.conditionType}:${extractCondValue(c.conditionValue)}`)
       .sort()
       .join("|");
 
@@ -349,13 +351,13 @@ export default function AdminStudioPricing() {
     const linked = rulesForCharge(chargeId).filter((r) => r.isActive !== false);
     const sigs = linked.map((r) => condSig(ruleDetails[r.id]?.conditions ?? []));
     const uniq = [...new Set(sigs)];
-    if (uniq.length === 0) return "All designs";
+    if (uniq.length === 0) return "All Studio Designs";
     if (uniq.length > 1) return `${uniq.length} different scopes`;
     const sig = uniq[0];
-    if (!sig) return "All designs";
+    if (!sig) return "All Studio Designs";
     const parts = sig.split("|");
-    const cat = parts.find((p) => p.startsWith("design_category:"))?.split(":")[1];
-    const sub = parts.find((p) => p.startsWith("design_subcategory:"))?.split(":")[1];
+    const cat = parts.find((p) => p.startsWith("design_category:"))?.slice("design_category:".length);
+    const sub = parts.find((p) => p.startsWith("design_subcategory:"))?.slice("design_subcategory:".length);
     const catLabel =
       (cat && categoryById.get(cat)?.name) ||
       (cat === "MW" ? "Memory Wire" : cat === "EL" ? "Elastic Thread" : cat);
@@ -374,12 +376,10 @@ export default function AdminStudioPricing() {
     if (sigs.length !== 1) return "all";
     const sig = sigs[0];
     if (!sig) return "all";
-    const cat = sig.split("|").find((p) => p.startsWith("design_category:"))?.split(":")[1];
-    const sub = sig.split("|").find((p) => p.startsWith("design_subcategory:"))?.split(":")[1];
+    const cat = sig.split("|").find((p) => p.startsWith("design_category:"))?.slice("design_category:".length);
+    const sub = sig.split("|").find((p) => p.startsWith("design_subcategory:"))?.slice("design_subcategory:".length);
     if (cat && sub && categoryById.has(sub)) return `subid:${cat}:${sub}`;
     if (cat && categoryById.has(cat)) return `catid:${cat}`;
-    if (cat && sub) return `sub-${cat}-${sub}`;
-    if (cat) return `cat-${cat}`;
     return "all";
   };
 
@@ -742,7 +742,7 @@ export default function AdminStudioPricing() {
                   {APPLIES_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <p className="text-[11px] text-[#756861] mt-1">Category/style filters use the design code (MW/EL family, NOHANG/SINGLE/DOUBLE style).</p>
+              <p className="text-[11px] text-[#756861] mt-1">Applies this charge to all Studio designs or a specific category / subcategory.</p>
             </div>
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2"><Switch checked={mcForm.isTaxable} onCheckedChange={(v) => setMcForm({ ...mcForm, isTaxable: v })} /><Label>Taxable</Label></div>

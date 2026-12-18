@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { apiRequest, formatApiErrorMessage } from "@/lib/queryClient";
+import { Link, useSearchParams } from "react-router-dom";
+import { apiRequest, formatApiErrorMessage, getAssetUrl } from "@/lib/queryClient";
+import { adminStudioApi, type StudioDesignPayload } from "@/lib/studioApi";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,7 +28,10 @@ import {
   Truck,
   CheckCircle2,
   XCircle,
-  AlertCircle
+  AlertCircle,
+  Sparkles,
+  PackageCheck,
+  Loader2,
 } from "lucide-react";
 
 interface OrderItem {
@@ -103,6 +107,9 @@ export default function AdminOrders() {
   const { toast } = useToast();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialType = searchParams.get("type") === "studio" ? "studio" : searchParams.get("type") === "products" ? "products" : "all";
+  const [orderTypeFilter, setOrderTypeFilter] = useState<"all" | "products" | "studio">(initialType);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
@@ -110,6 +117,105 @@ export default function AdminOrders() {
   const [allocationInput, setAllocationInput] = useState<{ [key: string]: string }>({});
   const [shipModalOrderId, setShipModalOrderId] = useState<string | null>(null);
   const [trackingInput, setTrackingInput] = useState("");
+
+  // Studio fulfillment state
+  const [studioModalOrder, setStudioModalOrder] = useState<{
+    order: Order;
+    studioItems: Array<{ item: any; payload: StudioDesignPayload; quantity: number }>;
+  } | null>(null);
+  const [studioSnapshots, setStudioSnapshots] = useState<any[]>([]);
+  const [studioVariantNames, setStudioVariantNames] = useState<Record<string, string>>({});
+  const [assortmentChoices, setAssortmentChoices] = useState<Record<string, Record<string, string>>>({});
+  const [fulfillingStudio, setFulfillingStudio] = useState(false);
+
+  const extractStudioItems = (order: Order) =>
+    (order.items ?? [])
+      .map((item: any) => {
+        const payload = item.studioDesign ?? item.studio_design;
+        if (!payload || payload.version !== 2) return null;
+        return { item, payload: payload as StudioDesignPayload, quantity: Number(item.quantity ?? 1) };
+      })
+      .filter((x): x is { item: any; payload: StudioDesignPayload; quantity: number } => Boolean(x));
+
+  const assortmentKey = (orderId: string, baseDesignId: string) => `${orderId}::${baseDesignId}`;
+
+  const openStudioModal = async (order: Order) => {
+    const studioItems = extractStudioItems(order);
+    setStudioModalOrder({ order, studioItems });
+    setStudioSnapshots([]);
+    setAssortmentChoices({});
+    const orderId = order._id || (order as any).id;
+    const needed = new Set<string>();
+    for (const { payload } of studioItems) {
+      for (const comp of payload.components ?? []) {
+        for (const vid of comp.eligibleVariantIds ?? []) needed.add(vid);
+      }
+    }
+    try {
+      const [snaps, mats] = await Promise.all([
+        adminStudioApi.getOrderSnapshots(orderId).catch(() => []),
+        needed.size > 0 ? adminStudioApi.listMaterials({ includeVariants: true }).catch(() => []) : Promise.resolve([]),
+      ]);
+      setStudioSnapshots(Array.isArray(snaps) ? snaps : []);
+      if (needed.size > 0) {
+        const map: Record<string, string> = {};
+        for (const m of mats ?? []) {
+          for (const v of m.variants ?? []) {
+            if (needed.has(v.id)) {
+              map[v.id] = v.variantName
+                ? `${v.variantName}${v.variantSku ? ` (${v.variantSku})` : ""}`
+                : v.variantSku || v.id.slice(0, 8);
+            }
+          }
+        }
+        setStudioVariantNames(map);
+      } else {
+        setStudioVariantNames({});
+      }
+    } catch {
+      setStudioSnapshots([]);
+    }
+  };
+
+  const fulfillStudioOrder = async () => {
+    if (!studioModalOrder || fulfillingStudio) return;
+    const orderId = studioModalOrder.order._id || (studioModalOrder.order as any).id;
+    for (const { payload } of studioModalOrder.studioItems) {
+      const aKey = assortmentKey(orderId, payload.baseDesignId);
+      for (let i = 0; i < (payload.components ?? []).length; i++) {
+        const comp: any = payload.components[i];
+        if (comp.assortment && !assortmentChoices[aKey]?.[String(i)]) {
+          toast({
+            title: "Assortment required",
+            description: "Select a physical variant for every assortment component before fulfilling.",
+            variant: "destructive",
+          });
+          return;
+        }
+      }
+    }
+    setFulfillingStudio(true);
+    try {
+      const res = await adminStudioApi.fulfillOrder({
+        orderId,
+        studioItems: studioModalOrder.studioItems.map(({ payload, quantity }) => ({
+          payload,
+          quantity,
+          assortmentChoices: assortmentChoices[assortmentKey(orderId, payload.baseDesignId)] ?? {},
+        })),
+      });
+      toast({
+        title: "Studio items fulfilled",
+        description: `Consumed ${res.consumed} line(s), released ${res.releasedAlternatives} assortment alternative(s).`,
+      });
+      setStudioModalOrder(null);
+      fetchOrders();
+    } catch (err: any) {
+      toast({ title: "Fulfillment failed", description: formatApiErrorMessage(err), variant: "destructive" });
+    } finally {
+      setFulfillingStudio(false);
+    }
+  };
 
   const handleAllocateVariant = async (orderId: string, itemIndex: number, materialCode: string, variantSku: string) => {
     if (!variantSku.trim()) return;
@@ -200,8 +306,14 @@ export default function AdminOrders() {
       order.email?.toLowerCase().includes(searchTerm.toLowerCase());
     
     const matchesStatus = statusFilter === 'all' || order.status === statusFilter;
+    const hasStudio = extractStudioItems(order).length > 0;
+    const hasProducts = (order.items ?? []).some((item: any) => !item.studioDesign && !item.studio_design);
+    const matchesType =
+      orderTypeFilter === "all" ||
+      (orderTypeFilter === "studio" && hasStudio) ||
+      (orderTypeFilter === "products" && hasProducts);
     
-    return matchesSearch && matchesStatus;
+    return matchesSearch && matchesStatus && matchesType;
   });
 
   const submitStatusUpdate = async (orderId: string, newStatus: string, trackingNumber?: string) => {
@@ -291,6 +403,34 @@ export default function AdminOrders() {
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Refresh</span>
           </Button>
+        </div>
+
+        {/* Type Tabs + Filters */}
+        <div className="flex flex-wrap gap-2 mb-4">
+          {[
+            { key: "all", label: "All Orders" },
+            { key: "products", label: "Standard Products" },
+            { key: "studio", label: "Studio Custom" },
+          ].map((tab) => (
+            <Button
+              key={tab.key}
+              type="button"
+              size="sm"
+              variant={orderTypeFilter === tab.key ? "default" : "outline"}
+              onClick={() => {
+                setOrderTypeFilter(tab.key as "all" | "products" | "studio");
+                if (tab.key === "all") setSearchParams({});
+                else setSearchParams({ type: tab.key });
+              }}
+              className={
+                orderTypeFilter === tab.key
+                  ? "bg-[#3E2F2A] hover:bg-[#3E2F2A]/90 text-white text-xs rounded-xl"
+                  : "border-[#E6D8D0] dark:border-border text-xs rounded-xl"
+              }
+            >
+              {tab.label}
+            </Button>
+          ))}
         </div>
 
         {/* Filters */}
@@ -498,6 +638,18 @@ export default function AdminOrders() {
                       </div>
 
                       <div className="flex items-center gap-2">
+                        {extractStudioItems(order).length > 0 && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openStudioModal(order)}
+                            className="text-xs border-[#B66F72]/40 text-[#B66F72] hover:bg-[#B66F72]/10 rounded-lg h-8"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 mr-1" />
+                            <span>Studio Fulfillment</span>
+                          </Button>
+                        )}
                         <Button 
                           asChild
                           variant="outline"
@@ -551,6 +703,117 @@ export default function AdminOrders() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Unified Studio Design Inspection & Fulfillment Dialog */}
+      <Dialog open={!!studioModalOrder} onOpenChange={(o) => { if (!o) setStudioModalOrder(null); }}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          {studioModalOrder && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="font-playfair flex items-center gap-2">
+                  <Sparkles className="w-5 h-5 text-[#B66F72]" />
+                  Studio Fulfillment — Order #{studioModalOrder.order.orderNumber}
+                </DialogTitle>
+              </DialogHeader>
+
+              <div className="space-y-4">
+                {studioModalOrder.studioItems.map(({ item, payload, quantity }, idx) => {
+                  const orderId = studioModalOrder.order._id || (studioModalOrder.order as any).id;
+                  const aKey = assortmentKey(orderId, payload.baseDesignId);
+                  return (
+                    <div key={idx} className="rounded-xl border border-[#E6D8D0] dark:border-border p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <p className="font-medium text-[#3E2F2A] dark:text-foreground">{payload.designName || item.name}</p>
+                          <p className="text-xs text-[#756861]">Qty {quantity} · ₹{Number(payload.unitPrice).toLocaleString("en-IN")} each</p>
+                        </div>
+                        {payload.previewImageUrl && (
+                          <img src={getAssetUrl(payload.previewImageUrl)} alt="" className="w-14 h-14 rounded-lg object-cover border border-[#E6D8D0]" />
+                        )}
+                      </div>
+
+                      <div className="space-y-1">
+                        {(payload.components ?? []).map((comp: any, ci: number) => (
+                          <div key={ci} className="flex items-center justify-between text-xs rounded-lg bg-[#FBF7F3] dark:bg-muted/30 px-3 py-2">
+                            <span className="text-[#342824] dark:text-foreground">
+                              {comp.materialName || "Material"}{comp.variantName ? ` — ${comp.variantName}` : ""}
+                              {comp.variantSku ? ` (${comp.variantSku})` : ""}
+                              <span className="text-[#756861]"> × {comp.quantity}</span>
+                            </span>
+                            {comp.assortment && (
+                              <Badge className="text-[10px] bg-amber-100 text-amber-800 border-0">Assortment</Badge>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+
+                      {(payload.components ?? []).some((c: any) => c.assortment) && (
+                        <div className="space-y-2 pt-2 border-t border-[#F1E6DF] dark:border-border">
+                          <p className="text-xs font-medium text-[#756861] uppercase tracking-wide">Select actual variants (seller assortment)</p>
+                          {(payload.components ?? []).map((comp: any, ci: number) => {
+                            if (!comp.assortment) return null;
+                            const choices = assortmentChoices[aKey] ?? {};
+                            return (
+                              <div key={ci} className="flex items-center gap-2">
+                                <span className="text-xs text-[#342824] dark:text-foreground flex-1 min-w-0 truncate">
+                                  {comp.materialName || `Component ${ci + 1}`}
+                                </span>
+                                <Select
+                                  value={choices[String(ci)] ?? ""}
+                                  onValueChange={(v) =>
+                                    setAssortmentChoices((prev) => ({
+                                      ...prev,
+                                      [aKey]: { ...(prev[aKey] ?? {}), [String(ci)]: v },
+                                    }))
+                                  }
+                                >
+                                  <SelectTrigger className="w-56"><SelectValue placeholder="Choose variant…" /></SelectTrigger>
+                                  <SelectContent>
+                                    {(comp.eligibleVariantIds ?? []).map((vid: string) => (
+                                      <SelectItem key={vid} value={vid}>
+                                        {studioVariantNames[vid] || `Variant ${vid.slice(0, 8)}`}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {studioSnapshots.length > 0 && (
+                  <div>
+                    <p className="text-xs font-medium text-[#756861] uppercase tracking-wide mb-2">Immutable snapshots</p>
+                    <div className="space-y-1">
+                      {studioSnapshots.map((s: any, i: number) => (
+                        <div key={i} className="text-xs rounded-lg border border-[#F1E6DF] dark:border-border px-3 py-2 text-[#756861]">
+                          Snapshot #{i + 1} · captured {s.capturedAt ? new Date(s.capturedAt).toLocaleString("en-IN") : "—"}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <DialogFooter className="pt-2">
+                <Button variant="outline" onClick={() => setStudioModalOrder(null)}>Close</Button>
+                <Button
+                  onClick={fulfillStudioOrder}
+                  disabled={fulfillingStudio || ["delivered", "cancelled", "refunded"].includes(studioModalOrder.order.status)}
+                  className="bg-[#B66F72] hover:bg-[#A05A5D] text-white"
+                >
+                  {fulfillingStudio ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <PackageCheck className="w-4 h-4 mr-2" />}
+                  Fulfill Studio items
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 

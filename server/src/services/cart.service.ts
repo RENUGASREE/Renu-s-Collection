@@ -256,21 +256,26 @@ export async function addCartItem(
   }
 
   const executeAdd = async (client: IDbClient) => {
-    const cart = await getOrCreateCart(userId, false, client);
-
     const rawId = input.productId ?? input.product_id ?? "";
     const cleanId = rawId.includes("-") ? rawId.split("-").pop()! : rawId;
 
-    let product = null;
-    if (isValidEntityId(rawId)) {
-      product = await getProductRepo().findById(rawId, client);
-    } else if (isValidEntityId(cleanId)) {
-      product = await getProductRepo().findById(cleanId, client);
-    }
+    const findProduct = async () => {
+      let prod = null;
+      if (isValidEntityId(rawId)) {
+        prod = await getProductRepo().findById(rawId, client);
+      } else if (isValidEntityId(cleanId)) {
+        prod = await getProductRepo().findById(cleanId, client);
+      }
+      if (!prod && rawId) {
+        prod = await getProductRepo().findBySlug(rawId, { activeOnly: false }, client);
+      }
+      return prod;
+    };
 
-    if (!product && rawId) {
-      product = await getProductRepo().findBySlug(rawId, { activeOnly: false }, client);
-    }
+    const [cart, product] = await Promise.all([
+      getOrCreateCart(userId, false, client),
+      findProduct(),
+    ]);
 
     if (!product) {
       throw new AppError("Product not found", 404);
@@ -542,7 +547,8 @@ export async function addCartItem(
       );
     }
 
-    return getCartItems(userId, client);
+    const updatedItems = await getCartRepo().getItemsByCartId(cart.id, client);
+    return updatedItems.filter((item) => !item.savedForLater);
   };
 
   // If a client was directly provided, run within that client; otherwise run in transaction
@@ -692,7 +698,8 @@ export async function updateCartItemQuantity(
       await getCartRepo().updateItem(itemId, { quantity, customization: updatedCustomization }, client);
     }
 
-    return getCartItems(userId, client);
+    const updatedItems = await getCartRepo().getItemsByCartId(cart.id, client);
+    return updatedItems.filter((item) => !item.savedForLater);
   };
 
   if (isTransactionClient(clientOrPool)) {
@@ -763,7 +770,10 @@ export async function addStudioDesignToCart(
     throw new AppError("A valid Studio V2 design payload is required", 400);
   }
 
-  const priced = await studioPricingService.repriceDesignPayload(payload, client);
+  const [priced, cart] = await Promise.all([
+    studioPricingService.repriceDesignPayload(payload, client),
+    getOrCreateCart(userId, false, client),
+  ]);
 
   const storedPayload: IStudioV2DesignPayload = {
     version: 2,
@@ -777,7 +787,6 @@ export async function addStudioDesignToCart(
     beadSequence: payload.beadSequence,
   };
 
-  const cart = await getOrCreateCart(userId, false, client);
   const qty = input.quantity && input.quantity > 0 ? Math.floor(input.quantity) : 1;
   const sku = `STUDIO-${String(storedPayload.designCode || storedPayload.baseDesignId).slice(0, 24)}`;
 
@@ -796,7 +805,8 @@ export async function addStudioDesignToCart(
     client
   );
 
-  return getCartItems(userId, client);
+  const items = await getCartRepo().getItemsByCartId(cart.id, client);
+  return items.filter((item) => !item.savedForLater);
 }
 
 /**
@@ -927,7 +937,8 @@ export async function mergeGuestCart(
 
     // Delete guest cart
     await getCartRepo().deleteById(guestCart.id, client);
-    return getCartItems(userId, client);
+    const updatedItems = await getCartRepo().getItemsByCartId(userCart.id, client);
+    return updatedItems.filter((item) => !item.savedForLater);
   };
 
   if (isTransactionClient(clientOrPool)) {

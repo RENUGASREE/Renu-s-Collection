@@ -51,7 +51,6 @@ const AdminStudioLimits = lazy(() => import("./pages/admin-studio-limits"));
 const AdminStudioPricing = lazy(() => import("./pages/admin-studio-pricing"));
 const AdminStudioCompatibility = lazy(() => import("./pages/admin-studio-compatibility"));
 const AdminStudioMedia = lazy(() => import("./pages/admin-studio-media"));
-const AdminStudioOrders = lazy(() => import("./pages/admin-studio-orders"));
 
 // Scrolls to the top on every pathname change — React Router does not reset
 // scroll position, so without this a page can open mid-way or at the bottom.
@@ -473,19 +472,11 @@ function App() {
                 />
                 <Route
                   path="/admin/studio/orders"
-                  element={
-                    <ProtectedRoute adminOnly>
-                      <AdminStudioOrders />
-                    </ProtectedRoute>
-                  }
+                  element={<Navigate to="/admin/orders?type=studio" replace />}
                 />
                 <Route
                   path="/admin/studio/orders/"
-                  element={
-                    <ProtectedRoute adminOnly>
-                      <AdminStudioOrders />
-                    </ProtectedRoute>
-                  }
+                  element={<Navigate to="/admin/orders?type=studio" replace />}
                 />
                 <Route
                   path="/admin/reviews"

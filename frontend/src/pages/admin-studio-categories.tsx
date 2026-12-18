@@ -428,54 +428,52 @@ export default function AdminStudioCategories() {
               </div>
             </div>
 
-            <div className="border-t border-[#E6D8D0] dark:border-border pt-3 space-y-3">
-              <div>
-                <p className="text-xs font-medium text-[#3E2F2A] dark:text-foreground">Construction Profile (Optional)</p>
-                <p className="text-[11px] text-muted-foreground">
-                  Subcategories automatically inherit unset profile settings from their parent category.
+            {form.parentId ? (
+              <div className="rounded-lg border border-[#E6D8D0] dark:border-border bg-[#FBF7F3] dark:bg-muted/20 px-3 py-2.5 text-xs text-[#756861] dark:text-muted-foreground">
+                Subcategories automatically inherit construction settings and permitted materials from their parent category.
+              </div>
+            ) : (
+              <details className="border-t border-[#E6D8D0] dark:border-border pt-3">
+                <summary className="cursor-pointer text-xs font-medium text-[#3E2F2A] dark:text-foreground select-none">
+                  Advanced Construction Settings (Optional)
+                </summary>
+                <p className="text-[11px] text-muted-foreground mt-1 mb-3">
+                  Defaults for base designs and components under this root category.
                 </p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <Label className="text-xs">Component Role</Label>
-                  <Select
-                    value={form.componentRoleId || "__inherit__"}
-                    onValueChange={(v) => setForm({ ...form, componentRoleId: v === "__inherit__" ? "" : v })}
-                  >
-                    <SelectTrigger><SelectValue placeholder="Inherit / None" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__inherit__">Inherit / None</SelectItem>
-                      {(lookups?.componentRoles ?? []).map((r) => (
-                        <SelectItem key={r.id} value={r.id}>{r.roleName}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs">Component Role</Label>
+                    <Select
+                      value={form.componentRoleId || "__inherit__"}
+                      onValueChange={(v) => setForm({ ...form, componentRoleId: v === "__inherit__" ? "" : v })}
+                    >
+                      <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__inherit__">None</SelectItem>
+                        {(lookups?.componentRoles ?? []).map((r) => (
+                          <SelectItem key={r.id} value={r.id}>{r.roleName}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label className="text-xs">Canvas / Assembly Preset</Label>
+                    <Select
+                      value={form.layoutType || "__inherit__"}
+                      onValueChange={(v) => setForm({ ...form, layoutType: v === "__inherit__" ? "" : v })}
+                    >
+                      <SelectTrigger><SelectValue placeholder="Default" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__inherit__">Default</SelectItem>
+                        <SelectItem value="memory_wire">Memory Wire (Open Arc)</SelectItem>
+                        <SelectItem value="elastic_cord">Elastic Thread (Closed Loop)</SelectItem>
+                        <SelectItem value="custom">Custom / Free Assembly</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
-                <div>
-                  <Label className="text-xs">Base Material Type</Label>
-                  <Input
-                    value={form.baseMaterialType || ""}
-                    onChange={(e) => setForm({ ...form, baseMaterialType: e.target.value })}
-                    placeholder="e.g. memory_wire, elastic_cord, chain"
-                  />
-                </div>
-                <div>
-                  <Label className="text-xs">Canvas / Assembly Preset</Label>
-                  <Select
-                    value={form.layoutType || "__inherit__"}
-                    onValueChange={(v) => setForm({ ...form, layoutType: v === "__inherit__" ? "" : v })}
-                  >
-                    <SelectTrigger><SelectValue placeholder="Inherit / Default" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__inherit__">Inherit / Default</SelectItem>
-                      <SelectItem value="memory_wire">Memory Wire (Open Arc)</SelectItem>
-                      <SelectItem value="elastic_cord">Elastic Thread (Closed Loop)</SelectItem>
-                      <SelectItem value="custom">Custom / Free Assembly</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </div>
+              </details>
+            )}
 
           </div>
           <DialogFooter>

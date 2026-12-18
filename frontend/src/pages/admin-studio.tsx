@@ -74,9 +74,9 @@ const sections = [
     icon: ImageIcon,
   },
   {
-    href: "/admin/studio/orders",
+    href: "/admin/orders?type=studio",
     title: "Studio Orders",
-    desc: "Design snapshots, reservations and fulfillment actions.",
+    desc: "Managed in the unified Orders dashboard — snapshots, assortment & fulfillment.",
     icon: ShoppingBag,
   },
 ];

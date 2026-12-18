@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Sun, Moon, Menu, ShoppingBag, Heart, Package, User, LogOut, LogIn, UserPlus, Info, Phone, Home, Sparkles, ShieldCheck } from "lucide-react";
+import { Sun, Moon, Menu, ShoppingBag, Heart, Package, User, LogOut, LogIn, UserPlus, Info, Phone, Home, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTheme } from "../contexts/ThemeContext";
@@ -58,7 +58,6 @@ export default function Navbar() {
 
   const authNavItems = user
     ? [
-        ...(user.role === "admin" ? [{ label: "Admin", path: "/admin", icon: ShieldCheck }] : []),
         { label: `Account (${user.username})`, path: "/account", icon: User },
         { label: "Logout", onClick: logout, path: "#", icon: LogOut },
       ]

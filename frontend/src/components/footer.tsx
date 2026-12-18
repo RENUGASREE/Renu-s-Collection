@@ -51,9 +51,7 @@ export default function Footer() {
               <Link to="/register" className="text-primary hover:underline">Register</Link>
             </>
           )}
-          {user?.role === "admin" && (
-            <Link to="/admin" className="text-primary hover:underline">Admin</Link>
-          )}
+          <Link to="/admin" className="text-primary hover:underline">Admin</Link>
         </div>
         <p className="text-muted-foreground/80 text-sm" data-testid="footer-copyright">
           © 2026 Renu's Collections. All rights reserved.

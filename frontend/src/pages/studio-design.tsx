@@ -282,6 +282,40 @@ export default function StudioDesignCustomize() {
         const newCategory =
           d.design.categoryId ?? categoryOfDesignCode(o.designCode ?? d.design.designCode);
         if (newCategory !== null && newCategory === categoryRef.current) {
+          // Switching within the same category preserves bead placements and
+          // remaps each placement's methodId to the new design's active slot.
+          const validSlotIds = new Set(o.slots.map((s) => s.constructionMethodId));
+          const slotForMat = new Map<string, string>();
+          for (const s of o.slots) {
+            for (const m of s.materials) {
+              if (!slotForMat.has(m.materialId)) slotForMat.set(m.materialId, s.constructionMethodId);
+            }
+          }
+          const fallbackSlot = o.slots[0]?.constructionMethodId;
+          const remapMethod = (mid: string, matId: string) =>
+            validSlotIds.has(mid) ? mid : (slotForMat.get(matId) ?? fallbackSlot ?? mid);
+
+          setPlacements((prev) =>
+            prev.map((p) => ({ ...p, methodId: remapMethod(p.methodId, p.materialId) }))
+          );
+          setCharmPlacements((prev) =>
+            prev.map((p) => ({ ...p, methodId: remapMethod(p.methodId, p.materialId) }))
+          );
+          setSelections((prev) => {
+            const next: Record<string, SlotSelection> = {};
+            for (const [k, sel] of Object.entries(prev)) {
+              const idx = k.indexOf("|");
+              if (idx > 0) {
+                const oldMid = k.slice(0, idx);
+                const rest = k.slice(idx + 1);
+                const newMid = remapMethod(oldMid, sel.materialId);
+                next[`${newMid}|${rest}`] = sel;
+              } else {
+                next[k] = sel;
+              }
+            }
+            return next;
+          });
           // Prevent the required-bead seeder from wiping preserved placements.
           seededRef.current = designId;
         } else {
@@ -394,6 +428,18 @@ export default function StudioDesignCustomize() {
       unitId?: string;
     }> = [];
 
+    const validSlotIds = new Set(options.slots.map((s) => s.constructionMethodId));
+    const slotByMatId = new Map<string, string>();
+    for (const s of options.slots) {
+      for (const m of s.materials) {
+        if (!slotByMatId.has(m.materialId)) slotByMatId.set(m.materialId, s.constructionMethodId);
+      }
+    }
+    const resolveMethodId = (methodId: string, materialId: string) =>
+      validSlotIds.has(methodId)
+        ? methodId
+        : (slotByMatId.get(materialId) ?? options.slots[0]?.constructionMethodId ?? methodId);
+
     const findMat = (id: string) => {
       for (const { groups } of groupedSlots)
         for (const g of groups) {
@@ -445,7 +491,7 @@ export default function StudioDesignCustomize() {
     for (const a of agg.values()) {
       const mat = findMat(a.materialId);
       out.push({
-        constructionMethodId: a.methodId,
+        constructionMethodId: resolveMethodId(a.methodId, a.materialId),
         materialId: a.materialId,
         variantId: a.assortment ? undefined : (a.variantId ?? undefined),
         quantity: a.qty,
@@ -473,7 +519,7 @@ export default function StudioDesignCustomize() {
     for (const a of cAgg.values()) {
       const mat = findMat(a.materialId);
       out.push({
-        constructionMethodId: a.methodId,
+        constructionMethodId: resolveMethodId(a.methodId, a.materialId),
         materialId: a.materialId,
         variantId: a.assortment ? undefined : (a.variantId ?? undefined),
         quantity: a.qty,
@@ -840,18 +886,34 @@ export default function StudioDesignCustomize() {
       if (raw) {
         const draft = JSON.parse(raw);
         const validMatIds = new Set<string>();
-        for (const s of options.slots)
-          for (const m of s.materials) validMatIds.add(m.materialId);
-        const dPlacements = (draft.placements ?? []).filter((p: BeadPlacement) =>
-          validMatIds.has(p.materialId)
-        );
-        const dCharms = (draft.charmPlacements ?? []).filter((p: CharmPlacement) =>
-          validMatIds.has(p.materialId)
-        );
+        const validSlotIds = new Set<string>();
+        const slotByMat = new Map<string, string>();
+        for (const s of options.slots) {
+          validSlotIds.add(s.constructionMethodId);
+          for (const m of s.materials) {
+            validMatIds.add(m.materialId);
+            if (!slotByMat.has(m.materialId)) slotByMat.set(m.materialId, s.constructionMethodId);
+          }
+        }
+        const fallbackSlot = options.slots[0]?.constructionMethodId;
+        const fixMethod = (mid: string, matId: string) =>
+          validSlotIds.has(mid) ? mid : (slotByMat.get(matId) ?? fallbackSlot ?? mid);
+
+        const dPlacements = (draft.placements ?? [])
+          .filter((p: BeadPlacement) => validMatIds.has(p.materialId))
+          .map((p: BeadPlacement) => ({ ...p, methodId: fixMethod(p.methodId, p.materialId) }));
+        const dCharms = (draft.charmPlacements ?? [])
+          .filter((p: CharmPlacement) => validMatIds.has(p.materialId))
+          .map((p: CharmPlacement) => ({ ...p, methodId: fixMethod(p.methodId, p.materialId) }));
         const dSelections: Record<string, SlotSelection> = {};
         for (const [k, v] of Object.entries(draft.selections ?? {})) {
-          if (validMatIds.has((v as SlotSelection).materialId))
-            dSelections[k] = v as SlotSelection;
+          const sel = v as SlotSelection;
+          if (validMatIds.has(sel.materialId)) {
+            const sep = k.indexOf("|");
+            const nextKey =
+              sep > 0 ? `${fixMethod(k.slice(0, sep), sel.materialId)}|${k.slice(sep + 1)}` : k;
+            dSelections[nextKey] = sel;
+          }
         }
         if (dPlacements.length > 0 || dCharms.length > 0 || Object.keys(dSelections).length > 0) {
           setPlacements(dPlacements);
@@ -1730,7 +1792,6 @@ export default function StudioDesignCustomize() {
           canvasModel.beadSequence.length > 0 ? canvasModel.beadSequence : undefined,
       };
 
-      await studioApi.validateDesign(payload);
       await studioApi.addDesignToCart(payload, 1);
       clearDraft();
       setDirty(false);
