@@ -56,18 +56,20 @@ function createTransporter(options?: { forcePort?: number; forceSecure?: boolean
 
   const isGmail = host.toLowerCase().includes("gmail") || user.toLowerCase().endsWith("@gmail.com");
 
-  // Determine port and secure flag
+  // Determine port and secure flag. Explicit overrides (used by fallback)
+  // always take precedence so port 465 <-> 587 retry works for Gmail too.
   let port = options?.forcePort ?? (env.SMTP_PORT ? Number(env.SMTP_PORT) : undefined);
   let secure = options?.forceSecure;
 
-  if (isGmail) {
-    // For Gmail on cloud hosting (Render, AWS, DigitalOcean), port 465 with SSL is required
-    // because cloud providers frequently block or throttle outbound port 587 / 25.
-    if (!port || port === 587) {
-      port = 465;
+  if (!options?.forcePort) {
+    if (isGmail) {
+      // On cloud hosting port 465 SSL is typically more reliable than 587.
+      if (!port || port === 587) {
+        port = 465;
+      }
+    } else if (!port) {
+      port = 587;
     }
-  } else if (!port) {
-    port = 587;
   }
 
   if (secure === undefined) {
@@ -83,6 +85,27 @@ function createTransporter(options?: { forcePort?: number; forceSecure?: boolean
     greetingTimeout: 10000,
     socketTimeout: 15000,
   });
+}
+
+let lastEmailDeliveryError: string | null = null;
+
+export function getEmailStatusSnapshot(): {
+  configured: boolean;
+  providers: string[];
+  lastError: string | null;
+} {
+  const providers: string[] = [];
+  if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN) {
+    providers.push("gmail_api");
+  }
+  if (env.RESEND_API_KEY) providers.push("resend");
+  if (env.BREVO_API_KEY) providers.push("brevo");
+  if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) providers.push("smtp");
+  return {
+    configured: providers.length > 0,
+    providers,
+    lastError: lastEmailDeliveryError,
+  };
 }
 
 export function isEmailConfigured(): boolean {
@@ -145,10 +168,12 @@ export async function sendEmail(params: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ raw }),
+        signal: AbortSignal.timeout(10000),
       });
 
       const data = (await res.json()) as any;
       if (res.ok && data?.id) {
+        lastEmailDeliveryError = null;
         console.log("[Email] Delivered successfully via Google Gmail API:", data.id);
         return { delivered: true, configured: true, providerMessageId: data.id };
       } else {
@@ -184,10 +209,12 @@ export async function sendEmail(params: {
           html: params.html ?? params.text,
           reply_to: params.replyTo,
         }),
+        signal: AbortSignal.timeout(10000),
       });
 
       const data = (await res.json()) as any;
       if (res.ok && data?.id) {
+        lastEmailDeliveryError = null;
         console.log("[Email] Delivered successfully via Resend HTTP API:", data.id);
         return { delivered: true, configured: true, providerMessageId: data.id };
       } else {
@@ -201,13 +228,13 @@ export async function sendEmail(params: {
     }
   }
 
-  // Priority 2: Brevo HTTP API (Port 443 HTTPS - Works 100% on Render Free Tier)
+  // Priority 3: Brevo HTTP API (Port 443 HTTPS - Works 100% on Render Free Tier)
   if (env.BREVO_API_KEY) {
     try {
       const fromEmail =
         env.EMAIL_FROM && !env.EMAIL_FROM.includes("reyanluxe.com")
           ? env.EMAIL_FROM
-          : (env.SMTP_USER || "renuscollection05@gmail.com");
+          : (env.GMAIL_USER || env.SMTP_USER || "renuscollection05@gmail.com");
 
       const res = await fetch("https://api.brevo.com/v3/smtp/email", {
         method: "POST",
@@ -223,10 +250,12 @@ export async function sendEmail(params: {
           htmlContent: params.html ?? params.text,
           replyTo: params.replyTo ? { email: params.replyTo } : undefined,
         }),
+        signal: AbortSignal.timeout(10000),
       });
 
       const data = (await res.json()) as any;
       if (res.ok && (data?.messageId || data?.messageIds)) {
+        lastEmailDeliveryError = null;
         console.log("[Email] Delivered successfully via Brevo HTTP API:", data.messageId);
         return { delivered: true, configured: true, providerMessageId: data.messageId || data.messageIds?.[0] };
       } else {
@@ -240,7 +269,7 @@ export async function sendEmail(params: {
     }
   }
 
-  // Priority 3: Direct SMTP (Only works on hosts without blocked outbound SMTP ports)
+  // Priority 4: Direct SMTP (Only works on hosts without blocked outbound SMTP ports)
   const user = env.SMTP_USER?.trim();
   const from =
     env.EMAIL_FROM && !env.EMAIL_FROM.includes("reyanluxe.com")
@@ -251,7 +280,8 @@ export async function sendEmail(params: {
 
   let mailer = createTransporter();
   if (!mailer) {
-    return { delivered: false, configured: true, error: lastError ?? "No mail transport available" };
+    lastEmailDeliveryError = lastError ?? "No mail transport available";
+    return { delivered: false, configured: true, error: lastEmailDeliveryError };
   }
 
   try {
@@ -263,19 +293,20 @@ export async function sendEmail(params: {
       html: params.html ?? params.text,
       replyTo: params.replyTo,
     });
+    lastEmailDeliveryError = null;
     return { delivered: true, configured: true };
   } catch (err: any) {
     const errorMsg = err?.message || String(err);
     console.error("[Email] Primary send attempt failed:", errorMsg);
 
-    // If it was a connection timeout or network block on port 587, try fallback to port 465 (SSL)
-    if (
-      (errorMsg.includes("timeout") || errorMsg.includes("ECONNREFUSED") || errorMsg.includes("ETIMEDOUT")) &&
-      env.SMTP_PORT !== 465
-    ) {
-      console.log("[Email] Retrying via port 465 (SSL) fallback...");
+    // If primary attempt timed out / refused connection, try alternate port (465 <-> 587)
+    if (errorMsg.includes("timeout") || errorMsg.includes("ECONNREFUSED") || errorMsg.includes("ETIMEDOUT")) {
+      const primaryUsed587 = env.SMTP_PORT === 587 && !(env.SMTP_HOST?.toLowerCase().includes("gmail") || user?.toLowerCase().endsWith("@gmail.com"));
+      const fallbackPort = primaryUsed587 ? 465 : 587;
+      const fallbackSecure = fallbackPort === 465;
+      console.log(`[Email] Retrying via port ${fallbackPort} fallback...`);
       try {
-        const fallbackMailer = createTransporter({ forcePort: 465, forceSecure: true });
+        const fallbackMailer = createTransporter({ forcePort: fallbackPort, forceSecure: fallbackSecure });
         if (fallbackMailer) {
           await fallbackMailer.sendMail({
             from,
@@ -285,7 +316,8 @@ export async function sendEmail(params: {
             html: params.html ?? params.text,
             replyTo: params.replyTo,
           });
-          console.log("[Email] Fallback via port 465 succeeded!");
+          lastEmailDeliveryError = null;
+          console.log(`[Email] Fallback via port ${fallbackPort} succeeded!`);
           return { delivered: true, configured: true };
         }
       } catch (fallbackErr: any) {
@@ -293,7 +325,8 @@ export async function sendEmail(params: {
       }
     }
 
-    return { delivered: false, configured: true, error: errorMsg || lastError };
+    lastEmailDeliveryError = errorMsg || lastError || "SMTP delivery failed";
+    return { delivered: false, configured: true, error: lastEmailDeliveryError ?? undefined };
   }
 }
 
@@ -304,11 +337,25 @@ export async function sendPasswordResetEmail(
   return sendEmail({
     to: email,
     subject: "Reset your Renu's Collections password",
-    text: `Reset your password using this link (valid for 1 hour): ${resetUrl}`,
+    text: `You requested a password reset for your Renu's Collections account.\n\nReset your password using this link (valid for 1 hour):\n${resetUrl}\n\nIf you did not request this, you can safely ignore this email.`,
     html: `
-      <p>You requested a password reset for your Renu's Collections account.</p>
-      <p><a href="${resetUrl}">Reset your password</a></p>
-      <p>This link expires in 1 hour. If you did not request this, ignore this email.</p>
+      <div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#FBF7F4;border-radius:12px;color:#3E2F2A;">
+        <h2 style="margin:0 0 12px;font-size:20px;color:#3E2F2A;">Reset Your Password</h2>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#5C4D47;">
+          You requested a password reset for your Renu's Collections account. Click the button below to choose a new password:
+        </p>
+        <p style="margin:24px 0;">
+          <a href="${resetUrl}" style="display:inline-block;padding:12px 24px;background:#B66F72;color:#FFFFFF;text-decoration:none;border-radius:8px;font-weight:bold;font-size:14px;">
+            Reset Password
+          </a>
+        </p>
+        <p style="margin:0 0 12px;font-size:12px;color:#756861;word-break:break-all;">
+          Or copy and paste this link into your browser:<br />${resetUrl}
+        </p>
+        <p style="margin:0;font-size:12px;color:#756861;">
+          This link expires in 1 hour. If you did not request this, you can safely ignore this email.
+        </p>
+      </div>
     `,
   });
 }

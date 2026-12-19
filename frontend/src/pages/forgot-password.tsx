@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, formatApiErrorMessage } from "@/lib/queryClient";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
@@ -6,29 +6,38 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Footer from "@/components/footer";
-import { useToast } from "@/hooks/use-toast";
 import { SEO } from "@/components/SEO";
+import { AuthNoticeDialog, type AuthNoticeState } from "@/components/AuthNoticeDialog";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [notice, setNotice] = useState<AuthNoticeState | null>(null);
   const navigate = useNavigate();
-  const { toast } = useToast();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLoading) return;
     setIsLoading(true);
     try {
-      await apiRequest('POST', '/api/v1/auth/forgot-password', { email });
-      toast({
-        title: "Check your email",
-        description: "If an account exists, a reset link has been sent.",
+      const trimmedEmail = email.trim();
+      await apiRequest('POST', '/api/v1/auth/forgot-password', { email: trimmedEmail });
+      setNotice({
+        tone: "success",
+        title: "Check Your Inbox",
+        message: `If an account is registered with ${trimmedEmail}, we've sent a password reset link. Please also check your Spam or Promotions folder if you don't see it within a couple of minutes.`,
+        secondaryLabel: "Send Again",
+        onSecondary: () => {},
+        primaryLabel: "Back to Login",
+        onPrimary: () => navigate("/login"),
       });
-      navigate("/login");
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to send reset email.';
-      toast({ title: "Request failed", description: message, variant: "destructive" });
+      const clean = formatApiErrorMessage(error);
+      setNotice({
+        title: "Couldn't Send Reset Link",
+        message: clean || "We couldn't send the reset email right now. Please try again in a moment.",
+        primaryLabel: "OK",
+      });
     } finally {
       setIsLoading(false);
     }
@@ -81,6 +90,7 @@ export default function ForgotPassword() {
         </div>
       </main>
       <Footer />
+      <AuthNoticeDialog notice={notice} onClose={() => setNotice(null)} />
     </div>
   );
 }

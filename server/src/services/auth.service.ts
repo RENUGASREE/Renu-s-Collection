@@ -237,8 +237,13 @@ export async function forgotPassword(email: string, repo = getUserRepo()): Promi
     passwordResetExpires: new Date(Date.now() + 60 * 60 * 1000),
   });
 
+  const rawBaseUrl = (env.FRONTEND_URL || "").replace(/\/+$/, "");
+  const effectiveBaseUrl =
+    env.isProduction && (!rawBaseUrl || /localhost|127\.0\.0\.1/.test(rawBaseUrl))
+      ? "https://renu-s-collection-6lui.onrender.com"
+      : rawBaseUrl;
   const basePath = (env.FRONTEND_BASE_PATH || "/").replace(/\/$/, "");
-  const resetUrl = `${env.FRONTEND_URL}${basePath}/reset-password?token=${resetToken}`;
+  const resetUrl = `${effectiveBaseUrl}${basePath}/reset-password?token=${resetToken}`;
 
   const delivery = await sendPasswordResetEmail(user.email, resetUrl);
   if (!delivery.delivered) {

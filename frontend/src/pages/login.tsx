@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
@@ -6,15 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Footer from "@/components/footer";
-import { apiRequest } from "../lib/queryClient";
+import { apiRequest, formatApiErrorMessage } from "../lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { SEO } from "@/components/SEO";
+import { AuthNoticeDialog, type AuthNoticeState } from "@/components/AuthNoticeDialog";
 
 export default function Login() {
   const [identifier, setIdentifier] = useState(""); // email or username
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [notice, setNotice] = useState<AuthNoticeState | null>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
@@ -31,7 +34,7 @@ export default function Login() {
     if (isLoading) return;
     setIsLoading(true);
     try {
-      const response = await apiRequest('POST', '/api/v1/auth/login', { email: identifier, password });
+      const response = await apiRequest('POST', '/api/v1/auth/login', { email: identifier.trim(), password });
       const data = await response.json();
       login(
         data.data.accessToken,
@@ -46,9 +49,41 @@ export default function Login() {
       toast({ title: "Login successful", description: "Welcome back!" });
       navigate(redirectTarget, { replace: true });
     } catch (error: any) {
-      console.error("Login failed:", error);
-      const message = error?.message || 'Login failed. Please check your credentials.';
-      toast({ title: "Login failed", description: message, variant: "destructive" });
+      const raw = String(error?.message || "");
+      const clean = formatApiErrorMessage(error);
+      const isCredentialMismatch =
+        raw.startsWith("401:") ||
+        clean.toLowerCase().includes("invalid email or password") ||
+        clean.toLowerCase().includes("sign in with google");
+      const isRateLimited = raw.startsWith("429:") || clean.toLowerCase().includes("too many");
+
+      if (isRateLimited) {
+        setNotice({
+          title: "Please Wait a Moment",
+          message: "Too many login attempts in a short time. Please wait a minute and try again.",
+          primaryLabel: "Got It",
+        });
+      } else if (isCredentialMismatch) {
+        setNotice({
+          title: "Let's Double-Check Your Details",
+          message:
+            clean.toLowerCase().includes("google")
+              ? clean
+              : "The email or password you entered didn't match our records. It happens—please check for any typo or Caps Lock and try again.",
+          secondaryLabel: "Forgot Password?",
+          onSecondary: () => navigate("/forgot-password"),
+          primaryLabel: "Try Again",
+          onPrimary: () => {
+            setTimeout(() => passwordInputRef.current?.focus(), 50);
+          },
+        });
+      } else {
+        setNotice({
+          title: "Unable to Sign In",
+          message: clean || "Please check your details and try again.",
+          primaryLabel: "Try Again",
+        });
+      }
     } finally {
       setIsLoading(false);
     }
@@ -84,6 +119,7 @@ export default function Login() {
                 <Label htmlFor="password">Password</Label>
                 <div className="relative">
                   <Input
+                    ref={passwordInputRef}
                     id="password"
                     name="password"
                     type={showPassword ? "text" : "password"}
@@ -145,6 +181,7 @@ export default function Login() {
         </main>
         <Footer />
       </div>
+      <AuthNoticeDialog notice={notice} onClose={() => setNotice(null)} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, formatApiErrorMessage } from "@/lib/queryClient";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
@@ -8,11 +8,13 @@ import { Label } from "@/components/ui/label";
 import Footer from "@/components/footer";
 import { useToast } from "@/hooks/use-toast";
 import { SEO } from "@/components/SEO";
+import { AuthNoticeDialog, type AuthNoticeState } from "@/components/AuthNoticeDialog";
 
 export default function ResetPassword() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [notice, setNotice] = useState<AuthNoticeState | null>(null);
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token") || "";
   const navigate = useNavigate();
@@ -21,18 +23,28 @@ export default function ResetPassword() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token) {
-      toast({
-        title: "Invalid reset link",
-        description: "Request a new password reset email.",
-        variant: "destructive",
+      setNotice({
+        title: "Reset Link Expired or Missing",
+        message: "This password reset link is incomplete or expired. Please request a fresh reset email.",
+        secondaryLabel: "Request New Link",
+        onSecondary: () => navigate("/forgot-password"),
+        primaryLabel: "OK",
       });
       return;
     }
     if (password !== confirmPassword) {
-      toast({
-        title: "Passwords do not match",
-        description: "Please confirm both passwords are identical.",
-        variant: "destructive",
+      setNotice({
+        title: "Passwords Don't Match",
+        message: "Please make sure both password fields match before saving.",
+        primaryLabel: "Fix Passwords",
+      });
+      return;
+    }
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      setNotice({
+        title: "Choose a Stronger Password",
+        message: "Your new password needs at least 8 characters with both a letter and a number.",
+        primaryLabel: "OK",
       });
       return;
     }
@@ -44,8 +56,13 @@ export default function ResetPassword() {
       toast({ title: "Password reset successful", description: "You can now log in." });
       navigate("/login");
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Password reset failed.";
-      toast({ title: "Password reset failed", description: message, variant: "destructive" });
+      setNotice({
+        title: "Unable to Reset Password",
+        message: formatApiErrorMessage(error) || "This reset link may have expired. Please request a new one.",
+        secondaryLabel: "Request New Link",
+        onSecondary: () => navigate("/forgot-password"),
+        primaryLabel: "OK",
+      });
     } finally {
       setIsLoading(false);
     }
@@ -108,6 +125,7 @@ export default function ResetPassword() {
         </main>
         <Footer />
       </div>
+      <AuthNoticeDialog notice={notice} onClose={() => setNotice(null)} />
     </div>
   );
 }

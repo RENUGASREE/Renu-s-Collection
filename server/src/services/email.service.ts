@@ -1,4 +1,4 @@
-import { env } from "../config/env.js";
+import { sendEmail as deliverViaTransport, isEmailConfigured } from "../utils/email.js";
 
 export interface EmailOptions {
   to: string | string[];
@@ -61,13 +61,18 @@ class DevEmailService implements EmailService {
 
 class ProductionEmailService implements EmailService {
   async sendEmail(options: EmailOptions): Promise<void> {
-    // TODO: Integrate with actual email service (SendGrid, AWS SES, etc.)
-    // For now, fall back to dev service
-    console.log("[PRODUCTION EMAIL SERVICE - NOT CONFIGURED]", {
-      to: options.to,
-      subject: options.subject,
-    });
-    throw new Error("Email service not configured");
+    const recipients = Array.isArray(options.to) ? options.to : [options.to];
+    for (const to of recipients) {
+      const res = await deliverViaTransport({
+        to,
+        subject: options.subject,
+        text: options.text ?? options.subject,
+        html: options.html,
+      });
+      if (!res.delivered) {
+        throw new Error(res.error || "Email delivery failed");
+      }
+    }
   }
 
   async sendOrderConfirmation(data: OrderEmailData): Promise<void> {
@@ -130,8 +135,7 @@ let emailServiceInstance: EmailService;
 
 export function getEmailService(): EmailService {
   if (!emailServiceInstance) {
-    // Use production service if SMTP is configured
-    if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
+    if (isEmailConfigured()) {
       emailServiceInstance = new ProductionEmailService();
     } else {
       emailServiceInstance = new DevEmailService();

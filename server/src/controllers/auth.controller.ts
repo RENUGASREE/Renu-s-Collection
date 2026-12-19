@@ -2,6 +2,7 @@ import { Response, NextFunction, Request } from "express";
 import jwt from "jsonwebtoken";
 import * as authService from "../services/auth.service.js";
 import { env } from "../config/env.js";
+import { isEmailConfigured } from "../utils/email.js";
 
 const REFRESH_COOKIE = "reyan_refresh_token";
 
@@ -132,6 +133,13 @@ export async function me(req: Request, res: Response, next: NextFunction) {
 
 export async function forgotPassword(req: Request, res: Response, next: NextFunction) {
   try {
+    if (!isEmailConfigured()) {
+      res.status(503).json({
+        success: false,
+        message: "Password reset emails are temporarily unavailable while email delivery is being set up. Please contact renuscollection05@gmail.com for help.",
+      });
+      return;
+    }
     await authService.forgotPassword(req.body.email);
     res.json({
       success: true,

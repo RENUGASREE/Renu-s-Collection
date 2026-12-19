@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import mongoose from "mongoose";
 import { checkPostgresConnectivity } from "../db/postgres.js";
 import { env } from "../config/env.js";
+import { getEmailStatusSnapshot } from "../utils/email.js";
 
 export async function healthCheck(_req: Request, res: Response): Promise<void> {
   const mongoConnected = mongoose.connection.readyState === 1;
@@ -23,6 +24,8 @@ export async function healthCheck(_req: Request, res: Response): Promise<void> {
     provider: "supabase_storage",
   };
 
+  const emailSnapshot = getEmailStatusSnapshot();
+
   const isHealthy = pgResult.connected;
 
   res.status(isHealthy ? 200 : 503).json({
@@ -33,6 +36,11 @@ export async function healthCheck(_req: Request, res: Response): Promise<void> {
       primaryDatabase: "postgresql",
       postgresql: postgresqlStatus,
       storage: storageStatus,
+      email: {
+        status: emailSnapshot.configured ? "configured" : "not_configured",
+        providers: emailSnapshot.providers,
+        lastError: emailSnapshot.lastError,
+      },
       mongodb: mongoStatus,
     },
   });

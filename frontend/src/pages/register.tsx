@@ -5,10 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Footer from "@/components/footer";
-import { apiRequest } from "../lib/queryClient";
+import { apiRequest, formatApiErrorMessage } from "../lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "../contexts/AuthContext";
 import { SEO } from "@/components/SEO";
+import { AuthNoticeDialog, type AuthNoticeState } from "@/components/AuthNoticeDialog";
 
 export default function Register() {
   const [name, setName] = useState("");
@@ -18,6 +19,7 @@ export default function Register() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [notice, setNotice] = useState<AuthNoticeState | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
@@ -32,23 +34,35 @@ export default function Register() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password !== confirmPassword) {
-      toast({ title: "Passwords do not match", description: "Please confirm both passwords are identical.", variant: "destructive" });
+      setNotice({
+        title: "Passwords Don't Match",
+        message: "Please make sure both password fields match before creating your account.",
+        primaryLabel: "Check Passwords",
+      });
       return;
     }
     if (password.length < 8) {
-      toast({ title: "Password too short", description: "Password must be at least 8 characters.", variant: "destructive" });
+      setNotice({
+        title: "Password Too Short",
+        message: "Please choose a password with at least 8 characters.",
+        primaryLabel: "OK",
+      });
       return;
     }
     if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
-      toast({ title: "Password too weak", description: "Password must contain at least one letter and one number.", variant: "destructive" });
+      setNotice({
+        title: "Add a Letter and a Number",
+        message: "Your password needs at least one letter and one number.",
+        primaryLabel: "OK",
+      });
       return;
     }
     if (isLoading) return;
     setIsLoading(true);
     try {
       const response = await apiRequest('POST', '/api/v1/auth/register', {
-        username: name,
-        email,
+        username: name.trim(),
+        email: email.trim(),
         password,
       });
       const data = await response.json();
@@ -65,9 +79,14 @@ export default function Register() {
       );
       navigate(redirectTarget, { replace: true });
     } catch (err: any) {
-      console.error('Registration failed:', err);
-      const message = err?.message || 'Registration failed. Please try again.';
-      toast({ title: "Registration failed", description: message, variant: "destructive" });
+      const clean = formatApiErrorMessage(err);
+      const alreadyExists = clean.toLowerCase().includes("already") || clean.toLowerCase().includes("exists");
+      setNotice({
+        title: alreadyExists ? "Account Already Exists" : "Couldn't Complete Sign Up",
+        message: clean || "Please review your details and try again.",
+        ...(alreadyExists ? { secondaryLabel: "Go to Login", onSecondary: () => navigate("/login") } : {}),
+        primaryLabel: "OK",
+      });
     } finally {
       setIsLoading(false);
     }
@@ -209,6 +228,7 @@ export default function Register() {
         </main>
         <Footer />
       </div>
+      <AuthNoticeDialog notice={notice} onClose={() => setNotice(null)} />
     </div>
   );
 }
