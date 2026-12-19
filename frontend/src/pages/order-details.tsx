@@ -167,8 +167,12 @@ export default function OrderDetails() {
     }
   };
 
-  const handleCancelOrder = async (orderIdToCancel: string) => {
-    if (!confirm('Are you sure you want to cancel this order?')) return;
+  const handleCancelOrder = async (orderIdToCancel: string, paymentStatus?: string) => {
+    const confirmMsg =
+      paymentStatus === 'paid'
+        ? 'Are you sure you wish to cancel this order? Your refund will be processed within 24 hours.'
+        : 'Are you sure you wish to cancel this order?';
+    if (!confirm(confirmMsg)) return;
 
     try {
       const response = await apiRequest('POST', `/api/v1/orders/${orderIdToCancel}/cancel`);
@@ -177,7 +181,10 @@ export default function OrderDetails() {
       if (data.success) {
         toast({
           title: 'Order Cancelled',
-          description: 'Your order has been cancelled successfully',
+          description:
+            paymentStatus === 'paid'
+              ? 'Your order has been cancelled. Your refund will be processed within 24 hours.'
+              : 'Your order has been cancelled successfully.',
         });
         fetchOrder();
       } else {
@@ -590,6 +597,12 @@ export default function OrderDetails() {
                   </div>
                 </div>
 
+                {order.status === 'cancelled' && order.paymentStatus === 'paid' && (
+                  <p className="text-[11px] text-center text-[#756861] dark:text-muted-foreground mt-2">
+                    Your refund will be processed within 24 hours.
+                  </p>
+                )}
+
                 {/* Cancellation action if permitted (within 24 hours of placement) */}
                 {(order.status === 'pending' || order.status === 'processing') && (() => {
                   const createdMs = new Date(order.createdAt).getTime();
@@ -598,7 +611,7 @@ export default function OrderDetails() {
                     <div className="space-y-1.5 mt-2">
                       <Button 
                         variant="outline"
-                        onClick={() => handleCancelOrder(order._id)}
+                        onClick={() => handleCancelOrder(order._id, order.paymentStatus)}
                         className="w-full border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950/40 text-xs rounded-xl"
                       >
                         Cancel Order

@@ -602,6 +602,12 @@ export async function updateCartItemQuantity(
     if (quantity < 1) {
       await getCartRepo().deleteItem(itemId, client);
     } else {
+      // Validate stock for Studio V2 custom design items
+      if (item.itemType === "custom_design" && (item.studioDesign as any)?.version === 2) {
+        const { assertStudioCartAvailability } = await import("./studio-reservation.service.js");
+        await assertStudioCartAvailability(item.studioDesign as IStudioV2DesignPayload, quantity, client);
+      }
+
       // Validate stock for product items
       if (item.productId) {
         const product = await getProductRepo().findById(item.productId, client);
@@ -799,6 +805,9 @@ export async function addStudioDesignToCart(
   };
 
   const qty = input.quantity && input.quantity > 0 ? Math.floor(input.quantity) : 1;
+  const { assertStudioCartAvailability } = await import("./studio-reservation.service.js");
+  await assertStudioCartAvailability(storedPayload, qty, client);
+
   const sku = `STUDIO-${String(storedPayload.designCode || storedPayload.baseDesignId).slice(0, 24)}`;
 
   await getCartRepo().addItem(

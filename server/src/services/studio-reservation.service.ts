@@ -135,6 +135,47 @@ export function computeStockLinesFromPayload(
 // Creation
 // ---------------------------------------------------------------------------
 
+export function formatInsufficientStudioStockMessage(
+  shortLines: Array<{ variantId: string; quantity: number; available: number }>,
+  payload?: IStudioV2DesignPayload
+): string {
+  const labelByVariant = new Map<string, string>();
+  for (const comp of payload?.components ?? []) {
+    if (!comp.variantId) continue;
+    const mat = comp.materialName?.trim() || "Material";
+    const varName = comp.variantName?.trim();
+    labelByVariant.set(
+      comp.variantId,
+      varName ? `${mat} (${varName})` : mat
+    );
+  }
+  const details = shortLines.map((l) => {
+    const name = labelByVariant.get(l.variantId) ?? `Item ${l.variantId.slice(0, 8)}`;
+    return l.available <= 0
+      ? `${name} is out of stock (need ${l.quantity})`
+      : `${name}: need ${l.quantity}, only ${l.available} available`;
+  });
+  return `Insufficient studio stock: ${details.join("; ")}`;
+}
+
+/**
+ * Validates studio component availability for cart add/quantity updates
+ * without mutating inventory.
+ */
+export async function assertStudioCartAvailability(
+  payload: IStudioV2DesignPayload,
+  quantity: number,
+  client?: IDbClient
+): Promise<void> {
+  const lines = computeStockLinesFromPayload(payload, quantity);
+  if (lines.length === 0) return;
+  const availability = await checkAvailability(lines, client);
+  if (!availability.available) {
+    const short = availability.lines.filter((l) => l.available < l.quantity);
+    throw new AppError(formatInsufficientStudioStockMessage(short, payload), 409);
+  }
+}
+
 export interface ICreateCheckoutReservationInput {
   userId: string;
   payload: IStudioV2DesignPayload;
@@ -190,9 +231,7 @@ export async function createCheckoutReservation(
     if (!availability.available) {
       const short = availability.lines.filter((l) => l.available < l.quantity);
       throw new AppError(
-        `Insufficient studio inventory: ${short
-          .map((l) => `variant ${l.variantId} (need ${l.quantity}, have ${l.available})`)
-          .join("; ")}`,
+        formatInsufficientStudioStockMessage(short, input.payload),
         409
       );
     }

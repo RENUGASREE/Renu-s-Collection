@@ -217,7 +217,9 @@ export default function Checkout() {
     } catch (error: any) {
       console.error('Error creating order:', error);
       const rawMessage = error.message || '';
-      const isPriceChange = rawMessage.includes('409') || rawMessage.toLowerCase().includes('price for') || rawMessage.toLowerCase().includes('rates');
+      const lowerMsg = rawMessage.toLowerCase();
+      const isInventoryError = lowerMsg.includes('insufficient') || lowerMsg.includes('out of stock');
+      const isPriceChange = !isInventoryError && (rawMessage.includes('409') || lowerMsg.includes('price for') || lowerMsg.includes('rates'));
       const cleanMessage = rawMessage.replace(/^\d+:\s*/, '');
 
       // Synchronize cart items to display current prices & total in UI
