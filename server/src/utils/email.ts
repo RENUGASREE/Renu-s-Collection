@@ -325,8 +325,9 @@ export async function sendEmail(params: {
       }
     }
 
-    lastEmailDeliveryError = errorMsg || lastError || "SMTP delivery failed";
-    return { delivered: false, configured: true, error: lastEmailDeliveryError ?? undefined };
+    const combinedError = lastError ? `${lastError} | SMTP: ${errorMsg}` : errorMsg || "SMTP delivery failed";
+    lastEmailDeliveryError = combinedError;
+    return { delivered: false, configured: true, error: combinedError };
   }
 }
 
