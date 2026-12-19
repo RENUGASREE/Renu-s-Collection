@@ -56,11 +56,23 @@ export default function AddressManager({
     fetchAddresses();
   }, []);
 
-  const fetchAddresses = async () => {
+  const fetchAddresses = async (preferAddressId?: string) => {
     try {
       const response = await apiRequest('GET', '/api/v1/addresses');
       const data = await response.json();
-      setAddresses(data.data);
+      const list: Address[] = Array.isArray(data.data) ? data.data : [];
+      setAddresses(list);
+
+      if (onSelectAddress && list.length > 0) {
+        const preferred = preferAddressId ? list.find((a) => a._id === preferAddressId) : undefined;
+        const currentStillExists = selectedAddressId ? list.some((a) => a._id === selectedAddressId) : false;
+        if (preferred) {
+          onSelectAddress(preferred);
+        } else if (!currentStillExists) {
+          const defaultAddr = list.find((a) => a.isDefault) || list[0];
+          if (defaultAddr) onSelectAddress(defaultAddr);
+        }
+      }
     } catch (error) {
       toast({
         title: 'Error',
@@ -76,14 +88,25 @@ export default function AddressManager({
     e.preventDefault();
     
     try {
+      let createdOrUpdatedId: string | undefined;
       if (editingAddress) {
         const response = await apiRequest('PATCH', `/api/v1/addresses/${editingAddress._id}`, formData);
         if (response.ok) {
+          const resJson = await response.json().catch(() => null);
+          if (resJson?.data?.isDefault) createdOrUpdatedId = resJson.data._id;
           toast({ title: 'Success', description: 'Address updated' });
         }
       } else {
-        const response = await apiRequest('POST', '/api/v1/addresses', formData);
+        const wasFirstAddress = addresses.length === 0;
+        const response = await apiRequest('POST', '/api/v1/addresses', {
+          ...formData,
+          isDefault: wasFirstAddress ? true : formData.isDefault,
+        });
         if (response.ok) {
+          const resJson = await response.json().catch(() => null);
+          if (wasFirstAddress || resJson?.data?.isDefault) {
+            createdOrUpdatedId = resJson?.data?._id;
+          }
           toast({ title: 'Success', description: 'Address added' });
         }
       }
@@ -102,7 +125,7 @@ export default function AddressManager({
         phone: '',
         isDefault: false,
       });
-      fetchAddresses();
+      await fetchAddresses(createdOrUpdatedId);
     } catch (error) {
       toast({
         title: 'Error',
@@ -152,7 +175,7 @@ export default function AddressManager({
       const response = await apiRequest('PATCH', `/api/v1/addresses/${addressId}/default`);
       if (response.ok) {
         toast({ title: 'Success', description: 'Default address updated' });
-        fetchAddresses();
+        fetchAddresses(addressId);
       }
     } catch (error) {
       toast({

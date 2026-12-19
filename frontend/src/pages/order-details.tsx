@@ -590,16 +590,29 @@ export default function OrderDetails() {
                   </div>
                 </div>
 
-                {/* Cancellation action if permitted */}
-                {order.status === 'pending' && (
-                  <Button 
-                    variant="outline"
-                    onClick={() => handleCancelOrder(order._id)}
-                    className="w-full mt-2 border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950/40 text-xs rounded-xl"
-                  >
-                    Cancel Order
-                  </Button>
-                )}
+                {/* Cancellation action if permitted (within 24 hours of placement) */}
+                {(order.status === 'pending' || order.status === 'processing') && (() => {
+                  const createdMs = new Date(order.createdAt).getTime();
+                  const canCancel = Number.isFinite(createdMs) && Date.now() - createdMs <= 24 * 60 * 60 * 1000;
+                  return canCancel ? (
+                    <div className="space-y-1.5 mt-2">
+                      <Button 
+                        variant="outline"
+                        onClick={() => handleCancelOrder(order._id)}
+                        className="w-full border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950/40 text-xs rounded-xl"
+                      >
+                        Cancel Order
+                      </Button>
+                      <p className="text-[11px] text-center text-[#756861] dark:text-muted-foreground">
+                        Orders can be cancelled within 24 hours of placement.
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-center text-[#756861] dark:text-muted-foreground mt-2 italic">
+                      The 24-hour cancellation window for this order has expired.
+                    </p>
+                  );
+                })()}
 
                 <Button asChild className="w-full bg-[#B66F72] hover:bg-[#95565A] text-white rounded-xl text-xs py-5 mt-2">
                   <Link to="/products" className="flex items-center justify-center gap-1.5">

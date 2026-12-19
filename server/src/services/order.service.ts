@@ -1123,6 +1123,10 @@ export async function cancelOrder(userId: string, orderId: string): Promise<IOrd
   if (!["pending", "processing"].includes(order.status)) {
     throw new AppError("Order cannot be cancelled", 400);
   }
+  const createdAtMs = new Date(order.createdAt).getTime();
+  if (Number.isFinite(createdAtMs) && Date.now() - createdAtMs > 24 * 60 * 60 * 1000) {
+    throw new AppError("Orders can only be cancelled within 24 hours of placement.", 400);
+  }
 
   // Release Studio V2 reservations (reserved or allocated) — best effort.
   try {

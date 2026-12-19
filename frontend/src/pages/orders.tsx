@@ -127,6 +127,11 @@ export default function Orders() {
     }
   };
 
+  const isWithin24Hours = (createdAt: string) => {
+    const ms = new Date(createdAt).getTime();
+    return Number.isFinite(ms) && Date.now() - ms <= 24 * 60 * 60 * 1000;
+  };
+
   const handleCancelOrder = async (orderId: string) => {
     if (!confirm('Are you sure you wish to cancel this order?')) return;
 
@@ -340,16 +345,27 @@ export default function Orders() {
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        {order.status === 'pending' && (
-                          <Button 
-                            size="sm" 
-                            variant="outline"
-                            onClick={() => handleCancelOrder(order._id)}
-                            className="border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950/40 text-xs rounded-lg"
-                          >
-                            Cancel Order
-                          </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(order.status === 'pending' || order.status === 'processing') && (
+                          isWithin24Hours(order.createdAt) ? (
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] text-[#756861] dark:text-muted-foreground hidden sm:inline">
+                                Cancellable within 24h
+                              </span>
+                              <Button 
+                                size="sm" 
+                                variant="outline"
+                                onClick={() => handleCancelOrder(order._id)}
+                                className="border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950/40 text-xs rounded-lg"
+                              >
+                                Cancel Order
+                              </Button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-[#756861] dark:text-muted-foreground italic">
+                              24h cancellation window expired
+                            </span>
+                          )
                         )}
                         <Button 
                           asChild 
