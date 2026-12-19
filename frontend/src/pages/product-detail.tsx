@@ -1137,8 +1137,8 @@ export default function ProductDetail() {
 
             {/* Out of Stock Notice */}
             {!product.isInStock && (
-              <div className="bg-destructive/10 border border-destructive/20 text-destructive text-sm font-medium px-4 py-3 rounded-lg flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0" />
+              <div className="bg-[#FFF8F6] dark:bg-card border border-[#B66F72]/40 text-[#3E2F2A] dark:text-foreground text-sm font-medium px-4 py-3 rounded-lg flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 text-[#B66F72]" />
                 <span>This exclusive piece is currently out of stock.</span>
               </div>
             )}
