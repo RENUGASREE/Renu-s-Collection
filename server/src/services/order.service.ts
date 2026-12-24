@@ -35,7 +35,7 @@ import * as studioPricingService from "./studio-pricing.service.js";
 import * as studioReservationService from "./studio-reservation.service.js";
 import * as productCustomizationInventory from "./product-customization-inventory.service.js";
 import * as studioSnapshotService from "./studio-order-snapshot.service.js";
-import { notifyOrderConfirmation, notifyOrderShipped } from "./order-notification.service.js";
+import { notifyAdminNewOrder, notifyOrderConfirmation, notifyOrderShipped } from "./order-notification.service.js";
 import type { IStudioV2DesignPayload } from "../types/studio-v2.types.js";
 import type { IAddress } from "../models/User.js";
 import type { OrderStatus } from "../types/index.js";
@@ -1082,6 +1082,7 @@ export async function createOrderFromCart(
   // Order confirmation email — fire-and-forget; deduped + logged in
   // email_notifications, dispatch itself skips COMMERCE_MODE=test orders.
   notifyOrderConfirmation(order);
+  notifyAdminNewOrder(order);
 
   return order;
 }

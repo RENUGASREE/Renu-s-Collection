@@ -46,21 +46,21 @@ export async function getDashboardStats() {
         `SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE is_active = TRUE) AS active FROM products;`
       ),
       PostgresDatabase.query<{
-        product_id: string;
+        id: string;
         name: string;
-        quantity_sold: string | number;
-        revenue: string | number;
+        sku: string | null;
+        review_count: string | number;
+        average_rating: string | number;
       }>(
         `SELECT 
-           oi.product_id,
-           oi.name,
-           SUM(oi.quantity) as quantity_sold,
-           SUM(oi.subtotal) as revenue
-         FROM order_items oi
-         JOIN orders o ON o.id = oi.order_id
-         WHERE o.payment_status = 'paid'
-         GROUP BY oi.product_id, oi.name
-         ORDER BY quantity_sold DESC
+           id,
+           name,
+           sku,
+           review_count,
+           average_rating
+         FROM products
+         WHERE is_active = TRUE AND COALESCE(review_count, 0) > 0
+         ORDER BY average_rating DESC, review_count DESC, created_at DESC
          LIMIT 5;`
       ),
       listLowStockProducts(),
@@ -85,13 +85,13 @@ export async function getDashboardStats() {
     const totalProducts = Number(productsCountRes.rows[0]?.total || 0);
     const activeProducts = Number(productsCountRes.rows[0]?.active || 0);
 
-    const topProducts = topProductsRes.rows.map((p, index) => ({
-      id: p.product_id || `product-${index}`,
-      _id: p.product_id,
+    const topProducts = topProductsRes.rows.map((p) => ({
+      id: p.id,
+      _id: p.id,
       name: p.name,
-      sku: "",
-      reviewCount: 0,
-      averageRating: 0,
+      sku: p.sku || "",
+      reviewCount: Number(p.review_count || 0),
+      averageRating: Number(p.average_rating || 0),
     }));
 
     return {

@@ -23,7 +23,8 @@ export type OrderEmailEvent =
   | "order_confirmation"
   | "payment_received"
   | "order_shipped"
-  | "refund_processed";
+  | "refund_processed"
+  | "admin_new_order";
 
 type SendEmailFn = typeof sendEmail;
 
@@ -125,6 +126,66 @@ function addressBlock(order: IOrderRecord): string {
 // Templates per event
 // ---------------------------------------------------------------------------
 
+function adminRecipient(): string {
+  return (env.CONTACT_NOTIFICATION_EMAIL || "renuscollection05@gmail.com").trim();
+}
+
+function formatItemDetailsText(item: IOrderRecord["items"][number]): string {
+  const parts: string[] = [];
+  if (item.sku) parts.push(`SKU: ${item.sku}`);
+  if (item.itemType === "custom_design") parts.push("Studio Custom Design");
+  if (item.customization && typeof item.customization === "object") {
+    const entries = Object.entries(item.customization)
+      .filter(([, v]) => v !== null && v !== undefined && v !== "")
+      .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`);
+    if (entries.length) parts.push(`Customization (${entries.join(", ")})`);
+  }
+  if (item.studioDesign && typeof item.studioDesign === "object") {
+    const sd = item.studioDesign as any;
+    const sdParts: string[] = [];
+    if (sd.designName || sd.baseDesignName) sdParts.push(`Design: ${sd.designName || sd.baseDesignName}`);
+    if (sd.wristSize) sdParts.push(`Wrist Size: ${sd.wristSize}`);
+    if (sd.finish) sdParts.push(`Finish: ${sd.finish}`);
+    if (sd.closureOption) sdParts.push(`Closure: ${sd.closureOption}`);
+    if (Array.isArray(sd.slots) && sd.slots.length > 0) sdParts.push(`${sd.slots.length} placed components`);
+    if (sdParts.length) parts.push(sdParts.join(", "));
+  }
+  return parts.join(" | ");
+}
+
+function adminOrderItemsRows(order: IOrderRecord): string {
+  const items = order.items ?? [];
+  return items
+    .map((i) => {
+      const details = formatItemDetailsText(i);
+      return `<tr>
+        <td style="padding:10px 6px 10px 0;border-bottom:1px solid #F1E6DF;font-size:14px;vertical-align:top;">
+          <div style="font-weight:600;color:#342824;">${esc(i.name)}</div>
+          ${details ? `<div style="font-size:12px;color:#756861;margin-top:2px;">${esc(details)}</div>` : ""}
+        </td>
+        <td style="padding:10px 6px;border-bottom:1px solid #F1E6DF;font-size:13px;text-align:center;vertical-align:top;white-space:nowrap;">${i.quantity} &times; ${inr(i.unitPrice)}</td>
+        <td style="padding:10px 0 10px 6px;border-bottom:1px solid #F1E6DF;font-size:14px;font-weight:600;text-align:right;vertical-align:top;white-space:nowrap;">${inr(i.subtotal)}</td>
+      </tr>`;
+    })
+    .join("");
+}
+
+function adminAddressBlock(order: IOrderRecord): string {
+  const a = order.shippingAddress as any;
+  if (!a) return `<p style="font-size:13px;color:#756861;margin:0;">No shipping address provided.</p>`;
+  const lines = [
+    a.fullName || a.name,
+    a.line1,
+    a.line2,
+    [a.city, a.state, a.postalCode || a.pincode].filter(Boolean).join(", "),
+    a.country,
+    a.phone ? `Phone: ${a.phone}` : null,
+  ]
+    .filter(Boolean)
+    .map(esc);
+  return `<p style="font-size:14px;margin:0;line-height:1.6;">${lines.join("<br>")}</p>`;
+}
+
 function buildContent(order: IOrderRecord, eventType: OrderEmailEvent): { subject: string; text: string; html: string } {
   const name = customerName(order);
   const num = order.orderNumber;
@@ -190,6 +251,67 @@ function buildContent(order: IOrderRecord, eventType: OrderEmailEvent): { subjec
           <table style="width:100%;border-collapse:collapse;">${orderTotalsRows(order)}</table>`),
       };
     }
+    case "admin_new_order": {
+      const subject = `New Order ${num} (${inr(order.total)}) — ${name}`;
+      const placedAt = new Date(order.createdAt || Date.now()).toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+      const phone = order.phone || (order.shippingAddress as any)?.phone || "—";
+      const addr = order.shippingAddress as any;
+      const addrText = addr
+        ? [addr.fullName || addr.name, addr.line1, addr.line2, addr.city, addr.state, addr.postalCode || addr.pincode, addr.country]
+            .filter(Boolean)
+            .join(", ")
+        : "—";
+      const detailedItemsText = (order.items ?? [])
+        .map((i) => {
+          const d = formatItemDetailsText(i);
+          return `- ${i.name} | Qty: ${i.quantity} x ${inr(i.unitPrice)} = ${inr(i.subtotal)}${d ? ` (${d})` : ""}`;
+        })
+        .join("\n");
+      const adminOrdersUrl = `${siteUrl()}/admin/orders`;
+      return {
+        subject,
+        text: `New Order Received: ${num}\nPlaced At: ${placedAt}\nStatus: ${order.status}\nPayment: ${(order.paymentMethod || "").toUpperCase()} (${order.paymentStatus})\n${order.couponCode ? `Coupon: ${order.couponCode}\n` : ""}\nCustomer:\nName: ${name}\nEmail: ${order.email || "—"}\nPhone: ${phone}\nShipping Address: ${addrText}\n${order.notes ? `Notes: ${order.notes}\n` : ""}\nItems:\n${detailedItemsText}\n\n${totalsText}\n\nManage order: ${adminOrdersUrl}`,
+        html: baseLayout(subject, `
+          <h2 style="margin:0 0 8px;font-size:20px;">New Order Placed: ${esc(num)}</h2>
+          <p style="font-size:14px;line-height:1.6;margin:0 0 16px;">A new order has been placed on Renu's Collections.</p>
+          <table style="width:100%;border-collapse:collapse;margin-bottom:16px;background:#FBF7F3;border-radius:8px;">
+            <tr><td style="padding:6px 12px;font-size:13px;color:#756861;">Order Number</td><td style="padding:6px 12px;font-size:13px;font-weight:600;text-align:right;">${esc(num)}</td></tr>
+            <tr><td style="padding:6px 12px;font-size:13px;color:#756861;">Placed At</td><td style="padding:6px 12px;font-size:13px;text-align:right;">${esc(placedAt)}</td></tr>
+            <tr><td style="padding:6px 12px;font-size:13px;color:#756861;">Order Status</td><td style="padding:6px 12px;font-size:13px;text-align:right;text-transform:capitalize;">${esc(order.status)}</td></tr>
+            <tr><td style="padding:6px 12px;font-size:13px;color:#756861;">Payment</td><td style="padding:6px 12px;font-size:13px;text-align:right;">${esc((order.paymentMethod || "").toUpperCase())} (${esc(order.paymentStatus)})</td></tr>
+            ${order.couponCode ? `<tr><td style="padding:6px 12px;font-size:13px;color:#756861;">Coupon</td><td style="padding:6px 12px;font-size:13px;text-align:right;">${esc(order.couponCode)}</td></tr>` : ""}
+          </table>
+          <h3 style="margin:0 0 8px;font-size:15px;color:#342824;">Customer &amp; Shipping</h3>
+          <p style="font-size:14px;margin:0 0 6px;line-height:1.5;">
+            <strong>${esc(name)}</strong><br>
+            Email: ${esc(order.email || "—")}<br>
+            Phone: ${esc(phone)}
+          </p>
+          ${adminAddressBlock(order)}
+          ${order.notes ? `<p style="font-size:13px;color:#756861;margin:10px 0 0;"><strong>Customer Notes:</strong> ${esc(order.notes)}</p>` : ""}
+          <h3 style="margin:18px 0 8px;font-size:15px;color:#342824;">Order Items</h3>
+          <table style="width:100%;border-collapse:collapse;">
+            <thead>
+              <tr>
+                <th style="text-align:left;padding:6px 6px 6px 0;border-bottom:2px solid #E6D8D0;font-size:12px;color:#756861;">Item</th>
+                <th style="text-align:center;padding:6px;border-bottom:2px solid #E6D8D0;font-size:12px;color:#756861;">Qty &times; Price</th>
+                <th style="text-align:right;padding:6px 0 6px 6px;border-bottom:2px solid #E6D8D0;font-size:12px;color:#756861;">Subtotal</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${adminOrderItemsRows(order)}
+            </tbody>
+          </table>
+          <table style="width:100%;border-collapse:collapse;margin-top:8px;">
+            ${orderTotalsRows(order)}
+          </table>
+          <p style="margin-top:20px;"><a href="${esc(adminOrdersUrl)}" style="display:inline-block;background:#B66F72;color:#fff;text-decoration:none;padding:10px 22px;border-radius:8px;font-size:14px;">Open Admin Orders</a></p>`),
+      };
+    }
   }
 }
 
@@ -213,7 +335,10 @@ export async function dispatchOrderEmail(
     return { sent: false, skipped: true };
   }
 
-  const recipient = (order.email || "").trim();
+  const recipient =
+    eventType === "admin_new_order"
+      ? adminRecipient()
+      : (order.email || "").trim();
   if (!recipient) {
     console.warn(`[email] ${eventType} for order ${order.orderNumber}: no recipient, skipped`);
     return { sent: false, skipped: true };
@@ -290,6 +415,12 @@ export function notifyOrderShipped(order: IOrderRecord): void {
 export function notifyRefundProcessed(order: IOrderRecord): void {
   void dispatchOrderEmail(order, "refund_processed").catch((e) =>
     console.error("[email] refund_processed dispatch error:", e?.message)
+  );
+}
+
+export function notifyAdminNewOrder(order: IOrderRecord): void {
+  void dispatchOrderEmail(order, "admin_new_order").catch((e) =>
+    console.error("[email] admin_new_order dispatch error:", e?.message)
   );
 }
 

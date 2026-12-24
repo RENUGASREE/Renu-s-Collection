@@ -325,8 +325,8 @@ export default function Admin() {
           </div>
         </div>
 
-        {/* Top Products Table if present */}
-        {stats && stats.topProducts && stats.topProducts.length > 0 && (
+        {/* Top Rated Jewelry Pieces */}
+        {stats && (
           <Card className="border border-[#E6D8D0] dark:border-border bg-white dark:bg-card shadow-xs rounded-xl overflow-hidden">
             <div className="px-5 py-4 border-b border-[#E6D8D0]/60 dark:border-border/60 bg-[#FBF7F3]/60 dark:bg-muted/20 flex items-center justify-between">
               <h3 className="font-playfair text-base font-semibold text-[#342824] dark:text-foreground">
@@ -337,23 +337,33 @@ export default function Admin() {
               </Link>
             </div>
             <CardContent className="p-5">
-              <div className="divide-y divide-[#E6D8D0]/40 dark:divide-border/40">
-                {stats.topProducts.map((p) => (
-                  <div key={p.id} className="py-2.5 flex items-center justify-between text-xs sm:text-sm">
-                    <div>
-                      <p className="font-medium text-[#342824] dark:text-foreground">{p.name}</p>
-                      <span className="text-[11px] text-[#756861] dark:text-muted-foreground font-mono">SKU: {p.sku}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold text-xs">
-                        <Star className="w-3.5 h-3.5 fill-current" />
-                        <span>{p.averageRating ? p.averageRating.toFixed(1) : '5.0'}</span>
+              {stats.topProducts && stats.topProducts.length > 0 ? (
+                <div className="divide-y divide-[#E6D8D0]/40 dark:divide-border/40">
+                  {stats.topProducts.map((p) => (
+                    <div key={p.id} className="py-2.5 flex items-center justify-between text-xs sm:text-sm">
+                      <div>
+                        <p className="font-medium text-[#342824] dark:text-foreground">{p.name}</p>
+                        <span className="text-[11px] text-[#756861] dark:text-muted-foreground font-mono">
+                          SKU: {p.sku || "N/A"}
+                        </span>
                       </div>
-                      <span className="text-xs text-[#756861] dark:text-muted-foreground">({p.reviewCount} reviews)</span>
+                      <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold text-xs">
+                          <Star className="w-3.5 h-3.5 fill-current" />
+                          <span>{Number(p.averageRating || 0).toFixed(1)}</span>
+                        </div>
+                        <span className="text-xs text-[#756861] dark:text-muted-foreground">
+                          ({p.reviewCount} {p.reviewCount === 1 ? "review" : "reviews"})
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[#756861] dark:text-muted-foreground">
+                  No product reviews yet.
+                </p>
+              )}
             </CardContent>
           </Card>
         )}

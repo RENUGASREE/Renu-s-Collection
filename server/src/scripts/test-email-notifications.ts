@@ -373,6 +373,29 @@ async function main() {
     assert(calls[0].html!.includes("&lt;script&gt;"), "escaped content present");
   }
 
+  // 13. Admin new order notification sends complete order details to admin email
+  {
+    const repo = new FakeRepo();
+    const { send, calls } = makeSender();
+    const order = makeOrder({
+      orderNumber: "RC-ADMIN-101",
+      email: "buyer@example.com",
+      phone: "9876543210",
+      couponCode: "WELCOME10",
+      notes: "Gift wrap please",
+    });
+    const r = await dispatchOrderEmail(order, "admin_new_order", { repo: repo as any, send });
+    assert(r.sent === true, "admin_new_order dispatched");
+    assert(calls.length === 1, "admin_new_order sends 1 email");
+    assert(calls[0].to === "renuscollection05@gmail.com", "admin_new_order targets admin email");
+    assert(calls[0].subject.includes("RC-ADMIN-101"), "admin_new_order subject includes order number");
+    assert(calls[0].html!.includes("buyer@example.com"), "admin_new_order includes customer email");
+    assert(calls[0].html!.includes("9876543210"), "admin_new_order includes customer phone");
+    assert(calls[0].html!.includes("WELCOME10"), "admin_new_order includes coupon code");
+    assert(calls[0].html!.includes("Gift wrap please"), "admin_new_order includes customer notes");
+    assert(calls[0].html!.includes("Open Admin Orders"), "admin_new_order includes admin link");
+  }
+
   console.log(`\n== Results: ${passed} passed, ${failed} failed ==\n`);
   process.exit(failed > 0 ? 1 : 0);
 }
