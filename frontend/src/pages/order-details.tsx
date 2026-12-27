@@ -63,7 +63,7 @@ interface OrderStatusHistory {
 interface Order {
   _id: string;
   orderNumber: string;
-  status: 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
+  status: 'pending' | 'processing' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'refund_processing' | 'refunded';
   paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded';
   items: OrderItem[];
   subtotal: number;
@@ -140,12 +140,16 @@ export default function OrderDetails() {
     switch (status) {
       case 'delivered':
         return 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
+      case 'out_for_delivery':
+        return 'bg-sky-50 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 border-sky-200 dark:border-sky-800';
       case 'shipped':
         return 'bg-purple-50 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border-purple-200 dark:border-purple-800';
       case 'processing':
         return 'bg-[#F1E6DF] text-[#95565A] dark:bg-muted dark:text-foreground border-[#E6D8D0] dark:border-border';
       case 'cancelled':
         return 'bg-rose-50 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800';
+      case 'refund_processing':
+        return 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800';
       case 'refunded':
         return 'bg-stone-100 text-stone-800 dark:bg-stone-900 dark:text-stone-300 border-stone-200 dark:border-stone-800';
       default:
@@ -269,7 +273,7 @@ export default function OrderDetails() {
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className={`text-xs font-semibold px-3 py-1 rounded-full border ${getOrderStatusBadge(order.status)}`}>
-                {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
+                {order.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
               </span>
               <span className={`text-xs font-semibold px-3 py-1 rounded-full border ${getPaymentBadge(order.paymentStatus, order.paymentMethod)}`}>
                 {order.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online'}: {order.paymentStatus.charAt(0).toUpperCase() + order.paymentStatus.slice(1)}
@@ -419,7 +423,7 @@ export default function OrderDetails() {
                 {/* Delivery estimate inline badge */}
                 {(() => {
                   const estimate = getEstimatedDeliveryWindow(order.createdAt);
-                  if (!estimate || order.status === 'delivered' || order.status === 'cancelled' || order.status === 'refunded') return null;
+                  if (!estimate || order.status === 'delivered' || order.status === 'cancelled' || order.status === 'refund_processing' || order.status === 'refunded') return null;
                   return (
                     <span className="text-[11px] font-medium text-[#B99A72] dark:text-[#B99A72] bg-[#F1E6DF]/60 dark:bg-muted/40 px-2.5 py-1 rounded-full border border-[#E6D8D0]/80 dark:border-border hidden sm:inline-flex items-center gap-1">
                       <Calendar className="w-3 h-3" />
@@ -438,7 +442,7 @@ export default function OrderDetails() {
 
                 {/* Delivery Estimate Card (visible for active orders) */}
                 {(() => {
-                  if (order.status === 'cancelled' || order.status === 'refunded') return null;
+                  if (order.status === 'cancelled' || order.status === 'refund_processing' || order.status === 'refunded') return null;
                   if (order.status === 'delivered') {
                     const deliveredEntry = order.statusHistory.find(h => h.status === 'delivered');
                     if (deliveredEntry) {

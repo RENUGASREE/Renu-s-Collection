@@ -817,7 +817,15 @@ export interface IOrderRecord {
   _id: string;
   orderNumber: string;
   userId: string | null;
-  status: "pending" | "processing" | "shipped" | "delivered" | "cancelled" | "refunded";
+  status:
+    | "pending"
+    | "processing"
+    | "shipped"
+    | "out_for_delivery"
+    | "delivered"
+    | "cancelled"
+    | "refund_processing"
+    | "refunded";
   paymentStatus: "pending" | "paid" | "failed" | "refunded";
   subtotal: number;
   discount: number;

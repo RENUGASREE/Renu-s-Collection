@@ -62,7 +62,7 @@ interface OrderItem {
 interface Order {
   _id: string;
   orderNumber: string;
-  status: 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
+  status: 'pending' | 'processing' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'refund_processing' | 'refunded';
   paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded';
   fulfillmentStatus?: 'pending' | 'completed' | 'requires_action';
   items: OrderItem[];
@@ -271,12 +271,16 @@ export default function AdminOrders() {
     switch (status) {
       case 'delivered':
         return 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
+      case 'out_for_delivery':
+        return 'bg-sky-50 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 border-sky-200 dark:border-sky-800';
       case 'shipped':
         return 'bg-purple-50 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border-purple-200 dark:border-purple-800';
       case 'processing':
         return 'bg-[#F1E6DF] text-[#95565A] dark:bg-muted dark:text-foreground border-[#E6D8D0] dark:border-border';
       case 'cancelled':
         return 'bg-rose-50 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800';
+      case 'refund_processing':
+        return 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800';
       case 'refunded':
         return 'bg-stone-100 text-stone-800 dark:bg-stone-900 dark:text-stone-300 border-stone-200 dark:border-stone-800';
       default:
@@ -453,8 +457,10 @@ export default function AdminOrders() {
               <SelectItem value="pending">Pending</SelectItem>
               <SelectItem value="processing">Processing</SelectItem>
               <SelectItem value="shipped">Shipped</SelectItem>
+              <SelectItem value="out_for_delivery">Out for Delivery</SelectItem>
               <SelectItem value="delivered">Delivered</SelectItem>
               <SelectItem value="cancelled">Cancelled</SelectItem>
+              <SelectItem value="refund_processing">Refund Processing</SelectItem>
               <SelectItem value="refunded">Refunded</SelectItem>
             </SelectContent>
           </Select>
@@ -512,7 +518,7 @@ export default function AdminOrders() {
 
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${getOrderStatusBadge(order.status)}`}>
-                        {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
+                        {order.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
                       </span>
                       <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${getPaymentBadge(order.paymentStatus, order.paymentMethod)}`}>
                         {order.paymentMethod === 'cod' ? 'COD' : 'Paid'}: {order.paymentStatus}
@@ -630,8 +636,10 @@ export default function AdminOrders() {
                           <option value="pending">Pending</option>
                           <option value="processing">Processing</option>
                           <option value="shipped">Shipped</option>
+                          <option value="out_for_delivery">Out for Delivery</option>
                           <option value="delivered">Delivered</option>
                           <option value="cancelled">Cancelled</option>
+                          <option value="refund_processing">Refund Processing</option>
                           <option value="refunded">Refunded</option>
                         </select>
                       </div>
@@ -804,7 +812,7 @@ export default function AdminOrders() {
                 <Button variant="outline" onClick={() => setStudioModalOrder(null)}>Close</Button>
                 <Button
                   onClick={fulfillStudioOrder}
-                  disabled={fulfillingStudio || ["delivered", "cancelled", "refunded"].includes(studioModalOrder.order.status)}
+                  disabled={fulfillingStudio || ["delivered", "cancelled", "refund_processing", "refunded"].includes(studioModalOrder.order.status)}
                   className="bg-[#B66F72] hover:bg-[#A05A5D] text-white"
                 >
                   {fulfillingStudio ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <PackageCheck className="w-4 h-4 mr-2" />}

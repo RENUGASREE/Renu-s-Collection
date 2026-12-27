@@ -9,7 +9,15 @@ import {
   Clock,
 } from 'lucide-react';
 
-type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
+type OrderStatus =
+  | 'pending'
+  | 'processing'
+  | 'shipped'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'cancelled'
+  | 'refund_processing'
+  | 'refunded';
 
 interface StatusHistoryEntry {
   status: string;
@@ -44,8 +52,10 @@ function getCompletedStages(status: OrderStatus): Set<StageKey> {
     pending: 0,
     processing: 1,
     shipped: 2,
-    delivered: 4, // includes out_for_delivery visually
+    out_for_delivery: 3,
+    delivered: 4,
     cancelled: -1,
+    refund_processing: -1,
     refunded: -1,
   };
 
@@ -64,6 +74,7 @@ function getCurrentStage(status: OrderStatus): StageKey | null {
     pending: 'pending',
     processing: 'processing',
     shipped: 'shipped',
+    out_for_delivery: 'out_for_delivery',
     delivered: 'delivered',
   };
   return map[status] || null;
@@ -89,7 +100,7 @@ function formatTimestamp(dateStr: string): string {
 
 /** Find the last real status before cancellation/refund */
 function getLastActiveStatus(statusHistory: StatusHistoryEntry[]): OrderStatus {
-  const activeStatuses: OrderStatus[] = ['pending', 'processing', 'shipped', 'delivered'];
+  const activeStatuses: OrderStatus[] = ['pending', 'processing', 'shipped', 'out_for_delivery', 'delivered'];
   for (let i = statusHistory.length - 1; i >= 0; i--) {
     const s = statusHistory[i].status as OrderStatus;
     if (activeStatuses.includes(s)) return s;
@@ -98,7 +109,7 @@ function getLastActiveStatus(statusHistory: StatusHistoryEntry[]): OrderStatus {
 }
 
 export default function OrderProgressTracker({ status, statusHistory, createdAt }: OrderProgressTrackerProps) {
-  const isCancelled = status === 'cancelled' || status === 'refunded';
+  const isCancelled = status === 'cancelled' || status === 'refund_processing' || status === 'refunded';
   
   // For cancelled/refunded, show progress up to last active status
   const effectiveStatus = isCancelled ? getLastActiveStatus(statusHistory) : status;
@@ -110,7 +121,7 @@ export default function OrderProgressTracker({ status, statusHistory, createdAt 
     pending: 'pending',
     processing: 'processing',
     shipped: 'shipped',
-    out_for_delivery: 'out_for_delivery', // won't exist in history
+    out_for_delivery: 'out_for_delivery',
     delivered: 'delivered',
   };
 
@@ -204,7 +215,7 @@ export default function OrderProgressTracker({ status, statusHistory, createdAt 
           <XCircle className="w-4.5 h-4.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-semibold text-rose-800 dark:text-rose-300 capitalize">
-              Order {status}
+              {status === 'refund_processing' ? 'Refund Processing' : `Order ${status.replace(/_/g, ' ')}`}
             </p>
             {(() => {
               const cancelEntry = statusHistory.find(h => h.status === status);

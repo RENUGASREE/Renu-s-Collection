@@ -11,6 +11,7 @@ import {
 import { requireAuth } from "../middleware/auth.js";
 import { requireAdmin } from "../middleware/auth.js";
 import { validateParams } from "../middleware/validate.js";
+import { ORDER_STATUSES, type OrderStatus } from "../types/index.js";
 import { z } from "zod";
 
 const router = Router();
@@ -166,11 +167,14 @@ router.patch(
 
       console.log('Admin order status update:', { orderId, status, trackingNumber });
 
-      if (!status) {
-        return res.status(400).json({ success: false, error: "Status is required" });
+      if (!status || !(ORDER_STATUSES as readonly string[]).includes(status)) {
+        return res.status(400).json({
+          success: false,
+          error: `Invalid status. Must be one of: ${ORDER_STATUSES.join(", ")}`,
+        });
       }
 
-      const order = await updateOrderStatus(orderId, status, trackingNumber, req.user?.id);
+      const order = await updateOrderStatus(orderId, status as OrderStatus, trackingNumber, req.user?.id);
       return res.json({ success: true, data: order });
     } catch (error) {
       next(error);

@@ -1276,7 +1276,7 @@ export async function updateOrderStatus(
   // Fulfilment: consume product customization variant reservations exactly
   // once when the order ships (or is marked delivered directly). Idempotent —
   // repeat status updates find nothing left to consume.
-  if (status === "shipped" || status === "delivered") {
+  if (status === "shipped" || status === "out_for_delivery" || status === "delivered") {
     try {
       await productCustomizationInventory.consumeForOrder(order.id);
     } catch (custErr) {
