@@ -93,7 +93,6 @@ export default function AdminStudioCategories() {
 
   const load = async () => {
     try {
-      setLoading(true);
       const [t, f, l, mats] = await Promise.all([
         adminStudioApi.listCategories({ tree: true }),
         adminStudioApi.listCategories(),

@@ -58,7 +58,6 @@ export default function AdminStudioMedia() {
 
   const load = async () => {
     try {
-      setLoading(true);
       const [m, l, mats, d] = await Promise.all([
         adminStudioApi.listMedia(),
         adminStudioApi.getLookups(),

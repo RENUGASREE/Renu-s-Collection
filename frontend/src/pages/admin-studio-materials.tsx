@@ -94,7 +94,6 @@ export default function AdminStudioMaterials() {
 
   const load = async () => {
     try {
-      setLoading(true);
       const [m, l] = await Promise.all([
         adminStudioApi.listMaterials(),
         adminStudioApi.getLookups(),

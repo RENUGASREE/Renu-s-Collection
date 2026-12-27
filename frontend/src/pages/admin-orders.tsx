@@ -252,7 +252,6 @@ export default function AdminOrders() {
 
   const fetchOrders = async () => {
     try {
-      setLoading(true);
       const response = await apiRequest('GET', '/api/v1/orders/admin/all?limit=100');
       const data = await response.json();
       setOrders(data.data || []);

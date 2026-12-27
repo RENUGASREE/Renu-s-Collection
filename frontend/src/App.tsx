@@ -16,6 +16,7 @@ import Navbar from "./components/navbar";
 import { MobileBottomNav } from "./components/mobile-bottom-nav";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { HelmetProvider } from 'react-helmet-async';
+import { hasSavedAdminRouteScroll } from "@/lib/adminScroll";
 
 // Code-split heavy routes — keeps the initial bundle small; each page loads
 // its own chunk only when navigated to.
@@ -57,6 +58,7 @@ const AdminStudioMedia = lazy(() => import("./pages/admin-studio-media"));
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => {
+    if (hasSavedAdminRouteScroll(pathname)) return;
     window.scrollTo(0, 0);
   }, [pathname]);
   return null;

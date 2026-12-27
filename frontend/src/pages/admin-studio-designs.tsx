@@ -129,7 +129,6 @@ export default function AdminStudioDesigns() {
 
   const load = async () => {
     try {
-      setLoading(true);
       const [d, l, mats, cats] = await Promise.all([
         adminStudioApi.listBaseDesigns(),
         adminStudioApi.getLookups(),

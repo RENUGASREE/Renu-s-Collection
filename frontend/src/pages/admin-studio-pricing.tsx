@@ -100,7 +100,6 @@ export default function AdminStudioPricing() {
 
   const load = async () => {
     try {
-      setLoading(true);
       const [r, c, l, mats, cats] = await Promise.all([
         adminStudioApi.listPricingRules(undefined, true),
         adminStudioApi.listPricingCharges(),

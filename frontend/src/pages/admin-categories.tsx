@@ -64,7 +64,6 @@ export default function AdminCategories() {
 
   const fetchCategories = async () => {
     try {
-      setLoading(true);
       const response = await apiRequest('GET', '/api/v1/categories');
       const data = await response.json();
       setCategories(data.data || []);

@@ -78,7 +78,6 @@ export default function AdminStudioConfig() {
 
   const load = async () => {
     try {
-      setLoading(true);
       // Fetch all values including inactive so Admin can reactivate them.
       const l = await adminStudioApi.getLookups();
       setLookups(l);

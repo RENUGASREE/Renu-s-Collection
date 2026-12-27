@@ -57,7 +57,6 @@ export default function AdminStudioCompatibility() {
 
   const load = async () => {
     try {
-      setLoading(true);
       const [r, l, mats] = await Promise.all([
         adminStudioApi.listCompatibilityRules(),
         adminStudioApi.getLookups(),

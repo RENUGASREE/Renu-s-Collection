@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest, formatApiErrorMessage } from "@/lib/queryClient";
+import { saveAdminRouteScroll, useRestoreAdminScroll } from "@/lib/adminScroll";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -54,6 +55,8 @@ export default function AdminProducts() {
   const [searchTerm, setSearchTerm] = useState("");
   const [filterCategory, setFilterCategory] = useState("all");
   const [statusFilter, setStatusFilter] = useState<"active" | "inactive" | "all">("active");
+
+  useRestoreAdminScroll("/admin/products", !loading);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -179,7 +182,7 @@ export default function AdminProducts() {
             asChild 
             className="bg-[#B66F72] hover:bg-[#95565A] text-white rounded-xl shadow-xs text-xs px-4"
           >
-            <Link to="/admin/products/new">
+            <Link to="/admin/products/new" onClick={() => saveAdminRouteScroll("/admin/products")}>
               <Plus className="w-3.5 h-3.5 mr-1.5" />
               <span>Add New Product</span>
             </Link>
@@ -287,6 +290,7 @@ export default function AdminProducts() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <Link 
                         to={`/admin/products/${product._id || product.id}/edit`}
+                        onClick={() => saveAdminRouteScroll("/admin/products")}
                         className="font-playfair font-semibold text-base sm:text-lg text-[#342824] dark:text-foreground hover:text-[#B66F72] transition-colors"
                         title="Edit product"
                       >
@@ -364,7 +368,10 @@ export default function AdminProducts() {
                       size="sm"
                       className="border-[#E6D8D0] dark:border-border text-xs rounded-lg h-8"
                     >
-                      <Link to={`/admin/products/${product._id}/edit`}>
+                      <Link
+                        to={`/admin/products/${product._id}/edit`}
+                        onClick={() => saveAdminRouteScroll("/admin/products")}
+                      >
                         <Edit3 className="w-3.5 h-3.5 mr-1" />
                         <span>Edit</span>
                       </Link>

@@ -64,7 +64,6 @@ export default function AdminReviews() {
 
   const fetchReviews = async () => {
     try {
-      setLoading(true);
       setError(null);
       const response = await apiRequest("GET", "/api/v1/reviews/admin/all");
       
