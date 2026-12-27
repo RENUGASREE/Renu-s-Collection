@@ -195,6 +195,19 @@ export default function AdminProductForm() {
     return parts.join(" > ");
   };
 
+  // Helper to resolve the top-level root category ID for any category or subcategory
+  const getRootCategoryId = (catId: string, allCats: Category[]): string => {
+    let curr = allCats.find((c) => c._id === catId);
+    const visited = new Set<string>();
+    while (curr && curr.parentId && !visited.has(curr._id)) {
+      visited.add(curr._id);
+      const parent = allCats.find((c) => c._id === curr!.parentId);
+      if (!parent) break;
+      curr = parent;
+    }
+    return curr?._id || catId;
+  };
+
   // Helper to recursively collect all descendants with depth & path
   const getDescendantsWithHierarchy = (
     rootId: string,
@@ -220,6 +233,16 @@ export default function AdminProductForm() {
   // Load all descendant subcategories when category changes
   useEffect(() => {
     if (formData.categoryId) {
+      const selectedCat = categories.find((c) => c._id === formData.categoryId);
+      // If a product was previously saved with a child category in categoryId, normalize it
+      // into root categoryId + child subcategoryId automatically.
+      if (selectedCat?.parentId && !formData.subcategoryId) {
+        const rootId = getRootCategoryId(selectedCat._id, categories);
+        if (rootId !== selectedCat._id) {
+          setFormData((prev) => ({ ...prev, categoryId: rootId, subcategoryId: selectedCat._id }));
+          return;
+        }
+      }
       const subs = getDescendantsWithHierarchy(formData.categoryId, categories);
       setSubcategories(subs);
       // If the current subcategory is not a valid child of the selected category, reset it
@@ -500,6 +523,24 @@ export default function AdminProductForm() {
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => {
     const { name, value, type } = e.target;
+    if (name === "categoryId") {
+      if (!value) {
+        setFormData((prev) => ({ ...prev, categoryId: "", subcategoryId: null }));
+        return;
+      }
+      const selected = categories.find((c) => c._id === value);
+      if (selected?.parentId) {
+        const rootId = getRootCategoryId(selected._id, categories);
+        setFormData((prev) => ({
+          ...prev,
+          categoryId: rootId,
+          subcategoryId: selected._id,
+        }));
+        return;
+      }
+      setFormData((prev) => ({ ...prev, categoryId: value }));
+      return;
+    }
     setFormData((prev) => ({
       ...prev,
       [name]:
