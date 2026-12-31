@@ -18,6 +18,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import Footer from "@/components/footer";
+import {
+  FREE_SHIPPING_THRESHOLD,
+  calculateShippingCharge,
+  getQualifyingOrderValue,
+} from "@/lib/shipping";
 import { apiRequest, getAssetUrl, formatApiErrorMessage } from "@/lib/queryClient";
 import ProductImage from "@/components/ProductImage";
 import {
@@ -249,12 +254,14 @@ export default function Cart() {
   );
 
   const subtotal = total;
-  const shippingThreshold = 1000;
-  const estimatedShipping = subtotal >= shippingThreshold || cartItems.length === 0 ? 0 : 100;
-  const estimatedTotal = subtotal + estimatedShipping;
+  const discount = 0;
+  const qualifyingOrderValue = getQualifyingOrderValue(subtotal, discount);
+  const shippingThreshold = FREE_SHIPPING_THRESHOLD;
+  const estimatedShipping = calculateShippingCharge(subtotal, discount, cartItems.length);
+  const estimatedTotal = qualifyingOrderValue + estimatedShipping;
   const totalItemCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
-  const freeShippingProgress = Math.min(100, Math.round((subtotal / shippingThreshold) * 100));
-  const amountForFreeShipping = Math.max(0, shippingThreshold - subtotal);
+  const freeShippingProgress = Math.min(100, Math.round((qualifyingOrderValue / shippingThreshold) * 100));
+  const amountForFreeShipping = Math.max(0, shippingThreshold - qualifyingOrderValue);
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between">
@@ -609,7 +616,7 @@ export default function Cart() {
 
                       {/* Free shipping eligibility bar */}
                       <div className="p-3.5 rounded-lg bg-white/80 dark:bg-muted/40 border border-[#E6D8D0]/70 dark:border-border text-xs space-y-2">
-                        {subtotal >= shippingThreshold ? (
+                        {qualifyingOrderValue >= shippingThreshold ? (
                           <div className="flex items-center gap-2 text-[#95565A] dark:text-rose-300 font-medium">
                             <CheckCircle2 className="w-4 h-4 shrink-0 text-[#B66F72]" />
                             <span>You have unlocked <strong>Free Shipping</strong>!</span>

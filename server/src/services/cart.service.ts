@@ -846,11 +846,12 @@ export function calculateCartTotals(
     itemCount += item.quantity;
   }
 
-  // Free shipping on orders >= ₹1,000, otherwise ₹100
-  const shipping = subtotal >= 1000 || subtotal === 0 ? 0 : 100;
-  const tax = 0; // Tax included in item prices per COMMERCE_MODE
+  // Free shipping when qualifying order value (subtotal - discount) >= ₹1,000, otherwise ₹100
   const discount = 0;
-  const total = Math.max(0, subtotal - discount + shipping + tax);
+  const qualifyingOrderValue = Math.max(0, subtotal - discount);
+  const shipping = subtotal === 0 || qualifyingOrderValue >= 1000 ? 0 : 100;
+  const tax = 0; // Tax included in item prices per COMMERCE_MODE
+  const total = Math.max(0, qualifyingOrderValue + shipping + tax);
 
   return {
     subtotal: Math.round(subtotal * 100) / 100,

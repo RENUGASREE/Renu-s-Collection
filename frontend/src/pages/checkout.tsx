@@ -7,6 +7,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { RazorpayCheckout } from "@/components/RazorpayCheckout";
+import { calculateShippingCharge, getQualifyingOrderValue, FREE_SHIPPING_THRESHOLD } from "@/lib/shipping";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getAssetUrl } from "@/lib/queryClient";
@@ -113,8 +114,10 @@ export default function Checkout() {
     (sum, item) => sum + item.unitPrice * item.quantity + customizationTotal(item),
     0
   );
-  const shipping = subtotal >= 1000 ? 0 : 100; // Free shipping on ₹1000 and above
-  const total = subtotal + shipping;
+  const discount = 0;
+  const qualifyingOrderValue = getQualifyingOrderValue(subtotal, discount);
+  const shipping = calculateShippingCharge(subtotal, discount, cartItems.length);
+  const total = qualifyingOrderValue + shipping;
 
   useEffect(() => {
     fetchCartItems();
@@ -781,7 +784,7 @@ export default function Checkout() {
                   {shipping > 0 && (
                     <div className="p-2 rounded bg-[#F1E6DF]/40 dark:bg-muted/40 border border-[#E6D8D0]/60 dark:border-border/60 text-[11px] text-[#756861] dark:text-muted-foreground flex items-center gap-1.5">
                       <Truck className="w-3.5 h-3.5 text-[#B99A72] shrink-0" />
-                      <span>Add ₹{(1000 - subtotal).toLocaleString('en-IN')} more to unlock free shipping in Tamil Nadu.</span>
+                      <span>Add ₹{(FREE_SHIPPING_THRESHOLD - qualifyingOrderValue).toLocaleString('en-IN')} more to unlock free shipping in Tamil Nadu.</span>
                     </div>
                   )}
 
