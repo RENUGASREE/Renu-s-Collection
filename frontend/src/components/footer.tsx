@@ -45,6 +45,8 @@ export default function Footer() {
           <Link to="/studio" className="text-primary hover:underline">Studio</Link>
           <Link to="/cart" className="text-primary hover:underline">Cart</Link>
           <Link to="/wishlist" className="text-primary hover:underline">Wishlist</Link>
+          <Link to="/privacy-policy" className="text-primary hover:underline">Privacy Policy</Link>
+          <Link to="/terms-and-conditions" className="text-primary hover:underline">Terms and Conditions</Link>
           {!user && (
             <>
               <Link to="/login" className="text-primary hover:underline">Login</Link>

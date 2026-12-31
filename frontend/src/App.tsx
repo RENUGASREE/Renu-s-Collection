@@ -9,7 +9,9 @@ import Home from "./pages/home";
 import NotFound from "./pages/not-found";
 import About from "./pages/about";
 import Products from "./pages/products";
-import Contact from "./pages/contact";
+const Contact = lazy(() => import("./pages/contact"));
+const PrivacyPolicy = lazy(() => import("./pages/privacy-policy"));
+const TermsAndConditions = lazy(() => import("./pages/terms-and-conditions"));
 import { FloatingParticles, PageTransition } from "@/components/visual-effects";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import Navbar from "./components/navbar";
@@ -151,6 +153,8 @@ function App() {
                 <Route path="/" element={<Home />} />
                 <Route path="/about" element={<About />} />
                 <Route path="/contact" element={<Contact />} />
+                <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+                <Route path="/terms-and-conditions" element={<TermsAndConditions />} />
                 <Route path="/products" element={<Products />} />
                 <Route path="/product/:productId" element={<ProductDetail />} />
                 <Route path="/studio" element={<StudioGallery />} />

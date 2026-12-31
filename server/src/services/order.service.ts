@@ -41,7 +41,7 @@ import type { IAddress } from "../models/User.js";
 import type { OrderStatus } from "../types/index.js";
 
 const SHIPPING_FREE_THRESHOLD = 1000;
-const SHIPPING_FLAT = 50;
+const SHIPPING_FLAT = 100;
 
 // ---------------------------------------------------------------------------
 // Singletons & Dependency Injection

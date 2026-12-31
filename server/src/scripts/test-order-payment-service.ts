@@ -41,6 +41,7 @@ import {
   recordPaymentFailure,
   processRefund,
 } from "../services/payment.service.js";
+import { setCouponRepository } from "../services/coupon.service.js";
 import {
   setInventoryDatabasePool,
   setInventoryProductRepository,
@@ -644,7 +645,7 @@ async function runTestSuite() {
       savedForLater: false,
     });
 
-    // subtotal = 999 (< 1000 threshold), so shipping is 50. Total = 1049.
+    // subtotal = 999 (< 1000 threshold), so shipping is 100. Total = 1099.
     const order = await createOrderFromCart(adminUserId, {
       shipping_address: {
         fullName: "Admin Tester",
@@ -660,12 +661,191 @@ async function runTestSuite() {
     });
 
     assert(order.subtotal === 999, "Subtotal is 999");
-    assert(order.shipping === 50, "Shipping is 50 for subtotal < 1000");
-    assert(order.total === 1049, "Total is 1049");
+    assert(order.shipping === 100, "Shipping is 100 for subtotal < 1000");
+    assert(order.total === 1099, "Total is 1099");
     assert(typeof order.orderNumber === "string" && order.orderNumber.length >= 8, "Order number generated");
     assert(order.status === "pending", "Initial status is pending");
     assert(order.paymentStatus === "pending", "Payment status is pending");
     assert(order.items.length === 1, "Order items populated");
+  });
+
+  await test("createOrderFromCart applies free shipping when subtotal is exactly 1000", async () => {
+    store.reset();
+    inMemoryCartItems.length = 0;
+    const prevSalePrice = sampleProduct.salePrice;
+    sampleProduct.salePrice = 1000;
+    try {
+      inMemoryCartItems.push({
+        id: "cart_item_exact_1000",
+        _id: "cart_item_exact_1000",
+        productId: sampleProduct.id,
+        name: sampleProduct.name,
+        sku: sampleProduct.sku,
+        unitPrice: 1000,
+        quantity: 1,
+        subtotal: 1000,
+        savedForLater: false,
+      });
+
+      const order = await createOrderFromCart(adminUserId, {
+        shipping_address: {
+          fullName: "Admin Tester",
+          line1: "123 Anna Salai",
+          city: "Chennai",
+          state: "Tamil Nadu",
+          postalCode: "600001",
+        },
+        phone_number: "9876543210",
+        email: "admin@renucollections.com",
+        payment_method: "razorpay",
+        idempotencyKey: "test-idem-1000",
+      });
+
+      assert(order.subtotal === 1000, "Subtotal is 1000");
+      assert(order.shipping === 0, "Free shipping applies for subtotal === 1000");
+      assert(order.total === 1000, "Total is 1000 with zero shipping");
+    } finally {
+      sampleProduct.salePrice = prevSalePrice;
+    }
+  });
+
+  await test("createOrderFromCart applies free shipping when subtotal is 1001", async () => {
+    store.reset();
+    inMemoryCartItems.length = 0;
+    const prevSalePrice = sampleProduct.salePrice;
+    sampleProduct.salePrice = 1001;
+    try {
+      inMemoryCartItems.push({
+        id: "cart_item_1001",
+        _id: "cart_item_1001",
+        productId: sampleProduct.id,
+        name: sampleProduct.name,
+        sku: sampleProduct.sku,
+        unitPrice: 1001,
+        quantity: 1,
+        subtotal: 1001,
+        savedForLater: false,
+      });
+
+      const order = await createOrderFromCart(adminUserId, {
+        shipping_address: {
+          fullName: "Admin Tester",
+          line1: "123 Anna Salai",
+          city: "Chennai",
+          state: "Tamil Nadu",
+          postalCode: "600001",
+        },
+        phone_number: "9876543210",
+        email: "admin@renucollections.com",
+        payment_method: "razorpay",
+        idempotencyKey: "test-idem-1001",
+      });
+
+      assert(order.subtotal === 1001, "Subtotal is 1001");
+      assert(order.shipping === 0, "Free shipping applies for subtotal === 1001");
+      assert(order.total === 1001, "Total is 1001 with zero shipping");
+    } finally {
+      sampleProduct.salePrice = prevSalePrice;
+    }
+  });
+
+  await test("createOrderFromCart charges ₹100 shipping when subtotal (1050) minus discount (100) = 950", async () => {
+    store.reset();
+    inMemoryCartItems.length = 0;
+    const prevSalePrice = sampleProduct.salePrice;
+    sampleProduct.salePrice = 1050;
+    setCouponRepository({
+      findByCode: async (code: string) =>
+        code === "SAVE100"
+          ? {
+              id: "coupon_save100",
+              code: "SAVE100",
+              type: "fixed",
+              value: 100,
+              minOrderAmount: 0,
+              usedCount: 0,
+              isActive: true,
+            }
+          : null,
+      atomicIncrementUsedCount: async () => true,
+    } as any);
+    try {
+      inMemoryCartItems.push({
+        id: "cart_item_1050",
+        _id: "cart_item_1050",
+        productId: sampleProduct.id,
+        name: sampleProduct.name,
+        sku: sampleProduct.sku,
+        unitPrice: 1050,
+        quantity: 1,
+        subtotal: 1050,
+        savedForLater: false,
+      });
+
+      const order = await createOrderFromCart(adminUserId, {
+        shipping_address: {
+          fullName: "Admin Tester",
+          line1: "123 Anna Salai",
+          city: "Chennai",
+          state: "Tamil Nadu",
+          postalCode: "600001",
+        },
+        phone_number: "9876543210",
+        email: "admin@renucollections.com",
+        payment_method: "razorpay",
+        couponCode: "SAVE100",
+        idempotencyKey: "test-idem-1050-disc",
+      });
+
+      assert(order.subtotal === 1050, "Subtotal is 1050");
+      assert(order.discount === 100, "Discount is 100");
+      assert(order.shipping === 100, "Shipping is 100 when net order value is 950");
+      assert(order.total === 1050, "Total is 950 + 100 = 1050");
+    } finally {
+      sampleProduct.salePrice = prevSalePrice;
+    }
+  });
+
+  await test("createOrderFromCart applies free shipping when subtotal (1100) minus discount (100) = 1000", async () => {
+    store.reset();
+    inMemoryCartItems.length = 0;
+    const prevSalePrice = sampleProduct.salePrice;
+    sampleProduct.salePrice = 1100;
+    try {
+      inMemoryCartItems.push({
+        id: "cart_item_1100",
+        _id: "cart_item_1100",
+        productId: sampleProduct.id,
+        name: sampleProduct.name,
+        sku: sampleProduct.sku,
+        unitPrice: 1100,
+        quantity: 1,
+        subtotal: 1100,
+        savedForLater: false,
+      });
+
+      const order = await createOrderFromCart(adminUserId, {
+        shipping_address: {
+          fullName: "Admin Tester",
+          line1: "123 Anna Salai",
+          city: "Chennai",
+          state: "Tamil Nadu",
+          postalCode: "600001",
+        },
+        phone_number: "9876543210",
+        email: "admin@renucollections.com",
+        payment_method: "razorpay",
+        couponCode: "SAVE100",
+        idempotencyKey: "test-idem-1100-disc",
+      });
+
+      assert(order.subtotal === 1100, "Subtotal is 1100");
+      assert(order.discount === 100, "Discount is 100");
+      assert(order.shipping === 0, "Free shipping applies when net order value is 1000");
+      assert(order.total === 1000, "Total is 1000");
+    } finally {
+      sampleProduct.salePrice = prevSalePrice;
+    }
   });
 
   await test("createOrderFromCart applies free shipping when subtotal >= 1000", async () => {

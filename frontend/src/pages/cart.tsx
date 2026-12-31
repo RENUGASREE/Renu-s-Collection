@@ -250,7 +250,7 @@ export default function Cart() {
 
   const subtotal = total;
   const shippingThreshold = 1000;
-  const estimatedShipping = subtotal >= shippingThreshold || cartItems.length === 0 ? 0 : 50;
+  const estimatedShipping = subtotal >= shippingThreshold || cartItems.length === 0 ? 0 : 100;
   const estimatedTotal = subtotal + estimatedShipping;
   const totalItemCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
   const freeShippingProgress = Math.min(100, Math.round((subtotal / shippingThreshold) * 100));

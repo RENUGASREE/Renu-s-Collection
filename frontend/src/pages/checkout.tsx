@@ -113,7 +113,7 @@ export default function Checkout() {
     (sum, item) => sum + item.unitPrice * item.quantity + customizationTotal(item),
     0
   );
-  const shipping = subtotal >= 1000 ? 0 : 50; // Free shipping over ₹1000
+  const shipping = subtotal >= 1000 ? 0 : 100; // Free shipping on ₹1000 and above
   const total = subtotal + shipping;
 
   useEffect(() => {
@@ -403,7 +403,7 @@ export default function Checkout() {
               </span>
             </div>
             <p className="text-xs text-[#756861] dark:text-muted-foreground mt-1 leading-relaxed">
-              To preserve artisanal packaging and personalized jewelry integrity, Renu's Collections currently fulfills orders exclusively to delivery addresses in <strong>Tamil Nadu</strong>. Standard shipping is ₹50 below ₹1,000, and complimentary for orders ₹1,000 and above.
+              To preserve artisanal packaging and personalized jewelry integrity, Renu's Collections currently fulfills orders exclusively to delivery addresses in <strong>Tamil Nadu</strong>. Standard shipping is ₹100 below ₹1,000, and complimentary for orders ₹1,000 and above.
             </p>
           </div>
         </div>

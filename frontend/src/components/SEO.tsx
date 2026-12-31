@@ -68,10 +68,10 @@ export const SEO: React.FC<SEOProps> = ({
           "@context": "https://schema.org",
           "@type": "WebSite",
           "name": "Renu's Collections",
-          "url": "https://renucollections.com",
+          "url": "https://renuscollections.com",
           "potentialAction": {
             "@type": "SearchAction",
-            "target": "https://renucollections.com/search?q={search_term_string}",
+            "target": "https://renuscollections.com/search?q={search_term_string}",
             "query-input": "required name=search_term_string"
           }
         })}
@@ -84,7 +84,7 @@ export const SEO: React.FC<SEOProps> = ({
           "@type": "LocalBusiness",
           "name": "Renu's Collections",
           "description": "Luxury customized jewelry store specializing in bracelets and chains",
-          "url": "https://renucollections.com",
+          "url": "https://renuscollections.com",
           "telephone": "+91-XXXXXXXXXX",
           "address": {
             "@type": "PostalAddress",
