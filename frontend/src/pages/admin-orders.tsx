@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import StudioDesignSummary from "@/components/StudioDesignSummary";
 import Footer from "@/components/footer";
 import { SEO } from "@/components/SEO";
@@ -23,6 +24,7 @@ import {
   MapPin,
   Clock,
   RefreshCw,
+  RotateCcw,
   ShoppingBag,
   ExternalLink,
   Truck,
@@ -59,10 +61,21 @@ interface OrderItem {
   };
 }
 
+interface OrderReturnRequest {
+  id: string;
+  orderId: string;
+  reason: string;
+  imageUrls: string[];
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
 interface Order {
   _id: string;
   orderNumber: string;
-  status: 'pending' | 'processing' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'refund_processing' | 'refunded';
+  status: 'pending' | 'processing' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'refund_processing' | 'refunded' | 'returned';
   paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded';
   fulfillmentStatus?: 'pending' | 'completed' | 'requires_action';
   items: OrderItem[];
@@ -98,6 +111,7 @@ interface Order {
   paymentMethod: string;
   razorpayPaymentId?: string;
   trackingNumber?: string;
+  returnRequest?: OrderReturnRequest | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -127,6 +141,11 @@ export default function AdminOrders() {
   const [studioVariantNames, setStudioVariantNames] = useState<Record<string, string>>({});
   const [assortmentChoices, setAssortmentChoices] = useState<Record<string, Record<string, string>>>({});
   const [fulfillingStudio, setFulfillingStudio] = useState(false);
+
+  // Return request review state
+  const [returnModalOrder, setReturnModalOrder] = useState<Order | null>(null);
+  const [returnAdminNote, setReturnAdminNote] = useState("");
+  const [reviewingReturn, setReviewingReturn] = useState(false);
 
   const extractStudioItems = (order: Order) =>
     (order.items ?? [])
@@ -282,6 +301,7 @@ export default function AdminOrders() {
       case 'refund_processing':
         return 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800';
       case 'refunded':
+      case 'returned':
         return 'bg-stone-100 text-stone-800 dark:bg-stone-900 dark:text-stone-300 border-stone-200 dark:border-stone-800';
       default:
         return 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800';
@@ -462,6 +482,7 @@ export default function AdminOrders() {
               <SelectItem value="cancelled">Cancelled</SelectItem>
               <SelectItem value="refund_processing">Refund Processing</SelectItem>
               <SelectItem value="refunded">Refunded</SelectItem>
+              <SelectItem value="returned">Returned</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -520,6 +541,23 @@ export default function AdminOrders() {
                       <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${getOrderStatusBadge(order.status)}`}>
                         {order.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
                       </span>
+                      {order.returnRequest && (
+                        <span
+                          className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${
+                            order.returnRequest.status === 'pending'
+                              ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
+                              : order.returnRequest.status === 'approved'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                              : 'bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-900 dark:text-stone-300 dark:border-stone-800'
+                          }`}
+                        >
+                          {order.returnRequest.status === 'pending'
+                            ? 'Return Pending'
+                            : order.returnRequest.status === 'approved'
+                            ? 'Return Approved'
+                            : 'Return Declined'}
+                        </span>
+                      )}
                       <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${getPaymentBadge(order.paymentStatus, order.paymentMethod)}`}>
                         {order.paymentMethod === 'cod' ? 'COD' : 'Paid'}: {order.paymentStatus}
                       </span>
@@ -641,10 +679,28 @@ export default function AdminOrders() {
                           <option value="cancelled">Cancelled</option>
                           <option value="refund_processing">Refund Processing</option>
                           <option value="refunded">Refunded</option>
+                          <option value="returned">Returned</option>
                         </select>
                       </div>
 
                       <div className="flex items-center gap-2">
+                        {order.returnRequest && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setReturnAdminNote(order.returnRequest?.adminNote || "");
+                              setReturnModalOrder(order);
+                            }}
+                            className="text-xs border-amber-300 text-amber-800 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 rounded-lg h-8"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                            <span>
+                              {order.returnRequest.status === 'pending' ? 'Review Return' : 'Return Details'}
+                            </span>
+                          </Button>
+                        )}
                         {extractStudioItems(order).length > 0 && (
                           <Button
                             type="button"
@@ -812,12 +868,142 @@ export default function AdminOrders() {
                 <Button variant="outline" onClick={() => setStudioModalOrder(null)}>Close</Button>
                 <Button
                   onClick={fulfillStudioOrder}
-                  disabled={fulfillingStudio || ["delivered", "cancelled", "refund_processing", "refunded"].includes(studioModalOrder.order.status)}
+                  disabled={fulfillingStudio || ["delivered", "cancelled", "refund_processing", "refunded", "returned"].includes(studioModalOrder.order.status)}
                   className="bg-[#B66F72] hover:bg-[#A05A5D] text-white"
                 >
                   {fulfillingStudio ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <PackageCheck className="w-4 h-4 mr-2" />}
                   Fulfill Studio items
                 </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Damaged Product Return Review Dialog */}
+      <Dialog open={!!returnModalOrder} onOpenChange={(open) => { if (!open) setReturnModalOrder(null); }}>
+        <DialogContent className="sm:max-w-lg bg-[#FBF7F3] dark:bg-card border border-[#E6D8D0] dark:border-border">
+          {returnModalOrder?.returnRequest && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="font-playfair text-xl text-[#342824] dark:text-foreground">
+                  Return Request — #{returnModalOrder.orderNumber}
+                </DialogTitle>
+                <DialogDescription className="text-xs text-[#756861] dark:text-muted-foreground">
+                  Submitted on {new Date(returnModalOrder.returnRequest.createdAt).toLocaleString("en-IN")} &bull; Status:{" "}
+                  <strong className="capitalize text-[#342824] dark:text-foreground">
+                    {returnModalOrder.returnRequest.status}
+                  </strong>
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-4 py-2">
+                <div className="rounded-xl border border-[#E6D8D0] dark:border-border bg-white dark:bg-background p-3.5 space-y-1">
+                  <p className="text-[11px] uppercase tracking-wider font-semibold text-[#756861] dark:text-muted-foreground">
+                    Customer Damage Reason
+                  </p>
+                  <p className="text-sm text-[#342824] dark:text-foreground">
+                    {returnModalOrder.returnRequest.reason}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider font-semibold text-[#756861] dark:text-muted-foreground mb-2">
+                    Uploaded Damage Photos ({returnModalOrder.returnRequest.imageUrls.length})
+                  </p>
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {returnModalOrder.returnRequest.imageUrls.map((url, idx) => (
+                      <a
+                        key={idx}
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block aspect-square rounded-xl overflow-hidden border border-[#E6D8D0] dark:border-border bg-white"
+                      >
+                        <img src={url} alt={`Damage photo ${idx + 1}`} className="w-full h-full object-cover" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="return-admin-note" className="text-xs font-medium text-[#342824] dark:text-foreground">
+                    Admin Note (Optional)
+                  </Label>
+                  <Textarea
+                    id="return-admin-note"
+                    value={returnAdminNote}
+                    onChange={(e) => setReturnAdminNote(e.target.value)}
+                    disabled={returnModalOrder.returnRequest.status !== "pending"}
+                    placeholder="Add a note for the customer (e.g., return pickup/refund instructions or reason for decline)..."
+                    rows={2}
+                    className="bg-white dark:bg-background border-[#E6D8D0] dark:border-border text-sm"
+                  />
+                </div>
+              </div>
+
+              <DialogFooter className="gap-2">
+                <Button variant="outline" onClick={() => setReturnModalOrder(null)} disabled={reviewingReturn}>
+                  Close
+                </Button>
+                {returnModalOrder.returnRequest.status === "pending" && (
+                  <>
+                    <Button
+                      variant="outline"
+                      disabled={reviewingReturn}
+                      onClick={async () => {
+                        setReviewingReturn(true);
+                        try {
+                          const res = await apiRequest("PATCH", `/api/v1/orders/admin/${returnModalOrder._id}/return-request`, {
+                            decision: "rejected",
+                            adminNote: returnAdminNote,
+                          });
+                          if (!res.ok) {
+                            const err = await res.json().catch(() => ({}));
+                            throw new Error(err.error || "Failed to decline return");
+                          }
+                          toast({ title: "Return Declined", description: `Return request for #${returnModalOrder.orderNumber} was declined.` });
+                          setReturnModalOrder(null);
+                          fetchOrders();
+                        } catch (err: any) {
+                          toast({ title: "Error", description: formatApiErrorMessage(err), variant: "destructive" });
+                        } finally {
+                          setReviewingReturn(false);
+                        }
+                      }}
+                      className="border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400"
+                    >
+                      Decline Return
+                    </Button>
+                    <Button
+                      disabled={reviewingReturn}
+                      onClick={async () => {
+                        setReviewingReturn(true);
+                        try {
+                          const res = await apiRequest("PATCH", `/api/v1/orders/admin/${returnModalOrder._id}/return-request`, {
+                            decision: "approved",
+                            adminNote: returnAdminNote,
+                          });
+                          if (!res.ok) {
+                            const err = await res.json().catch(() => ({}));
+                            throw new Error(err.error || "Failed to approve return");
+                          }
+                          toast({ title: "Return Approved", description: `Order #${returnModalOrder.orderNumber} marked as Returned.` });
+                          setReturnModalOrder(null);
+                          fetchOrders();
+                        } catch (err: any) {
+                          toast({ title: "Error", description: formatApiErrorMessage(err), variant: "destructive" });
+                        } finally {
+                          setReviewingReturn(false);
+                        }
+                      }}
+                      className="bg-[#B66F72] hover:bg-[#95565A] text-white"
+                    >
+                      {reviewingReturn && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
+                      Approve Return
+                    </Button>
+                  </>
+                )}
               </DialogFooter>
             </>
           )}

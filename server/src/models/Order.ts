@@ -104,7 +104,7 @@ const statusHistorySchema = new Schema<IOrderStatusHistory>(
   {
     status: {
       type: String,
-      enum: ["pending", "processing", "shipped", "out_for_delivery", "delivered", "cancelled", "refund_processing", "refunded"],
+      enum: ["pending", "processing", "shipped", "out_for_delivery", "delivered", "cancelled", "refund_processing", "refunded", "returned"],
       required: true,
     },
     note: String,
@@ -135,7 +135,7 @@ const orderSchema = new Schema<IOrder>(
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     status: {
       type: String,
-      enum: ["pending", "processing", "shipped", "out_for_delivery", "delivered", "cancelled", "refund_processing", "refunded"],
+      enum: ["pending", "processing", "shipped", "out_for_delivery", "delivered", "cancelled", "refund_processing", "refunded", "returned"],
       default: "pending",
       index: true,
     },

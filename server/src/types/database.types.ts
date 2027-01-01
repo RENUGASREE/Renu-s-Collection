@@ -812,6 +812,20 @@ export interface IOrderItemRecord {
   createdAt: Date;
 }
 
+export interface IOrderReturnRequestRecord {
+  id: string;
+  orderId: string;
+  userId: string;
+  reason: string;
+  imageUrls: string[];
+  status: "pending" | "approved" | "rejected";
+  adminNote: string | null;
+  reviewedBy: string | null;
+  reviewedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface IOrderRecord {
   id: string;
   _id: string;
@@ -825,7 +839,8 @@ export interface IOrderRecord {
     | "delivered"
     | "cancelled"
     | "refund_processing"
-    | "refunded";
+    | "refunded"
+    | "returned";
   paymentStatus: "pending" | "paid" | "failed" | "refunded";
   subtotal: number;
   discount: number;
@@ -863,6 +878,7 @@ export interface IOrderRecord {
   createdAt: Date;
   updatedAt: Date;
   items: IOrderItemRecord[];
+  returnRequest?: IOrderReturnRequestRecord | null;
 }
 
 export interface ICreateOrderData {

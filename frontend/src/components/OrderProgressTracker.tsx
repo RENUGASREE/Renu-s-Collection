@@ -17,7 +17,8 @@ type OrderStatus =
   | 'delivered'
   | 'cancelled'
   | 'refund_processing'
-  | 'refunded';
+  | 'refunded'
+  | 'returned';
 
 interface StatusHistoryEntry {
   status: string;
@@ -57,6 +58,7 @@ function getCompletedStages(status: OrderStatus): Set<StageKey> {
     cancelled: -1,
     refund_processing: -1,
     refunded: -1,
+    returned: 4,
   };
 
   const idx = statusToStageIdx[status];
@@ -110,6 +112,7 @@ function getLastActiveStatus(statusHistory: StatusHistoryEntry[]): OrderStatus {
 
 export default function OrderProgressTracker({ status, statusHistory, createdAt }: OrderProgressTrackerProps) {
   const isCancelled = status === 'cancelled' || status === 'refund_processing' || status === 'refunded';
+  const isReturned = status === 'returned';
   
   // For cancelled/refunded, show progress up to last active status
   const effectiveStatus = isCancelled ? getLastActiveStatus(statusHistory) : status;
@@ -198,7 +201,7 @@ export default function OrderProgressTracker({ status, statusHistory, createdAt 
                     </p>
                   );
                 })()}
-                {isCurrent && !isCancelled && (
+                {isCurrent && !isCancelled && !isReturned && (
                   <p className="text-[11px] text-[#B66F72] dark:text-primary mt-0.5 font-medium">
                     Current Status
                   </p>
@@ -209,13 +212,17 @@ export default function OrderProgressTracker({ status, statusHistory, createdAt 
         })}
       </div>
 
-      {/* Cancellation / Refund Banner */}
-      {isCancelled && (
+      {/* Cancellation / Refund / Return Banner */}
+      {(isCancelled || isReturned) && (
         <div className="flex items-start gap-3 p-3 rounded-lg bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900">
           <XCircle className="w-4.5 h-4.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-semibold text-rose-800 dark:text-rose-300 capitalize">
-              {status === 'refund_processing' ? 'Refund Processing' : `Order ${status.replace(/_/g, ' ')}`}
+              {status === 'refund_processing'
+                ? 'Refund Processing'
+                : status === 'returned'
+                ? 'Return Approved'
+                : `Order ${status.replace(/_/g, ' ')}`}
             </p>
             {(() => {
               const cancelEntry = statusHistory.find(h => h.status === status);

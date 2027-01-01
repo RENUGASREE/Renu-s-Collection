@@ -44,7 +44,7 @@ interface OrderItem {
 interface Order {
   _id: string;
   orderNumber: string;
-  status: 'pending' | 'processing' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'refund_processing' | 'refunded';
+  status: 'pending' | 'processing' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'refund_processing' | 'refunded' | 'returned';
   paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded';
   items: OrderItem[];
   subtotal: number;
@@ -279,6 +279,7 @@ const AccountPage: React.FC = () => {
       case 'refund_processing':
         return 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800';
       case 'refunded':
+      case 'returned':
         return 'bg-stone-100 text-stone-800 dark:bg-stone-900 dark:text-stone-300 border-stone-200 dark:border-stone-800';
       default:
         return 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800';

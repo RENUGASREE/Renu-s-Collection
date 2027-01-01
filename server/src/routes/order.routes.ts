@@ -11,6 +11,12 @@ import {
 import { requireAuth } from "../middleware/auth.js";
 import { requireAdmin } from "../middleware/auth.js";
 import { validateParams } from "../middleware/validate.js";
+import { uploadProductImages } from "../middleware/upload.js";
+import {
+  uploadReturnDamageImages,
+  submitReturnRequest,
+  reviewReturnRequest,
+} from "../services/order-return.service.js";
 import { ORDER_STATUSES, type OrderStatus } from "../types/index.js";
 import { z } from "zod";
 
@@ -148,6 +154,56 @@ router.post(
       const { orderId } = req.params;
       const order = await cancelOrder(userId, orderId);
       return res.json({ success: true, data: order });
+    } catch (error) {
+      next(error);
+      return;
+    }
+  }
+);
+
+// Customer: Request return for a delivered damaged product (with damage photos)
+router.post(
+  "/:orderId/return-request",
+  validateParams(z.object({ orderId: z.string() })),
+  uploadProductImages.array("images", 5),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user?.id;
+      if (!userId) {
+        return res.status(401).json({ success: false, error: "User not authenticated" });
+      }
+
+      const { orderId } = req.params;
+      const reason = typeof req.body?.reason === "string" ? req.body.reason : "";
+      const files = (req.files as Express.Multer.File[] | undefined) || [];
+      const imageUrls = await uploadReturnDamageImages(orderId, files);
+      const returnRequest = await submitReturnRequest(userId, orderId, { reason, imageUrls });
+      return res.status(201).json({ success: true, data: returnRequest });
+    } catch (error) {
+      next(error);
+      return;
+    }
+  }
+);
+
+// Admin: Approve or decline a return request
+router.patch(
+  "/admin/:orderId/return-request",
+  requireAdmin,
+  validateParams(z.object({ orderId: z.string() })),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { orderId } = req.params;
+      const { decision, adminNote } = req.body ?? {};
+      if (decision !== "approved" && decision !== "rejected") {
+        return res.status(400).json({
+          success: false,
+          error: "Decision must be 'approved' or 'rejected'.",
+        });
+      }
+
+      const result = await reviewReturnRequest(orderId, req.user?.id, { decision, adminNote });
+      return res.json({ success: true, data: result });
     } catch (error) {
       next(error);
       return;

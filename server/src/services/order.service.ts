@@ -36,6 +36,7 @@ import * as studioReservationService from "./studio-reservation.service.js";
 import * as productCustomizationInventory from "./product-customization-inventory.service.js";
 import * as studioSnapshotService from "./studio-order-snapshot.service.js";
 import { notifyAdminNewOrder, notifyOrderConfirmation, notifyOrderShipped } from "./order-notification.service.js";
+import { getReturnRequestsByOrderIds } from "./order-return.service.js";
 import type { IStudioV2DesignPayload } from "../types/studio-v2.types.js";
 import type { IAddress } from "../models/User.js";
 import type { OrderStatus } from "../types/index.js";
@@ -1092,13 +1093,20 @@ export async function createOrderFromCart(
 // ---------------------------------------------------------------------------
 
 export async function listUserOrders(userId: string): Promise<IOrderRecord[]> {
-  return getOrderRepo().findByUserId(userId);
+  const orders = await getOrderRepo().findByUserId(userId);
+  const retMap = await getReturnRequestsByOrderIds(orders.map((o) => o.id));
+  for (const o of orders) {
+    o.returnRequest = retMap.get(o.id) ?? null;
+  }
+  return orders;
 }
 
 export async function getOrderById(userId: string, orderId: string, isAdmin = false): Promise<IOrderRecord> {
   if (!isValidEntityId(orderId)) throw new AppError("Invalid order id", 400);
   const order = await getOrderRepo().findById(orderId);
   if (!order || (!isAdmin && order.userId !== userId)) throw new AppError("Order not found", 404);
+  const retMap = await getReturnRequestsByOrderIds([order.id]);
+  order.returnRequest = retMap.get(order.id) ?? null;
   return order;
 }
 
@@ -1110,7 +1118,12 @@ export async function listAllOrders(
   filter?: { status?: string; paymentStatus?: string; search?: string },
   options?: { limit?: number; offset?: number }
 ): Promise<{ orders: IOrderRecord[]; total: number }> {
-  return getOrderRepo().findAll(filter, options);
+  const result = await getOrderRepo().findAll(filter, options);
+  const retMap = await getReturnRequestsByOrderIds(result.orders.map((o) => o.id));
+  for (const o of result.orders) {
+    o.returnRequest = retMap.get(o.id) ?? null;
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------

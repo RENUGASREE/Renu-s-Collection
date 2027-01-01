@@ -3,7 +3,10 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import Footer from '@/components/footer';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { apiRequest, getAssetUrl } from '@/lib/queryClient';
+import { apiRequest, API_BASE_URL, formatApiErrorMessage, getAssetUrl } from '@/lib/queryClient';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
 import ProductImage from '@/components/ProductImage';
 import StudioDesignSummary from '@/components/StudioDesignSummary';
 import { useAuth } from '@/contexts/AuthContext';
@@ -25,7 +28,11 @@ import {
   XCircle,
   Truck,
   ShieldCheck,
-  ShoppingBag
+  ShoppingBag,
+  RotateCcw,
+  Upload,
+  X,
+  Loader2
 } from 'lucide-react';
 
 interface OrderItem {
@@ -60,10 +67,21 @@ interface OrderStatusHistory {
   changedBy?: string;
 }
 
+interface OrderReturnRequest {
+  id: string;
+  orderId: string;
+  reason: string;
+  imageUrls: string[];
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
 interface Order {
   _id: string;
   orderNumber: string;
-  status: 'pending' | 'processing' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'refund_processing' | 'refunded';
+  status: 'pending' | 'processing' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'refund_processing' | 'refunded' | 'returned';
   paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded';
   items: OrderItem[];
   subtotal: number;
@@ -99,17 +117,23 @@ interface Order {
   razorpayPaymentId?: string;
   trackingNumber?: string;
   statusHistory: OrderStatusHistory[];
+  returnRequest?: OrderReturnRequest | null;
   createdAt: string;
   updatedAt: string;
 }
 
 export default function OrderDetails() {
   const { orderId } = useParams<{ orderId: string }>();
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
+  const [returnDialogOpen, setReturnDialogOpen] = useState(false);
+  const [returnReason, setReturnReason] = useState('');
+  const [returnFiles, setReturnFiles] = useState<File[]>([]);
+  const [returnSubmitting, setReturnSubmitting] = useState(false);
+  const [returnNotice, setReturnNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (user && orderId) {
@@ -151,6 +175,7 @@ export default function OrderDetails() {
       case 'refund_processing':
         return 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800';
       case 'refunded':
+      case 'returned':
         return 'bg-stone-100 text-stone-800 dark:bg-stone-900 dark:text-stone-300 border-stone-200 dark:border-stone-800';
       default:
         return 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800';
@@ -423,7 +448,7 @@ export default function OrderDetails() {
                 {/* Delivery estimate inline badge */}
                 {(() => {
                   const estimate = getEstimatedDeliveryWindow(order.createdAt);
-                  if (!estimate || order.status === 'delivered' || order.status === 'cancelled' || order.status === 'refund_processing' || order.status === 'refunded') return null;
+                  if (!estimate || order.status === 'delivered' || order.status === 'cancelled' || order.status === 'refund_processing' || order.status === 'refunded' || order.status === 'returned') return null;
                   return (
                     <span className="text-[11px] font-medium text-[#B99A72] dark:text-[#B99A72] bg-[#F1E6DF]/60 dark:bg-muted/40 px-2.5 py-1 rounded-full border border-[#E6D8D0]/80 dark:border-border hidden sm:inline-flex items-center gap-1">
                       <Calendar className="w-3 h-3" />
@@ -442,7 +467,7 @@ export default function OrderDetails() {
 
                 {/* Delivery Estimate Card (visible for active orders) */}
                 {(() => {
-                  if (order.status === 'cancelled' || order.status === 'refund_processing' || order.status === 'refunded') return null;
+                  if (order.status === 'cancelled' || order.status === 'refund_processing' || order.status === 'refunded' || order.status === 'returned') return null;
                   if (order.status === 'delivered') {
                     const deliveredEntry = order.statusHistory.find(h => h.status === 'delivered');
                     if (deliveredEntry) {
@@ -631,6 +656,67 @@ export default function OrderDetails() {
                   );
                 })()}
 
+                {/* Return Request Status or Damaged Product Return Trigger */}
+                {order.returnRequest ? (
+                  <div className="rounded-xl border border-[#E6D8D0] dark:border-border bg-[#FBF7F3]/70 dark:bg-muted/20 p-3.5 space-y-2 mt-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#342824] dark:text-foreground flex items-center gap-1.5">
+                        <RotateCcw className="w-3.5 h-3.5 text-[#B66F72]" />
+                        Return Request
+                      </span>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border capitalize ${
+                          order.returnRequest.status === 'approved'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                            : order.returnRequest.status === 'rejected'
+                            ? 'bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-900 dark:text-stone-300 dark:border-stone-800'
+                            : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
+                        }`}
+                      >
+                        {order.returnRequest.status === 'pending'
+                          ? 'Pending Review'
+                          : order.returnRequest.status === 'approved'
+                          ? 'Approved'
+                          : 'Declined'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#756861] dark:text-muted-foreground">
+                      <span className="font-medium text-[#342824] dark:text-foreground">Reason:</span> {order.returnRequest.reason}
+                    </p>
+                    {order.returnRequest.imageUrls?.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {order.returnRequest.imageUrls.map((url, idx) => (
+                          <a key={idx} href={url} target="_blank" rel="noopener noreferrer" className="block w-12 h-12 rounded-lg overflow-hidden border border-[#E6D8D0] dark:border-border">
+                            <img src={url} alt={`Damage proof ${idx + 1}`} className="w-full h-full object-cover" />
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                    {order.returnRequest.adminNote && (
+                      <p className="text-[11px] text-[#756861] dark:text-muted-foreground border-t border-[#E6D8D0]/60 dark:border-border/60 pt-2">
+                        <span className="font-medium text-[#342824] dark:text-foreground">Store Note:</span> {order.returnRequest.adminNote}
+                      </p>
+                    )}
+                  </div>
+                ) : order.status === 'delivered' ? (
+                  <div className="space-y-1.5 mt-2">
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setReturnNotice(null);
+                        setReturnDialogOpen(true);
+                      }}
+                      className="w-full border-[#B66F72]/50 text-[#95565A] hover:bg-[#F1E6DF]/60 dark:border-border dark:text-foreground text-xs rounded-xl"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
+                      Request Return (Damaged Item)
+                    </Button>
+                    <p className="text-[11px] text-center text-[#756861] dark:text-muted-foreground">
+                      Returns are accepted only for damaged products with photo proof.
+                    </p>
+                  </div>
+                ) : null}
+
                 <Button asChild className="w-full bg-[#B66F72] hover:bg-[#95565A] text-white rounded-xl text-xs py-5 mt-2">
                   <Link to="/products" className="flex items-center justify-center gap-1.5">
                     <ShoppingBag className="w-3.5 h-3.5" />
@@ -642,6 +728,150 @@ export default function OrderDetails() {
           </div>
         </div>
       </main>
+
+      <Dialog open={returnDialogOpen} onOpenChange={setReturnDialogOpen}>
+        <DialogContent className="sm:max-w-md bg-[#FBF7F3] dark:bg-card border border-[#E6D8D0] dark:border-border">
+          <DialogHeader>
+            <DialogTitle className="font-playfair text-xl text-[#342824] dark:text-foreground">
+              Request Return (Damaged Product)
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[#756861] dark:text-muted-foreground">
+              Returns are available only for damaged products. Please describe the damage and upload clear photo proof for admin review.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {returnNotice && (
+              <div className="rounded-xl border border-[#E6D8D0] bg-[#F1E6DF]/70 dark:bg-muted/40 px-3.5 py-2.5 text-xs text-[#342824] dark:text-foreground">
+                {returnNotice}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="return-reason" className="text-xs font-medium text-[#342824] dark:text-foreground">
+                Damage Reason *
+              </Label>
+              <Textarea
+                id="return-reason"
+                value={returnReason}
+                onChange={(e) => setReturnReason(e.target.value)}
+                placeholder="Describe the damage (e.g., clasp broken on arrival, cracked bead)..."
+                rows={3}
+                className="bg-white dark:bg-background border-[#E6D8D0] dark:border-border text-sm"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-xs font-medium text-[#342824] dark:text-foreground">
+                Upload Damage Photos * (1–5 images)
+              </Label>
+              <label className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#B66F72]/50 bg-white/80 dark:bg-background/60 px-4 py-4 cursor-pointer hover:bg-[#F1E6DF]/40 transition-colors">
+                <Upload className="w-5 h-5 text-[#B66F72]" />
+                <span className="text-xs font-medium text-[#342824] dark:text-foreground">
+                  Choose JPEG, PNG, or WebP photos
+                </span>
+                <span className="text-[11px] text-[#756861] dark:text-muted-foreground">
+                  {returnFiles.length}/5 selected
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    const picked = Array.from(e.target.files || []);
+                    if (picked.length === 0) return;
+                    const combined = [...returnFiles, ...picked].slice(0, 5);
+                    setReturnFiles(combined);
+                    setReturnNotice(null);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+
+              {returnFiles.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {returnFiles.map((file, idx) => (
+                    <div key={`${file.name}-${idx}`} className="relative flex items-center gap-1.5 rounded-lg border border-[#E6D8D0] bg-white dark:bg-background px-2.5 py-1.5 text-xs">
+                      <span className="max-w-[140px] truncate text-[#342824] dark:text-foreground">{file.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setReturnFiles((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-[#756861] hover:text-[#B66F72]"
+                        aria-label="Remove image"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setReturnDialogOpen(false)}
+              disabled={returnSubmitting}
+              className="border-[#E6D8D0] text-xs"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={returnSubmitting}
+              onClick={async () => {
+                if (returnReason.trim().length < 5) {
+                  setReturnNotice('Please describe the damage (at least 5 characters).');
+                  return;
+                }
+                if (returnFiles.length === 0) {
+                  setReturnNotice('Please upload at least one photo showing the damaged product.');
+                  return;
+                }
+                setReturnSubmitting(true);
+                setReturnNotice(null);
+                try {
+                  const fd = new FormData();
+                  fd.append('reason', returnReason.trim());
+                  for (const f of returnFiles) {
+                    fd.append('images', f);
+                  }
+                  const res = await fetch(`${API_BASE_URL}/api/v1/orders/${order._id}/return-request`, {
+                    method: 'POST',
+                    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+                    credentials: 'include',
+                    body: fd,
+                  });
+                  const json = await res.json().catch(() => ({}));
+                  if (!res.ok) {
+                    throw new Error(json.error || json.message || 'Failed to submit return request.');
+                  }
+                  toast({
+                    title: 'Return Request Submitted',
+                    description: 'Our team will review your damage photos and update you shortly.',
+                  });
+                  setReturnDialogOpen(false);
+                  setReturnReason('');
+                  setReturnFiles([]);
+                  await fetchOrder();
+                } catch (err: any) {
+                  setReturnNotice(formatApiErrorMessage(err));
+                } finally {
+                  setReturnSubmitting(false);
+                }
+              }}
+              className="bg-[#B66F72] hover:bg-[#95565A] text-white text-xs"
+            >
+              {returnSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
+              Submit Return Request
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Footer />
     </div>
   );
