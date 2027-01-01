@@ -225,8 +225,8 @@ export default function Checkout() {
       const isPriceChange = !isInventoryError && (rawMessage.includes('409') || lowerMsg.includes('price for') || lowerMsg.includes('rates'));
       const cleanMessage = rawMessage.replace(/^\d+:\s*/, '');
 
-      // Synchronize cart items to display current prices & total in UI
-      await fetchCartItems();
+      // Synchronize cart items in background without delaying UI feedback
+      void fetchCartItems();
 
       if (isPriceChange) {
         setPriceChangeMessage(cleanMessage);

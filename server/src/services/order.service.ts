@@ -357,51 +357,47 @@ export async function createOrderFromCart(
   const orderRepo = getOrderRepo();
   const productRepo = getProductRepo();
 
-  // Enforce testing access safeguard before processing the order
-  await assertTestCommerceAccess(userId);
-
-  // 1. Fast-path Idempotency Check:
+  // Enforce testing access safeguard, idempotency check, and cart fetch concurrently
   const idempotencyKey = input.idempotencyKey?.trim() || undefined;
-  if (idempotencyKey) {
-    const existingOrder = await orderRepo.findByIdempotencyKey(userId, idempotencyKey);
-    if (existingOrder) {
-      if (input.payment_method && existingOrder.paymentMethod !== input.payment_method) {
+  const [, existingOrder, cart] = await Promise.all([
+    assertTestCommerceAccess(userId),
+    idempotencyKey ? orderRepo.findByIdempotencyKey(userId, idempotencyKey) : Promise.resolve(null),
+    getOrCreateCart(userId),
+  ]);
+
+  if (idempotencyKey && existingOrder) {
+    if (input.payment_method && existingOrder.paymentMethod !== input.payment_method) {
+      throw new AppError(
+        "Idempotency key has already been used for a different payment method. Please start a new checkout attempt.",
+        409
+      );
+    }
+    if (input.shipping_address) {
+      const incomingAddress = parseLegacyAddress(input.shipping_address);
+      if (!isAddressMatching(incomingAddress, existingOrder.shippingAddress)) {
         throw new AppError(
-          "Idempotency key has already been used for a different payment method. Please start a new checkout attempt.",
+          "Idempotency key has already been used for a different shipping destination. Please start a new checkout attempt.",
           409
         );
       }
-      if (input.shipping_address) {
-        const incomingAddress = parseLegacyAddress(input.shipping_address);
-        if (!isAddressMatching(incomingAddress, existingOrder.shippingAddress)) {
-          throw new AppError(
-            "Idempotency key has already been used for a different shipping destination. Please start a new checkout attempt.",
-            409
-          );
-        }
-      }
-
-      // Check current cart contents
-      const cart = await getOrCreateCart(userId);
-      const cartItems = cart.items.filter((i) => !i.savedForLater);
-
-      if (cartItems.length > 0) {
-        const currentCartComposition = getCompositionFingerprint(cartItems);
-        const existingOrderComposition = getCompositionFingerprint(existingOrder.items);
-
-        if (currentCartComposition !== existingOrderComposition) {
-          throw new AppError(
-            "Idempotency key has already been used for an order with different items. Please start a new checkout attempt.",
-            409
-          );
-        }
-      }
-
-      return existingOrder;
     }
+
+    const cartItemsSnapshot = cart.items.filter((i) => !i.savedForLater);
+    if (cartItemsSnapshot.length > 0) {
+      const currentCartComposition = getCompositionFingerprint(cartItemsSnapshot);
+      const existingOrderComposition = getCompositionFingerprint(existingOrder.items);
+
+      if (currentCartComposition !== existingOrderComposition) {
+        throw new AppError(
+          "Idempotency key has already been used for an order with different items. Please start a new checkout attempt.",
+          409
+        );
+      }
+    }
+
+    return existingOrder;
   }
 
-  const cart = await getOrCreateCart(userId);
   const cartItems = cart.items.filter((i) => !i.savedForLater);
   if (cartItems.length === 0) throw new AppError("Cart is empty", 400);
 
@@ -671,18 +667,22 @@ export async function createOrderFromCart(
     (i) => i.itemType === "custom_design" && (i.studioDesign as any)?.version === 2
   );
 
-  // Expire due reservations concurrently BEFORE opening the order transaction so
-  // stale holds cannot block availability checks inside it.
-  await Promise.all([
-    hasStudioV2Items
-      ? studioReservationService
-          .expireDueReservations()
-          .catch((err) => console.warn("Pre-checkout expiry sweep failed:", err))
-      : Promise.resolve(),
-    productCustomizationInventory
-      .expireStaleReservations()
-      .catch((err) => console.warn("Customization reservation expiry sweep failed:", err)),
-  ]);
+  // Expire due reservations concurrently ONLY for the reservation types this
+  // order actually touches so normal orders skip unnecessary sweeps.
+  if (hasStudioV2Items || customizationDemands.length > 0) {
+    await Promise.all([
+      hasStudioV2Items
+        ? studioReservationService
+            .expireDueReservations()
+            .catch((err) => console.warn("Pre-checkout expiry sweep failed:", err))
+        : Promise.resolve(),
+      customizationDemands.length > 0
+        ? productCustomizationInventory
+            .expireStaleReservations()
+            .catch((err) => console.warn("Customization reservation expiry sweep failed:", err))
+        : Promise.resolve(),
+    ]);
+  }
 
   let order!: IOrderRecord;
   try {

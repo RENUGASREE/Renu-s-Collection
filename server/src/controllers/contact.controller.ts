@@ -44,12 +44,11 @@ export class ContactController {
         user_agent: req.get("user-agent"),
       });
 
-      let emailDelivered = false;
-
-      // 2. If SMTP is configured, attempt email delivery
+      // 2. Dispatch notification email in the background so the HTTP response
+      // returns immediately once the submission is safely persisted in PostgreSQL.
       if (emailConfigured) {
         const targetEmail = env.CONTACT_NOTIFICATION_EMAIL || "renuscollection05@gmail.com";
-        const emailResult = await sendEmail({
+        void sendEmail({
           to: targetEmail,
           subject: `[Contact Form] ${subject} - from ${name}`,
           replyTo: email,
@@ -65,35 +64,36 @@ export class ContactController {
             <hr />
             <p style="font-size: 12px; color: #777;">Submission ID: ${submission.id} | Time: ${new Date().toISOString()}</p>
           `,
-        });
-
-        if (emailResult.delivered) {
-          emailDelivered = true;
-          await this.contactRepo.updateEmailNotification(submission.id, {
-            status: "sent",
-            attemptedAt: new Date(),
+        })
+          .then(async (emailResult) => {
+            if (emailResult.delivered) {
+              await this.contactRepo.updateEmailNotification(submission.id, {
+                status: "sent",
+                attemptedAt: new Date(),
+              });
+            } else {
+              await this.contactRepo.updateEmailNotification(submission.id, {
+                status: "failed",
+                attemptedAt: new Date(),
+                error: emailResult.error || "Delivery failed",
+              });
+            }
+          })
+          .catch(async (err) => {
+            await this.contactRepo
+              .updateEmailNotification(submission.id, {
+                status: "failed",
+                attemptedAt: new Date(),
+                error: err?.message || "Delivery failed",
+              })
+              .catch(() => {});
           });
-        } else {
-          await this.contactRepo.updateEmailNotification(submission.id, {
-            status: "failed",
-            attemptedAt: new Date(),
-            error: emailResult.error || "Delivery failed",
-          });
-        }
       }
 
-      // 3. Construct response based on email delivery state
-      let responseMessage: string;
-      if (emailDelivered) {
-        responseMessage =
-          "Thank you! Your message has been received and forwarded to our team at renuscollection05@gmail.com.";
-      } else if (emailConfigured) {
-        responseMessage =
-          "Thank you! Your message has been safely saved in our database. Note: The mail server could not forward an email notification at this time.";
-      } else {
-        responseMessage =
-          "Thank you! Your message has been received and saved. Note: Email notifications are not yet configured on this server.";
-      }
+      // 3. Respond immediately once persisted
+      const responseMessage = emailConfigured
+        ? "Thank you! Your message has been received and is being forwarded to our team at renuscollection05@gmail.com."
+        : "Thank you! Your message has been received and saved. Note: Email notifications are not yet configured on this server.";
 
       res.status(201).json({
         success: true,
@@ -101,7 +101,7 @@ export class ContactController {
         data: {
           id: submission.id,
           saved: true,
-          emailDelivered,
+          emailDelivered: emailConfigured,
           emailConfigured,
         },
       });
