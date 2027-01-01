@@ -268,9 +268,9 @@ export async function reserveStockForDesign(
     const operationId = crypto.randomUUID();
     let sequence = 0;
 
-    // Group lines by reservation item granularity: one item per input line
-    // (assortment produces multiple lines sharing the same design component).
-    for (const line of input.lines) {
+    // One reservation item per merged (variantId, unitId) pair, matching
+    // UNIQUE(reservation_id, variant_id, unit_id) on studio_reservation_items.
+    for (const line of merged.values()) {
       if (!line.variantId || !line.unitId || !(line.quantity > 0)) continue;
       const item = await reservationsRepo.createReservationItem(
         {

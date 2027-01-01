@@ -100,7 +100,13 @@ export async function createCustomerDesignWithSelections(
     client
   );
 
-  const materials: IStudioV2CustomerDesignMaterialRecord[] = [];
+  // Merge duplicate (categoryId, variantId) selections so
+  // UNIQUE(customer_design_id, category_id, variant_id) is never violated when
+  // a customer places multiple beads/components of the same variant.
+  const mergedSelections = new Map<
+    string,
+    { categoryId: string; variantId: string; quantity: number; positionOrder: number }
+  >();
   for (let i = 0; i < input.selections.length; i++) {
     const sel = input.selections[i];
     const categoryId = sel.categoryId ?? sel.constructionMethodId ?? "";
@@ -115,18 +121,34 @@ export async function createCustomerDesignWithSelections(
       if (!isValidEntityId(variantId)) {
         throw new AppError(`Selection ${i}: invalid variant id`, 400);
       }
-      const record = await getRepo().addCustomerDesignMaterial(
-        {
-          customerDesignId: design.id,
+      const key = `${categoryId}:${variantId}`;
+      const existing = mergedSelections.get(key);
+      if (existing) {
+        existing.quantity += sel.quantity;
+      } else {
+        mergedSelections.set(key, {
           categoryId,
           variantId,
           quantity: sel.quantity,
           positionOrder: sel.positionOrder ?? i,
-        },
-        client
-      );
-      materials.push(record);
+        });
+      }
     }
+  }
+
+  const materials: IStudioV2CustomerDesignMaterialRecord[] = [];
+  for (const sel of mergedSelections.values()) {
+    const record = await getRepo().addCustomerDesignMaterial(
+      {
+        customerDesignId: design.id,
+        categoryId: sel.categoryId,
+        variantId: sel.variantId,
+        quantity: sel.quantity,
+        positionOrder: sel.positionOrder,
+      },
+      client
+    );
+    materials.push(record);
   }
 
   return { design, materials };
