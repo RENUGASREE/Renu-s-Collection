@@ -120,14 +120,16 @@ export async function refreshAccessToken(): Promise<boolean> {
         credentials: 'include',
       });
       if (!response.ok) {
-        const hadCredentials = Boolean(localStorage.getItem('authToken') || storedRefreshToken);
-        if (hadCredentials) {
-          localStorage.removeItem('authToken');
-          localStorage.removeItem('authUser');
-          localStorage.removeItem('authRefreshToken');
-          window.dispatchEvent(
-            new CustomEvent('auth:session_restored', { detail: { token: null, user: null } })
-          );
+        if (response.status === 401 || response.status === 403) {
+          const hadCredentials = Boolean(localStorage.getItem('authToken') || storedRefreshToken);
+          if (hadCredentials) {
+            localStorage.removeItem('authToken');
+            localStorage.removeItem('authUser');
+            localStorage.removeItem('authRefreshToken');
+            window.dispatchEvent(
+              new CustomEvent('auth:session_restored', { detail: { token: null, user: null } })
+            );
+          }
         }
         return false;
       }

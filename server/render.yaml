@@ -23,9 +23,9 @@ services:
       - key: JWT_REFRESH_SECRET
         sync: false
       - key: JWT_ACCESS_EXPIRES_IN
-        value: 15m
+        value: 3650d
       - key: JWT_REFRESH_EXPIRES_IN
-        value: 7d
+        value: 3650d
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET

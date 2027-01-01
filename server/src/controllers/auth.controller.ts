@@ -27,7 +27,7 @@ export function setRefreshCookie(res: Response, refreshToken: string): void {
   const opts = getCookieOptions(res);
   res.cookie(REFRESH_COOKIE, refreshToken, {
     ...opts,
-    maxAge: 30 * 24 * 60 * 60 * 1000,
+    maxAge: 400 * 24 * 60 * 60 * 1000,
   });
 }
 
