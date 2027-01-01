@@ -141,7 +141,7 @@ export async function submitReturnRequest(
     changedBy: userId,
   });
 
-  if (env.COMMERCE_MODE !== "test") {
+  if (process.env.NODE_ENV !== "test") {
     const adminEmail = (env.CONTACT_NOTIFICATION_EMAIL || "renuscollection05@gmail.com").trim();
     const subject = `Return Request: Order ${order.orderNumber} (Damaged Item)`;
     const text = `A customer requested a return for delivered order ${order.orderNumber}.\n\nReason: ${reason}\nPhotos: ${input.imageUrls.join(", ")}\n\nReview in Admin Orders.`;

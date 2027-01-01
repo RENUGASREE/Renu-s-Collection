@@ -330,8 +330,8 @@ export async function dispatchOrderEmail(
   const repo = deps?.repo ?? getEmailNotificationRepository();
   const send = deps?.send ?? sendEmail;
 
-  // Test commerce mode never emails real customers.
-  if (env.COMMERCE_MODE === "test") {
+  // Suppress live email sends only during automated Jest/unit test runs unless a mock sender is provided.
+  if (process.env.NODE_ENV === "test" && !deps?.send) {
     return { sent: false, skipped: true };
   }
 
