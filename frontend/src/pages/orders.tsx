@@ -358,6 +358,18 @@ export default function Orders() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        {order.paymentStatus !== 'paid' &&
+                          !['cancelled', 'refund_processing', 'refunded', 'returned', 'delivered'].includes(order.status) && (
+                            <Button
+                              asChild
+                              size="sm"
+                              className="bg-[#342824] hover:bg-[#4a3a35] text-white text-xs rounded-lg"
+                            >
+                              <Link to={`/orders/${order._id}`}>
+                                Pay Online
+                              </Link>
+                            </Button>
+                          )}
                         {order.status === 'cancelled' && order.paymentStatus === 'paid' && (
                           <span className="text-[11px] text-[#756861] dark:text-muted-foreground">
                             Refund will be processed within 24 hours.

@@ -632,20 +632,25 @@ export class PostgresOrderRepository {
     const executor = this.getExecutor(client);
 
     const note = data.note || "Payment confirmed via Razorpay";
+    const changedAt = new Date().toISOString();
     const historyEntry = JSON.stringify({
       status: "processing",
       note,
-      changedAt: new Date().toISOString(),
+      changedAt,
     });
 
     const sql = `
       UPDATE orders
       SET payment_status = 'paid',
-          status = 'processing',
+          payment_method = 'razorpay',
+          status = CASE WHEN status = 'pending' THEN 'processing' ELSE status END,
           razorpay_payment_id = $2,
           razorpay_signature = COALESCE($3, razorpay_signature),
           fulfillment_status = 'pending',
-          status_history = status_history || $4::jsonb,
+          status_history = status_history || CASE
+            WHEN status = 'pending' THEN $4::jsonb
+            ELSE jsonb_build_object('status', status, 'note', $5::text, 'changedAt', $6::text)
+          END,
           updated_at = NOW()
       WHERE id = $1 AND payment_status != 'paid'
       RETURNING *;
@@ -656,6 +661,8 @@ export class PostgresOrderRepository {
       data.razorpayPaymentId,
       data.razorpaySignature || null,
       historyEntry,
+      note,
+      changedAt,
     ]);
 
     if (result.rows.length === 0) return null;
@@ -679,20 +686,25 @@ export class PostgresOrderRepository {
     const executor = this.getExecutor(client);
 
     const note = data.note || "Payment confirmed via Razorpay webhook";
+    const changedAt = new Date().toISOString();
     const historyEntry = JSON.stringify({
       status: "processing",
       note,
-      changedAt: new Date().toISOString(),
+      changedAt,
     });
 
     const sql = `
       UPDATE orders
       SET payment_status = 'paid',
-          status = 'processing',
+          payment_method = 'razorpay',
+          status = CASE WHEN status = 'pending' THEN 'processing' ELSE status END,
           razorpay_payment_id = $2,
           razorpay_signature = COALESCE($3, razorpay_signature),
           fulfillment_status = 'pending',
-          status_history = status_history || $4::jsonb,
+          status_history = status_history || CASE
+            WHEN status = 'pending' THEN $4::jsonb
+            ELSE jsonb_build_object('status', status, 'note', $5::text, 'changedAt', $6::text)
+          END,
           updated_at = NOW()
       WHERE razorpay_order_id = $1 AND payment_status != 'paid'
       RETURNING *;
@@ -703,6 +715,8 @@ export class PostgresOrderRepository {
       data.razorpayPaymentId,
       data.razorpaySignature || null,
       historyEntry,
+      note,
+      changedAt,
     ]);
 
     if (result.rows.length === 0) return null;

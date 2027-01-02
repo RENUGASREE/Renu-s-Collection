@@ -136,6 +136,9 @@ export async function createRazorpayOrder(userId: string, orderId: string, _amou
   if (order.paymentStatus === "paid") {
     throw new AppError("Order is already paid", 400);
   }
+  if (["cancelled", "refund_processing", "refunded", "returned", "delivered"].includes(order.status)) {
+    throw new AppError("Online payment is not available for this order status.", 400);
+  }
 
   // Mark Studio V2 reservations as payment-processing so the expiry sweep
   // grants them the configured protection window.

@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 import { SEO } from '@/components/SEO';
 import OrderProgressTracker from '@/components/OrderProgressTracker';
 import { getEstimatedDeliveryWindow } from '@/lib/deliveryEstimate';
+import { RazorpayCheckout } from '@/components/RazorpayCheckout';
 import { 
   Package, 
   Calendar, 
@@ -134,6 +135,7 @@ export default function OrderDetails() {
   const [returnFiles, setReturnFiles] = useState<File[]>([]);
   const [returnSubmitting, setReturnSubmitting] = useState(false);
   const [returnNotice, setReturnNotice] = useState<string | null>(null);
+  const [showPayOnlineDialog, setShowPayOnlineDialog] = useState(false);
 
   useEffect(() => {
     if (user && orderId) {
@@ -632,6 +634,26 @@ export default function OrderDetails() {
                   </p>
                 )}
 
+                {/* Pay Online Now for unpaid pre-delivery orders (including COD orders) */}
+                {order.paymentStatus !== 'paid' &&
+                  !['cancelled', 'refund_processing', 'refunded', 'returned', 'delivered'].includes(order.status) && (
+                    <div className="space-y-1.5 mt-2">
+                      <Button
+                        type="button"
+                        onClick={() => setShowPayOnlineDialog(true)}
+                        className="w-full bg-[#342824] hover:bg-[#4a3a35] text-white rounded-xl text-xs"
+                      >
+                        <CreditCard className="w-3.5 h-3.5 mr-1.5" />
+                        <span>Pay Online Now (₹{order.total.toLocaleString('en-IN')})</span>
+                      </Button>
+                      <p className="text-[11px] text-center text-[#756861] dark:text-muted-foreground">
+                        {order.paymentMethod === 'cod'
+                          ? 'Prefer to pay before delivery? Complete payment securely online via Razorpay.'
+                          : 'Complete your pending online payment securely via Razorpay.'}
+                      </p>
+                    </div>
+                  )}
+
                 {/* Cancellation action if permitted (within 24 hours of placement) */}
                 {(order.status === 'pending' || order.status === 'processing') && (() => {
                   const createdMs = new Date(order.createdAt).getTime();
@@ -869,6 +891,27 @@ export default function OrderDetails() {
               Submit Return Request
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showPayOnlineDialog} onOpenChange={setShowPayOnlineDialog}>
+        <DialogContent className="sm:max-w-md bg-[#FBF7F3] dark:bg-card border border-[#E6D8D0] dark:border-border">
+          <DialogHeader>
+            <DialogTitle className="font-playfair text-xl text-[#342824] dark:text-foreground">
+              Pay Online for Order #{order.orderNumber}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[#756861] dark:text-muted-foreground">
+              Complete your payment securely via Razorpay. Your order payment status will be updated immediately across your account and admin records.
+            </DialogDescription>
+          </DialogHeader>
+          <RazorpayCheckout
+            orderId={order._id}
+            amount={order.total}
+            onSuccess={() => {
+              setShowPayOnlineDialog(false);
+              void fetchOrder();
+            }}
+          />
         </DialogContent>
       </Dialog>
 
