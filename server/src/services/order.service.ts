@@ -1080,10 +1080,14 @@ export async function createOrderFromCart(
     }
   }
 
-  // Order confirmation email — fire-and-forget; deduped + logged in
-  // email_notifications, dispatch itself skips COMMERCE_MODE=test orders.
-  notifyOrderConfirmation(order);
-  notifyAdminNewOrder(order);
+  // For COD orders, confirm & notify immediately on placement.
+  // For prepaid (Razorpay) orders, payment confirmation + admin new-order
+  // alerts are sent once payment is verified so customers never receive a
+  // "complete your payment" notice after paying.
+  if (order.paymentMethod === "cod") {
+    notifyOrderConfirmation(order);
+    notifyAdminNewOrder(order);
+  }
 
   return order;
 }

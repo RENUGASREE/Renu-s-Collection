@@ -8,7 +8,7 @@ import { redeemCoupon } from "../services/coupon.service.js";
 import { allocateStudioReservationsForPaidOrder, getStudioReservationIds } from "../services/payment.service.js";
 import * as studioReservationService from "../services/studio-reservation.service.js";
 import * as productCustomizationInventory from "../services/product-customization-inventory.service.js";
-import { notifyPaymentReceived, notifyRefundProcessed } from "../services/order-notification.service.js";
+import { notifyAdminNewOrder, notifyPaymentReceived, notifyRefundProcessed } from "../services/order-notification.service.js";
 
 const router = Router();
 const orderRepo = new PostgresOrderRepository();
@@ -136,9 +136,10 @@ async function handlePaymentCaptured(payment: any) {
     }
   }
 
-  // Payment received email — deduped with the browser-verification path via
-  // email_notifications (atomic claim), so webhook retries can't double-send.
+  // Payment received & admin new-order emails — deduped with the
+  // browser-verification path via email_notifications (atomic claim).
   notifyPaymentReceived(order);
+  notifyAdminNewOrder(order);
 
   console.log(`Payment captured for order ${order.orderNumber}`);
 }

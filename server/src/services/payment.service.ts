@@ -31,7 +31,7 @@ import { PostgresOrderRepository } from "../repositories/postgres-order.reposito
 import { PostgresDatabase } from "../db/postgres.js";
 import * as studioReservationService from "./studio-reservation.service.js";
 import * as productCustomizationInventory from "./product-customization-inventory.service.js";
-import { notifyPaymentReceived, notifyRefundProcessed } from "./order-notification.service.js";
+import { notifyAdminNewOrder, notifyPaymentReceived, notifyRefundProcessed } from "./order-notification.service.js";
 import { IDbPool, IOrderRecord } from "../types/database.types.js";
 
 // ---------------------------------------------------------------------------
@@ -265,9 +265,10 @@ export async function verifyRazorpayPayment(
     return { success: true, order_id: order.id, message: "Payment already verified" };
   }
 
-  // Payment received email — deduped against the webhook path via
-  // email_notifications; fire-and-forget, never blocks verification.
+  // Payment received & admin new-order emails — deduped against the webhook
+  // path via email_notifications; fire-and-forget, never blocks verification.
   notifyPaymentReceived(updatedOrder);
+  notifyAdminNewOrder(updatedOrder);
 
   return runFulfillment(updatedOrder, userId);
 }

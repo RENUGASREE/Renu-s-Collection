@@ -51,9 +51,14 @@ function inr(amount: number): string {
   return `₹${Number(amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+const OFFICIAL_SITE_URL = "https://renuscollections.com";
+
 function siteUrl(): string {
   const base = (env.FRONTEND_URL || "").replace(/\/+$/, "");
-  return base || "https://renuscollection.com";
+  if (!base || base.includes("renu-s-collection-6lui.onrender.com")) {
+    return OFFICIAL_SITE_URL;
+  }
+  return base;
 }
 
 function baseLayout(title: string, bodyHtml: string): string {
@@ -204,27 +209,30 @@ function buildContent(order: IOrderRecord, eventType: OrderEmailEvent): { subjec
       const textIntro = isCod
         ? `Dear ${name},\n\nYour order ${num} is confirmed. Pay ${inr(order.total)} on delivery (cash or UPI).`
         : `Dear ${name},\n\nWe've received your order ${num}. Please complete payment to confirm it.`;
+      const orderUrl = `${siteUrl()}/orders/${encodeURIComponent(order.id)}`;
       return {
         subject,
-        text: `${textIntro}\n\nItems:\n${itemsText}\n\n${totalsText}\n\n${siteUrl()}`,
+        text: `${textIntro}\n\nItems:\n${itemsText}\n\n${totalsText}\n\nView your order: ${orderUrl}`,
         html: baseLayout(subject, `
           <h2 style="margin:0 0 8px;font-size:20px;">Thank you, ${esc(name)}!</h2>
           <p style="font-size:14px;line-height:1.6;margin:0 0 16px;">${intro}</p>
           <table style="width:100%;border-collapse:collapse;">${orderItemsRows(order)}${orderTotalsRows(order)}</table>
           ${addressBlock(order)}
-          <p style="margin-top:20px;"><a href="${esc(siteUrl())}" style="display:inline-block;background:#B66F72;color:#fff;text-decoration:none;padding:10px 22px;border-radius:8px;font-size:14px;">View your order</a></p>`),
+          <p style="margin-top:20px;"><a href="${esc(orderUrl)}" style="display:inline-block;background:#B66F72;color:#fff;text-decoration:none;padding:10px 22px;border-radius:8px;font-size:14px;">View your order</a></p>`),
       };
     }
     case "payment_received": {
-      const subject = `Payment received for order ${num} — Renu's Collections`;
+      const subject = `Order ${num} confirmed & payment received — Renu's Collections`;
+      const orderUrl = `${siteUrl()}/orders/${encodeURIComponent(order.id)}`;
       return {
         subject,
-        text: `Dear ${name},\n\nPayment of ${inr(order.total)} for order ${num} was received successfully. We'll start preparing your order.\n\nItems:\n${itemsText}\n\n${siteUrl()}`,
+        text: `Dear ${name},\n\nPayment of ${inr(order.total)} for order ${num} was received successfully. Your order is confirmed and we'll start preparing it.\n\nItems:\n${itemsText}\n\nView your order: ${orderUrl}`,
         html: baseLayout(subject, `
-          <h2 style="margin:0 0 8px;font-size:20px;">Payment successful</h2>
+          <h2 style="margin:0 0 8px;font-size:20px;">Payment successful — Order confirmed!</h2>
           <p style="font-size:14px;line-height:1.6;margin:0 0 16px;">Dear ${esc(name)}, we received <strong>${inr(order.total)}</strong> for order <strong>${esc(num)}</strong>. Your order is now confirmed and being prepared.</p>
           <table style="width:100%;border-collapse:collapse;">${orderItemsRows(order)}${orderTotalsRows(order)}</table>
-          ${addressBlock(order)}`),
+          ${addressBlock(order)}
+          <p style="margin-top:20px;"><a href="${esc(orderUrl)}" style="display:inline-block;background:#B66F72;color:#fff;text-decoration:none;padding:10px 22px;border-radius:8px;font-size:14px;">View your order</a></p>`),
       };
     }
     case "order_shipped": {
